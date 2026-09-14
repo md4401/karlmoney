@@ -1,7 +1,7 @@
 import { BUSINESSES, LOCATIONS, QUALITY } from '../engine/config'
 import { EVENTS, eventLabel } from '../engine/events'
 import type { GameState } from '../engine/types'
-import { assignTickers, sharePrice } from './market'
+import { assignTickers, historyTeams, sharePrice } from './market'
 
 const HEADER = [
   'Mês',
@@ -58,7 +58,7 @@ function cell(value: string | number): string {
 
 export function buildCsv(state: GameState): string {
   const lines = [HEADER.join(';')]
-  const tickers = assignTickers(Object.values(state.teams))
+  const tickers = assignTickers([...historyTeams(state.history), ...Object.values(state.teams)])
   for (const record of state.history) {
     for (const row of record.ranking) {
       const r = record.results[row.teamId]

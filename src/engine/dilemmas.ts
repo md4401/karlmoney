@@ -1,5 +1,5 @@
 import { int, money, money2 } from '../lib/format'
-import { ROUNDS, type BusinessConfig } from './config'
+import type { BusinessConfig } from './config'
 import type { DilemmaChoice, DilemmaId, DilemmaOutcome } from './types'
 
 export const PEDIDO = { share: 0.25, priceMult: 0.8, penaltyMult: 0.3, failReputation: -5 }
@@ -37,8 +37,8 @@ export interface DilemmaDef {
   summary: string
   acceptLabel: string
   declineLabel: string
-  /** Último mês em que o dilema pode aparecer. */
-  maxRound: number
+  /** Não aparece no último mês da partida (o efeito só vale nos meses seguintes). */
+  notInLastMonth?: boolean
   /** Texto com os números do negócio da equipe. */
   text: (n: DilemmaNumbers, biz: BusinessConfig) => string
 }
@@ -50,7 +50,6 @@ export const DILEMMAS: Record<DilemmaId, DilemmaDef> = {
     summary: 'Uma empresa quer comprar um lote extra com 20% de desconto. Quem aceitar e não entregar tudo paga multa.',
     acceptLabel: 'Aceitar o pedido',
     declineLabel: 'Recusar',
-    maxRound: ROUNDS,
     text: (n, biz) =>
       `Uma empresa quer ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada, além dos seus clientes normais. ` +
       `Você precisa de capacidade${biz.hasStock ? ' e estoque' : ''} sobrando. ` +
@@ -62,7 +61,6 @@ export const DILEMMAS: Record<DilemmaId, DilemmaDef> = {
     summary: 'Um influenciador cobra R$ 4.000 para divulgar: 60% de chance de a procura subir 30% no mês.',
     acceptLabel: 'Contratar',
     declineLabel: 'Recusar',
-    maxRound: ROUNDS,
     text: (n) =>
       `Pague ${money(n.influencerFee)} agora. Com 60% de chance a procura sobe 30% neste mês; se não repercutir, o dinheiro é perdido.`,
   },
@@ -72,7 +70,6 @@ export const DILEMMAS: Record<DilemmaId, DilemmaDef> = {
     summary: 'Os funcionários pedem 10% de aumento. Recusar pode causar greve.',
     acceptLabel: 'Dar o aumento',
     declineLabel: 'Recusar',
-    maxRound: ROUNDS,
     text: () =>
       'Aceitar: salários +10% neste mês, capacidade +5% e reputação +2. Recusar: 35% de chance de greve, com capacidade −30% neste mês.',
   },
@@ -82,7 +79,6 @@ export const DILEMMAS: Record<DilemmaId, DilemmaDef> = {
     summary: 'Custo do produto +10% no mês em troca de reputação +4.',
     acceptLabel: 'Adotar',
     declineLabel: 'Recusar',
-    maxRound: ROUNDS,
     text: () => 'Adotar embalagem sustentável: custo do produto +10% neste mês e reputação +4.',
   },
   fundo: {
@@ -91,7 +87,6 @@ export const DILEMMAS: Record<DilemmaId, DilemmaDef> = {
     summary: 'Um fundo oferece pagar 30% acima do valuation por 10% da empresa.',
     acceptLabel: 'Vender 10%',
     declineLabel: 'Recusar',
-    maxRound: ROUNDS,
     text: (n) =>
       `Receba ${money(n.fundOffer)} por 10% da empresa (valuation atual + 30%). O dinheiro entra no caixa, ` +
       'mas valuation e caixa passam a contar 10% a menos nos pontos. Só vale se o investidor ficar com no máximo 49%.',
@@ -102,7 +97,6 @@ export const DILEMMAS: Record<DilemmaId, DilemmaDef> = {
     summary: 'Um app de cupons propõe preço −30% no mês com procura +60%. Cuidado com a capacidade.',
     acceptLabel: 'Fazer a promoção',
     declineLabel: 'Recusar',
-    maxRound: ROUNDS,
     text: (_n, biz) =>
       `Neste mês seu preço cai 30% e a procura sobe 60%; reputação +2. Garanta funcionários${
         biz.hasStock ? ' e estoque' : ''
@@ -114,7 +108,7 @@ export const DILEMMAS: Record<DilemmaId, DilemmaDef> = {
     summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
     acceptLabel: 'Reformar',
     declineLabel: 'Recusar',
-    maxRound: ROUNDS - 1,
+    notInLastMonth: true,
     text: (n, biz) =>
       `Invista ${money(n.reformCost)} agora (vira equipamento${biz.online ? ': site e app novos' : ''}). ` +
       'A partir do próximo mês a procura fica 8% maior (até +25% somando reformas).',
@@ -128,8 +122,17 @@ export function dilemmaLabel(choice: DilemmaChoice | undefined): string {
 }
 
 /** Sorteia um dilema que ainda não apareceu na partida e que vale para o mês. */
-export function drawDilemma(random: () => number, used: Record<string, DilemmaChoice>, round: number): DilemmaChoice {
-  const eligible = DILEMMA_IDS.filter((id) => DILEMMAS[id].maxRound >= round)
+export function dilemmaAllowed(id: DilemmaId, round: number, rounds: number): boolean {
+  return !(DILEMMAS[id].notInLastMonth && round >= rounds)
+}
+
+export function drawDilemma(
+  random: () => number,
+  used: Record<string, DilemmaChoice>,
+  round: number,
+  rounds: number,
+): DilemmaChoice {
+  const eligible = DILEMMA_IDS.filter((id) => dilemmaAllowed(id, round, rounds))
   const fresh = eligible.filter((id) => !Object.values(used).includes(id))
   const pool = fresh.length ? fresh : eligible
   return pool[Math.floor(random() * pool.length)]

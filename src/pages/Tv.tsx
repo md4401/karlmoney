@@ -1,19 +1,24 @@
+import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { MonthBanner, QrPanel, TeamList } from '../components/GameBits'
 import { Intro, teamSteps, useIntro } from '../components/Intro'
 import { GameTape, MarketSummary, TickerTag } from '../components/Market'
 import { Podium, RankingTable } from '../components/RankingTable'
+import { RoundClock, enableSound, useTimerAlerts } from '../components/Timer'
 import { Panel, StatusPill } from '../components/ui'
-import { ROUNDS } from '../engine/config'
 import { lastRecord } from '../engine/game'
 import { buildMarket } from '../lib/market'
 import { useGame } from '../lib/useGame'
+import { useRoundTimer } from '../lib/useRoundTimer'
 
 export default function Tv() {
   const code = (useParams().code ?? '').toUpperCase()
   const { game, teams, error, loading } = useGame(code)
   // No telão, a explicação passa sozinha quando o pregão do mês 1 abre.
   const intro = useIntro(`tv:${code}`, game?.status === 'open' && game.round === 1)
+  const timerView = useRoundTimer(game)
+  const [sound, setSound] = useState(false)
+  useTimerAlerts(timerView, { sound })
 
   if (!game) {
     return <div className="container">{loading ? <p className="muted">Carregando…</p> : <p className="down">{error}</p>}</div>
@@ -30,7 +35,13 @@ export default function Tv() {
       {intro.open && (
         <Intro
           label="Como jogar"
-          steps={teamSteps({ tv: true, dilemmas: game.state.settings.dilemmas, luck: game.state.settings.luck })}
+          steps={teamSteps({
+            tv: true,
+            dilemmas: game.state.settings.dilemmas,
+            luck: game.state.settings.luck,
+            rounds: game.state.settings.rounds,
+            timer: game.state.settings.timer.enabled,
+          })}
           onClose={intro.close}
           tv
           finishLabel="Valendo!"
@@ -46,15 +57,27 @@ export default function Tv() {
           <div className="row">
             {round > 0 && (
               <span className="tv-round mono">
-                MÊS {round}/{ROUNDS}
+                MÊS {round}/{game.state.settings.rounds}
               </span>
             )}
             <StatusPill status={game.status} />
+            {(game.state.settings.timer.enabled || game.timer) && (
+              <button
+                type="button"
+                className="btn small ghost"
+                title="O navegador só toca som depois de um clique na tela"
+                onClick={() => setSound((on) => (on ? false : enableSound()))}
+              >
+                {sound ? 'Som do timer: ligado' : 'Ligar som do timer'}
+              </button>
+            )}
             <button type="button" className="btn small ghost" onClick={intro.show}>
               Como jogar
             </button>
           </div>
         </div>
+
+        <RoundClock view={timerView} variant="tv" />
 
         {game.status === 'lobby' ? (
           <div className="grid-2">

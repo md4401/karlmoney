@@ -48,6 +48,14 @@ export type LuckId =
   | 'demissao'
   | 'multa'
 
+export interface TimerSettings {
+  enabled: boolean
+  /** Tempo do mês 1 (as equipes escolhem o negócio), em segundos. */
+  firstSeconds: number
+  /** Tempo dos outros meses, em segundos. */
+  otherSeconds: number
+}
+
 export interface GameSettings {
   /** auto: evento e dilema sorteados ao abrir o mês. manual: o organizador escolhe. */
   eventMode: 'auto' | 'manual'
@@ -55,6 +63,9 @@ export interface GameSettings {
   luck: boolean
   dilemmas: boolean
   intensity: Intensity
+  /** Duração da partida em meses. Só muda antes do mês 1. */
+  rounds: number
+  timer: TimerSettings
 }
 
 export interface Decision {

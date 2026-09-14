@@ -50,7 +50,11 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           biz.hasStock && ['Estoque comprado', int(d.stock)],
           ['Marketing', money(d.marketing)],
           d.insurance && ['Seguro', 'contratado'],
-          !result.submitted && ['Envio', 'não enviou (repetida)', 'down'],
+          !result.submitted && [
+            'Envio',
+            result.round === 1 ? 'não enviou (empresa padrão)' : 'não enviou (repetida)',
+            'down',
+          ],
         ]}
       />
       <Section

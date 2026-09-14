@@ -2,7 +2,7 @@
  * Simula estratégias em todos os negócios e locais para checar o balanceamento.
  * Uso: npm run balance
  */
-import { BUSINESSES, BUSINESS_IDS, DEFAULT_SETTINGS, ROUNDS } from '../src/engine/config'
+import { BUSINESSES, BUSINESS_IDS, DEFAULT_ROUNDS, DEFAULT_SETTINGS } from '../src/engine/config'
 import { emptyGameState } from '../src/engine/game'
 import { seededRandom } from '../src/engine/rng'
 import { allowedLocations, defaultDecision } from '../src/engine/rules'
@@ -45,10 +45,10 @@ function probeDemand(state: GameState, round: number, decision: Decision): numbe
   return s.history[s.history.length - 1].results.x.demand
 }
 
-function play(business: BusinessId, location: LocationId, strategy: Strategy) {
+function play(business: BusinessId, location: LocationId, strategy: Strategy, rounds = DEFAULT_ROUNDS) {
   const biz = BUSINESSES[business]
-  let state = emptyGameState()
-  for (let round = 1; round <= ROUNDS; round++) {
+  let state = emptyGameState({ ...DEFAULT_SETTINGS, rounds })
+  for (let round = 1; round <= rounds; round++) {
     const base: Decision = {
       ...defaultDecision(business, location),
       ...strategy.base(business),
@@ -104,14 +104,17 @@ for (const b of BUSINESS_IDS) {
 }
 console.table(byLocation)
 
+interface CrowdOptions {
+  settings?: GameSettings
+  insurance?: boolean
+  randomness?: boolean
+  rounds?: number
+}
+
 /** Muitas equipes com negócio e local sorteados, todas com gestão equilibrada. */
-function crowd(
-  n: number,
-  seed: string,
-  sizing = 1.05,
-  options: { settings?: GameSettings; insurance?: boolean; randomness?: boolean } = {},
-) {
-  const settings = options.settings ?? { ...DEFAULT_SETTINGS, luck: false, dilemmas: false }
+function crowdState(n: number, seed: string, sizing = 1.05, options: CrowdOptions = {}) {
+  const rounds = options.rounds ?? DEFAULT_ROUNDS
+  const settings = { ...(options.settings ?? { ...DEFAULT_SETTINGS, luck: false, dilemmas: false }), rounds }
   const rand = seededRandom(seed)
   const combos = BUSINESS_IDS.flatMap((b) => allowedLocations(b).map((l) => [b, l] as const))
   const teams = Array.from({ length: n }, (_, i) => {
@@ -121,7 +124,7 @@ function crowd(
   const refs = teams.map(({ id, name }) => ({ id, name }))
   let state = emptyGameState(settings)
 
-  for (let round = 1; round <= ROUNDS; round++) {
+  for (let round = 1; round <= rounds; round++) {
     const base: Record<string, Decision> = {}
     const probeDecisions: Record<string, Decision> = {}
     for (const t of teams) {
@@ -151,11 +154,17 @@ function crowd(
     })
   }
 
+  return { state, settings }
+}
+
+function crowd(n: number, seed: string, sizing = 1.05, options: CrowdOptions = {}) {
+  const { state, settings } = crowdState(n, seed, sizing, options)
   const final = Object.values(state.teams)
   const valuations = final.map((t) => t.valuation).sort((a, b) => a - b)
   const losers = final.filter((t) => t.profitHistory.reduce((a, b) => a + b, 0) < 0).length
   return {
     equipes: n,
+    meses: settings.rounds,
     seed,
     dimensionamento: sizing,
     sorte: settings.luck ? settings.intensity : 'desligada',
@@ -204,3 +213,44 @@ for (const b of BUSINESS_IDS) {
   }
 }
 console.table(byStrategy)
+
+console.log('\n== Duração da partida: 30 equipes, gestão equilibrada ==')
+console.table([3, 6, 12, 24, 48].flatMap((rounds) => ['a', 'b'].map((seed) => crowd(30, seed, 1.05, { rounds }))))
+
+console.log('\n== Duração da partida: pontos médios por negócio e vitórias (30 equipes, 6 sorteios) ==')
+console.table(
+  [3, 6, 12, 24, 48].map((rounds) => {
+    const totals = Object.fromEntries(BUSINESS_IDS.map((b) => [b, { points: 0, n: 0, wins: 0 }]))
+    for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+      const { state } = crowdState(30, seed, 1.05, { rounds })
+      const ranking = state.history[state.history.length - 1].ranking
+      for (const r of ranking) {
+        totals[r.business].points += r.points
+        totals[r.business].n++
+      }
+      totals[ranking[0].business].wins++
+    }
+    return {
+      meses: rounds,
+      ...Object.fromEntries(
+        BUSINESS_IDS.map((b) => [
+          b,
+          totals[b].n ? `${Math.round(totals[b].points / totals[b].n)} pts · ${totals[b].wins} vit.` : '—',
+        ]),
+      ),
+    }
+  }),
+)
+
+console.log('\n== Duração da partida: negócio sozinho, estratégia equilibrada (valuation final, média dos locais) ==')
+console.table(
+  BUSINESS_IDS.map((b) => ({
+    negocio: b,
+    ...Object.fromEntries(
+      [3, 6, 12, 24].map((rounds) => {
+        const runs = allowedLocations(b).map((l) => play(b, l, STRATEGIES[0], rounds))
+        return [`${rounds} meses`, k(runs.reduce((a, r) => a + r.valuation, 0) / runs.length)]
+      }),
+    ),
+  })),
+)

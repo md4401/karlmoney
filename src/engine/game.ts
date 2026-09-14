@@ -1,8 +1,37 @@
-import { DEFAULT_SETTINGS } from './config'
+import {
+  DEFAULT_ROUNDS,
+  DEFAULT_SETTINGS,
+  DEFAULT_TIMER,
+  MAX_ROUNDS,
+  MAX_TIMER_SECONDS,
+  MIN_ROUNDS,
+  MIN_TIMER_SECONDS,
+} from './config'
+import { clamp } from './rules'
 import type { DilemmaChoice, EventChoice, GameSettings, GameState, RoundRecord } from './types'
 
 export function emptyGameState(settings: GameSettings = DEFAULT_SETTINGS): GameState {
   return { version: 1, settings, events: {}, dilemmas: {}, teams: {}, history: [] }
+}
+
+function whole(value: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.round(clamp(n, min, max)) : fallback
+}
+
+/** Completa e corrige a configuração (partidas antigas não têm duração nem timer). */
+export function normalizeSettings(raw: Partial<GameSettings> | undefined): GameSettings {
+  const s = { ...DEFAULT_SETTINGS, ...(raw ?? {}) }
+  const timer = { ...DEFAULT_TIMER, ...(raw?.timer ?? {}) }
+  return {
+    ...s,
+    rounds: whole(s.rounds, MIN_ROUNDS, MAX_ROUNDS, DEFAULT_ROUNDS),
+    timer: {
+      enabled: timer.enabled === true,
+      firstSeconds: whole(timer.firstSeconds, MIN_TIMER_SECONDS, MAX_TIMER_SECONDS, DEFAULT_TIMER.firstSeconds),
+      otherSeconds: whole(timer.otherSeconds, MIN_TIMER_SECONDS, MAX_TIMER_SECONDS, DEFAULT_TIMER.otherSeconds),
+    },
+  }
 }
 
 /** O banco começa com `{}` e partidas antigas não têm os campos novos; garante o formato completo. */
@@ -10,12 +39,17 @@ export function normalizeState(raw: unknown): GameState {
   const s = (raw ?? {}) as Partial<GameState>
   return {
     version: 1,
-    settings: { ...DEFAULT_SETTINGS, ...(s.settings ?? {}) },
+    settings: normalizeSettings(s.settings),
     events: s.events ?? {},
     dilemmas: s.dilemmas ?? {},
     teams: s.teams ?? {},
     history: s.history ?? [],
   }
+}
+
+/** Tempo do timer para o mês (o mês 1 tem um tempo próprio). */
+export function timerSecondsFor(settings: GameSettings, round: number): number {
+  return round === 1 ? settings.timer.firstSeconds : settings.timer.otherSeconds
 }
 
 export function lastRecord(state: GameState): RoundRecord | undefined {

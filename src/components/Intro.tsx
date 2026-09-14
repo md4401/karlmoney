@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { MAX_DEVICES, MAX_TEAMS, MIN_TEAMS, ROUNDS, SCORE_WEIGHTS, START_CASH } from '../engine/config'
+import { MAX_DEVICES, MAX_TEAMS, MIN_TEAMS, SCORE_WEIGHTS, START_CASH } from '../engine/config'
 import { money } from '../lib/format'
 import { IPO_PRICE, SHARES } from '../lib/market'
 import { storage } from '../lib/storage'
@@ -200,7 +200,19 @@ function MockSegmented({ options, active }: { options: string[]; active: number 
   )
 }
 
-export function teamSteps({ tv, dilemmas, luck }: { tv?: boolean; dilemmas: boolean; luck: boolean }): IntroStep[] {
+export function teamSteps({
+  tv,
+  dilemmas,
+  luck,
+  rounds,
+  timer,
+}: {
+  tv?: boolean
+  dilemmas: boolean
+  luck: boolean
+  rounds: number
+  timer: boolean
+}): IntroStep[] {
   const steps: IntroStep[] = [
     {
       title: 'Bem-vindos ao pregão',
@@ -210,7 +222,7 @@ export function teamSteps({ tv, dilemmas, luck }: { tv?: boolean; dilemmas: bool
             Cada equipe abre uma empresa com <strong>{money(START_CASH)}</strong> e vira uma ação na Bolsa KarlMoney.
           </p>
           <p>
-            São <strong>{ROUNDS} meses</strong>, e cada mês é um <strong>pregão</strong>: as equipes decidem, o
+            São <strong>{rounds} meses</strong>, e cada mês é um <strong>pregão</strong>: as equipes decidem, o
             organizador fecha o pregão e sai o ranking.
           </p>
         </>
@@ -220,7 +232,7 @@ export function teamSteps({ tv, dilemmas, luck }: { tv?: boolean; dilemmas: bool
           <MockTopbar
             right={
               <>
-                <span>MÊS 1/{ROUNDS}</span>
+                <span>MÊS 1/{rounds}</span>
                 <span className="pill open">Pregão aberto</span>
               </>
             }
@@ -287,6 +299,12 @@ export function teamSteps({ tv, dilemmas, luck }: { tv?: boolean; dilemmas: bool
             Dá para alterar até o organizador <strong>fechar o pregão</strong>. Todos os celulares da equipe podem enviar;
             vale o último envio.
           </p>
+          {timer && (
+            <p>
+              Fiquem de olho no <strong>timer</strong> no topo da tela: quando ele zera, a boleta trava. Quem não enviou
+              repete a decisão anterior (no mês 1, entra com uma cafeteria padrão).
+            </p>
+          )}
         </>
       ),
       visual: (
@@ -358,7 +376,7 @@ export function teamSteps({ tv, dilemmas, luck }: { tv?: boolean; dilemmas: bool
       visual: (
         <div className="mock-bell">
           <span className="pill open">Pregão aberto</span>
-          <span className="mono">MÊS 1/{ROUNDS}</span>
+          <span className="mono">MÊS 1/{rounds}</span>
         </div>
       ),
     })
@@ -398,7 +416,7 @@ export function teamSteps({ tv, dilemmas, luck }: { tv?: boolean; dilemmas: bool
   return steps
 }
 
-export function hostSteps(): IntroStep[] {
+export function hostSteps(rounds: number): IntroStep[] {
   return [
     {
       title: 'Você comanda o pregão',
@@ -406,7 +424,7 @@ export function hostSteps(): IntroStep[] {
         <>
           <p>Este celular controla a partida.</p>
           <p>
-            São <strong>{ROUNDS} meses</strong>, e cada mês é um <strong>pregão</strong>: você abre, as equipes enviam as
+            São <strong>{rounds} meses</strong>, e cada mês é um <strong>pregão</strong>: você abre, as equipes enviam as
             boletas e você fecha para sair o ranking.
           </p>
         </>
@@ -433,7 +451,7 @@ export function hostSteps(): IntroStep[] {
           </p>
           <p>
             <strong>Link</strong> mostra o QR de recuperação de uma equipe que perdeu o celular. <strong>Remover</strong>{' '}
-            tira uma equipe criada por engano.
+            tira uma empresa da partida, inclusive no meio do jogo.
           </p>
         </>
       ),
@@ -458,25 +476,28 @@ export function hostSteps(): IntroStep[] {
       ),
     },
     {
-      title: 'Configure os eventos',
+      title: 'Configure a partida',
       text: (
         <>
           <p>
-            <strong>Automático</strong> sorteia o evento e o dilema de cada mês. <strong>Manual</strong> deixa você escolher
+            Escolha a <strong>duração</strong>: rápida (3 meses), média (6), longa (12) ou personalizada. Ela só muda antes
+            do mês 1. Se quiser, ligue o <strong>timer</strong> de cada pregão.
+          </p>
+          <p>
+            <strong>Automático</strong> sorteia o evento e o dilema de cada mês; <strong>Manual</strong> deixa você escolher
             antes de abrir cada pregão.
           </p>
-          <p>Também dá para mudar a intensidade e ligar ou desligar sorte e azar e os dilemas.</p>
         </>
       ),
       visual: (
         <>
           <div className="field">
-            <span className="field-label">Eventos</span>
-            <MockSegmented options={['Automático', 'Manual']} active={0} />
+            <span className="field-label">Duração da partida</span>
+            <MockSegmented options={['Rápido', 'Médio', 'Longo', 'Outro']} active={1} />
           </div>
           <div className="field">
-            <span className="field-label">Intensidade</span>
-            <MockSegmented options={['Leve', 'Normal', 'Forte']} active={1} />
+            <span className="field-label">Eventos</span>
+            <MockSegmented options={['Automático', 'Manual']} active={0} />
           </div>
         </>
       ),
@@ -489,10 +510,21 @@ export function hostSteps(): IntroStep[] {
             O botão verde <strong>Abrir pregão</strong> começa o mês e publica o plantão de notícias para todos.
           </p>
           <p>A lista mostra quem já enviou a boleta (✓ e o apelido de quem enviou) e quem ainda falta.</p>
+          <p>
+            Com o timer ligado, o relógio aparece para todos. Dá para <strong>pausar</strong> e dar <strong>+1 min</strong>;
+            quando zera, as boletas travam e o pregão fecha sozinho.
+          </p>
         </>
       ),
       visual: (
         <>
+          <div className="round-clock panel normal running">
+            <span className="clock-label">Tempo restante</span>
+            <span className="clock-time">07:42</span>
+            <span className="clock-track">
+              <i style={{ width: '64%' }} />
+            </span>
+          </div>
           <span className="btn primary block">Abrir pregão · mês 1</span>
           <ul className="team-list">
             <li>
@@ -512,8 +544,8 @@ export function hostSteps(): IntroStep[] {
       text: (
         <>
           <p>
-            <strong>Fechar pregão</strong> calcula o mês e publica cotações e ranking. No mês 1 todas as equipes precisam
-            enviar; depois, quem não enviar repete a decisão anterior.
+            <strong>Fechar pregão</strong> calcula o mês e publica cotações e ranking, mesmo antes de o tempo acabar. Quem
+            não enviou repete a decisão anterior (no mês 1, entra com uma cafeteria padrão).
           </p>
           <p>
             Fechou por engano? <strong>Reabrir pregão</strong> desfaz o fechamento.

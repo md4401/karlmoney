@@ -62,10 +62,13 @@ p {
 }
 
 /* Topo */
-.topbar {
+.top-sticky {
   position: sticky;
   top: 0;
   z-index: 10;
+}
+
+.topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1628,7 +1631,128 @@ td.spark-cell .spark {
   padding: 8px 18px;
 }
 
+/* Timer do pregão */
+.round-clock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  font-family: var(--mono);
+}
+
+.round-clock .clock-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.round-clock .clock-time {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.round-clock .clock-track {
+  grid-column: 1 / -1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.round-clock .clock-track i {
+  display: block;
+  height: 100%;
+  background: var(--up);
+  transition: width 0.25s linear;
+}
+
+.round-clock.bar {
+  padding: 4px 16px 0;
+  background: rgba(10, 14, 19, 0.96);
+  border-bottom: 1px solid var(--line);
+}
+
+.round-clock.bar .clock-track {
+  margin: 0 -16px;
+  border-radius: 0;
+}
+
+.round-clock.panel {
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+}
+
+.round-clock.panel .clock-time {
+  font-size: 34px;
+}
+
+.round-clock.tv {
+  padding: 14px 24px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+}
+
+.round-clock.tv .clock-label {
+  font-size: clamp(13px, 1.2vw, 20px);
+}
+
+.round-clock.tv .clock-time {
+  font-size: clamp(48px, 7vw, 120px);
+  line-height: 1;
+}
+
+.round-clock.tv .clock-track {
+  height: 6px;
+}
+
+.round-clock.warn .clock-label,
+.round-clock.warn .clock-time {
+  color: var(--warn);
+}
+
+.round-clock.warn .clock-track i {
+  background: var(--warn);
+}
+
+.round-clock.danger .clock-label,
+.round-clock.danger .clock-time {
+  color: var(--down);
+}
+
+.round-clock.danger .clock-track i {
+  background: var(--down);
+}
+
+.round-clock.danger.running .clock-time {
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.round-clock.paused .clock-time {
+  color: var(--muted);
+}
+
+.timer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.timer-controls .field {
+  width: 140px;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .round-clock .clock-time {
+    animation: none !important;
+  }
   .tape {
     overflow-x: auto;
   }

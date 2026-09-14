@@ -35,6 +35,9 @@ export function useGame(code: string) {
           lastUpdate.current = row.updated_at
           setGame({ ...row, state: normalizeState(row.state) })
         }
+      } else {
+        // O timer muda sem mexer em updated_at: atualiza só ele.
+        setGame((g) => (g && JSON.stringify(g.timer) !== JSON.stringify(meta.timer) ? { ...g, timer: meta.timer } : g))
       }
       const list = await api.fetchTeams(meta.id)
       const key = JSON.stringify(list)

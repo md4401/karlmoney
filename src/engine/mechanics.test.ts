@@ -187,7 +187,7 @@ describe('dilemas', () => {
 
   it('sorteio não repete dilema e não põe reforma no último mês', () => {
     for (let i = 0; i < 50; i++) {
-      const choice = drawDilemma(() => i / 50, { 2: 'pedido' }, 6)
+      const choice = drawDilemma(() => i / 50, { 2: 'pedido' }, 6, 6)
       expect(choice).not.toBe('pedido')
       expect(choice).not.toBe('reforma')
     }

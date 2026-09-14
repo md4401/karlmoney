@@ -1,16 +1,18 @@
 import { QRCodeSVG } from 'qrcode.react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { EventSettings, MonthBanner, NextMonthControls, QrPanel, TeamList, joinUrl } from '../components/GameBits'
 import { Intro, hostSteps, useIntro } from '../components/Intro'
 import { GameTape, MarketSummary } from '../components/Market'
 import { ReportBrowser } from '../components/MonthReport'
 import { Podium, RankingTable } from '../components/RankingTable'
+import { HostTimerControls, RoundClock } from '../components/Timer'
 import { CopyRow, Notice, Panel, Shell, StatusPill } from '../components/ui'
-import { MAX_TEAMS, MIN_TEAMS, ROUNDS } from '../engine/config'
+import { MAX_TEAMS, MIN_TEAMS } from '../engine/config'
 import { eventLabel } from '../engine/events'
+import { timerSecondsFor } from '../engine/game'
 import type { GameSettings } from '../engine/types'
-import { api, type TeamRow } from '../lib/api'
+import { api, type TeamRow, type TimerAction } from '../lib/api'
 import {
   backToOpen,
   backToResults,
@@ -27,6 +29,7 @@ import { buildMarket } from '../lib/market'
 import { downloadCsv } from '../lib/report'
 import { storage } from '../lib/storage'
 import { useGame } from '../lib/useGame'
+import { useRoundTimer } from '../lib/useRoundTimer'
 
 export default function Host() {
   const code = (useParams().code ?? '').toUpperCase()
@@ -41,6 +44,22 @@ export default function Host() {
   const [recovery, setRecovery] = useState<{ name: string; url: string } | null>(null)
   // A explicação dos botões aparece sozinha quando a partida é criada.
   const intro = useIntro(`host:${code}`, Boolean(token) && game?.status === 'lobby')
+  const timerView = useRoundTimer(game)
+  const autoClosed = useRef<string | null>(null)
+
+  // Tempo esgotado: este celular fecha o pregão sozinho (uma vez por timer).
+  useEffect(() => {
+    if (!token || !game || game.status !== 'open' || timerView.phase !== 'expired') return
+    const key = `${game.round}:${game.timer?.deadline}`
+    if (autoClosed.current === key) return
+    autoClosed.current = key
+    setBusy(true)
+    setActionError(null)
+    closeRound(game, token)
+      .then(refresh)
+      .catch((e: Error) => setActionError(e.message))
+      .finally(() => setBusy(false))
+  }, [timerView.phase, game, token, refresh])
 
   // Link de recuperação do organizador: /host/CODIGO#token
   useEffect(() => {
@@ -83,6 +102,7 @@ export default function Host() {
   const g = game
   const hostToken = token
   const round = g.round
+  const rounds = g.state.settings.rounds
   const record = g.state.history.find((h) => h.round === round)
   const previous = g.state.history.filter((h) => h.round < round).at(-1)
   const submitted = teams.filter((t) => t.submitted_round === round).length
@@ -112,16 +132,21 @@ export default function Host() {
   }
 
   function close() {
+    const consequence =
+      round === 1 ? 'Elas entram com uma cafeteria padrão.' : 'Elas vão repetir a decisão do mês anterior.'
     if (
-      round > 1 &&
       missing > 0 &&
       !window.confirm(
-        `${missing} equipe(s) não enviaram a boleta. Elas vão repetir a decisão do mês anterior. Fechar o pregão do mês ${round} mesmo assim?`,
+        `${missing} equipe(s) não enviaram a boleta. ${consequence} Fechar o pregão do mês ${round} mesmo assim?`,
       )
     ) {
       return
     }
     run(() => closeRound(g, hostToken))
+  }
+
+  function timerAction(action: TimerAction, seconds?: number) {
+    run(() => api.hostTimer(g.id, hostToken, action, seconds))
   }
 
   function reopen() {
@@ -136,7 +161,11 @@ export default function Host() {
   }
 
   function remove(team: TeamRow) {
-    if (!window.confirm(`Remover a equipe ${team.name}?`)) return
+    const message =
+      g.status === 'lobby'
+        ? `Remover a equipe ${team.name}?`
+        : `Remover a empresa ${team.name} da partida? Os celulares da equipe perdem o acesso e ela sai dos próximos rankings. Os meses já fechados continuam no relatório.`
+    if (!window.confirm(message)) return
     run(() => api.removeTeam(g.id, hostToken, team.id))
   }
 
@@ -176,15 +205,20 @@ export default function Host() {
       wide
       onHelp={intro.show}
       tape={<GameTape market={market} teams={teams} />}
+      timer={<RoundClock view={timerView} />}
       right={
         <>
           <span>{g.code}</span>
-          {round > 0 && <span>MÊS {round}/{ROUNDS}</span>}
+          {round > 0 && (
+            <span>
+              MÊS {round}/{rounds}
+            </span>
+          )}
           <StatusPill status={g.status} />
         </>
       }
     >
-      {intro.open && <Intro label="Organizador" steps={hostSteps()} onClose={intro.close} finishLabel="Entendi" />}
+      {intro.open && <Intro label="Organizador" steps={hostSteps(rounds)} onClose={intro.close} finishLabel="Entendi" />}
       {actionError && <Notice kind="error">{actionError}</Notice>}
       {error && <Notice kind="error">Conexão instável: {error}</Notice>}
 
@@ -240,8 +274,8 @@ export default function Host() {
               </div>
             </Panel>
           </div>
-          <Panel title="Configuração dos eventos">
-            <EventSettings settings={g.state.settings} onChange={changeSettings} disabled={busy} />
+          <Panel title="Configuração da partida">
+            <EventSettings settings={g.state.settings} onChange={changeSettings} disabled={busy} allowRounds />
           </Panel>
           <Panel title="Links">{links}</Panel>
         </>
@@ -250,6 +284,18 @@ export default function Host() {
       {g.status === 'open' && (
         <>
           <MonthBanner state={g.state} round={round} />
+          <Panel title="Timer do pregão">
+            <div className="stack-sm">
+              <RoundClock view={timerView} variant="panel" />
+              <HostTimerControls
+                key={round}
+                view={timerView}
+                defaultSeconds={timerSecondsFor(g.state.settings, round)}
+                busy={busy}
+                onAction={timerAction}
+              />
+            </div>
+          </Panel>
           <Panel
             title={`Pregão do mês ${round} · boletas`}
             right={
@@ -262,22 +308,25 @@ export default function Host() {
               <button
                 type="button"
                 className="btn primary block"
-                disabled={busy || teams.length === 0 || (round === 1 && missing > 0)}
+                disabled={busy || teams.length === 0}
                 onClick={close}
               >
                 {busy ? 'Fechando pregão…' : `Fechar pregão · mês ${round}`}
               </button>
-              {round === 1 && missing > 0 && (
-                <p className="hint">No mês 1 todas as equipes precisam enviar a boleta (ou remova a equipe).</p>
+              {missing > 0 && (
+                <p className="hint">
+                  {round === 1
+                    ? 'Quem não enviar entra com uma cafeteria padrão.'
+                    : 'Quem não enviar repete a decisão do mês anterior.'}
+                </p>
               )}
-              {round > 1 && missing > 0 && <p className="hint">Quem não enviar repete a decisão do mês anterior.</p>}
             </div>
             <div className="top-gap">
               <TeamList
                 teams={teams}
                 round={round}
                 tickers={market.tickers}
-                onRemove={round === 1 ? remove : undefined}
+                onRemove={remove}
                 onRecover={recover}
                 busy={busy}
               />
@@ -317,7 +366,7 @@ export default function Host() {
         <>
           <Panel title="Próximo passo">
             <div className="stack-sm">
-              {round < ROUNDS ? (
+              {round < rounds ? (
                 <>
                   {nextControls(round + 1)}
                   <button type="button" className="btn primary block" disabled={busy} onClick={() => openMonth(round + 1)}>
@@ -350,10 +399,10 @@ export default function Host() {
           <Panel title="Relatório por equipe">
             <ReportBrowser key={round} history={g.state.history} defaultRound={round} />
           </Panel>
-          {round < ROUNDS && (
+          {round < rounds && (
             <Panel className="no-print">
               <details>
-                <summary>Configuração dos eventos</summary>
+                <summary>Configuração da partida</summary>
                 <EventSettings settings={g.state.settings} onChange={changeSettings} disabled={busy} />
               </details>
             </Panel>
@@ -409,8 +458,15 @@ export default function Host() {
       {g.status !== 'lobby' && g.status !== 'open' && (
         <Panel className="no-print">
           <details>
-            <summary>Equipes ({teams.length}) · links de recuperação</summary>
-            <TeamList teams={teams} round={0} tickers={market.tickers} onRecover={recover} busy={busy} />
+            <summary>Equipes ({teams.length}) · links de recuperação e remover</summary>
+            <TeamList
+              teams={teams}
+              round={0}
+              tickers={market.tickers}
+              onRecover={recover}
+              onRemove={g.status === 'results' ? remove : undefined}
+              busy={busy}
+            />
           </details>
         </Panel>
       )}

@@ -7,8 +7,9 @@ import { Intro, teamSteps, useIntro } from '../components/Intro'
 import { GameTape, StockHeader } from '../components/Market'
 import { HistoryTable, MonthReport } from '../components/MonthReport'
 import { RankingTable } from '../components/RankingTable'
+import { RoundClock, useTimerAlerts } from '../components/Timer'
 import { CopyRow, Notice, Panel, Shell, StatusPill } from '../components/ui'
-import { MAX_DEVICES, ROUNDS } from '../engine/config'
+import { MAX_DEVICES } from '../engine/config'
 import { eventLabel } from '../engine/events'
 import { monthContext } from '../engine/game'
 import { defaultDecision, sanitizeDecision } from '../engine/rules'
@@ -20,6 +21,7 @@ import { buildMarket } from '../lib/market'
 import { storage, type Device, type TeamSession } from '../lib/storage'
 import { useGame } from '../lib/useGame'
 import { useTeamPresence, type PresenceMember } from '../lib/usePresence'
+import { useRoundTimer } from '../lib/useRoundTimer'
 
 const NICKNAME_MAX = 20
 
@@ -209,6 +211,8 @@ export default function Team() {
   const presence = useTeamPresence(session?.teamId ?? invite?.teamId ?? null, me)
   // Explicação do jogo: aparece sozinha quando o pregão abre (uma vez por celular).
   const intro = useIntro(`team:${code}`, status === 'open' && Boolean(session) && Boolean(device.nickname))
+  const timerView = useRoundTimer(game)
+  useTimerAlerts(timerView, { vibrate: true })
 
   function chooseNickname(nickname: string) {
     const clean = nickname.trim().slice(0, NICKNAME_MAX)
@@ -253,7 +257,7 @@ export default function Team() {
         if (/inválida/i.test(e.message)) {
           storage.clearTeamSession(code)
           setSession(null)
-          setNotice('Sua equipe não está nesta partida. Entre de novo.')
+          setNotice('Sua equipe não está mais nesta partida (o organizador pode ter removido a empresa).')
         } else {
           setReadyRound(round)
         }
@@ -282,12 +286,19 @@ export default function Team() {
     )
   }
 
+  const rounds = game.state.settings.rounds
   const market = buildMarket(game.state.history, Object.values(game.state.teams), teams)
   const tape = <GameTape market={market} teams={teams} highlight={session?.teamId} />
+  const timerBar = <RoundClock view={timerView} />
   const introEl = intro.open && (
     <Intro
       label="Como jogar"
-      steps={teamSteps({ dilemmas: game.state.settings.dilemmas, luck: game.state.settings.luck })}
+      steps={teamSteps({
+        dilemmas: game.state.settings.dilemmas,
+        luck: game.state.settings.luck,
+        rounds,
+        timer: game.state.settings.timer.enabled,
+      })}
       onClose={intro.close}
     />
   )
@@ -300,7 +311,11 @@ export default function Team() {
           {device.nickname ? ` · ${device.nickname}` : ''}
         </span>
       )}
-      {round > 0 && <span>MÊS {round}/{ROUNDS}</span>}
+      {round > 0 && (
+        <span>
+          MÊS {round}/{rounds}
+        </span>
+      )}
       <StatusPill status={game.status} />
     </>
   )
@@ -315,7 +330,7 @@ export default function Team() {
 
   if (!session && invite) {
     return (
-      <Shell right={header} tape={tape} onHelp={intro.show}>
+      <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show}>
         {introEl}
         <InviteForm
           invite={invite}
@@ -336,7 +351,7 @@ export default function Team() {
   if (!session) {
     const canJoin = game.status === 'lobby' || (game.status === 'open' && game.round === 1)
     return (
-      <Shell right={header} tape={tape} onHelp={intro.show}>
+      <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show}>
         {introEl}
         {notice && <Notice kind="info">{notice}</Notice>}
         {canJoin ? (
@@ -365,7 +380,7 @@ export default function Team() {
 
   if (!device.nickname) {
     return (
-      <Shell right={header} tape={tape} onHelp={intro.show}>
+      <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show}>
         {introEl}
         <NicknamePrompt teamName={session.name} onSave={chooseNickname} />
       </Shell>
@@ -397,7 +412,7 @@ export default function Team() {
     const saved: SavedDecision | undefined =
       savedDecision && savedMeta
         ? {
-            decision: sanitizeDecision(savedDecision, myTeam, round),
+            decision: sanitizeDecision(savedDecision, myTeam, round, rounds),
             by: savedMeta.by,
             device: savedMeta.device,
             at: savedMeta.at,
@@ -410,6 +425,7 @@ export default function Team() {
             { ...myTeam.lastDecision, location: myTeam.location, loan: 0, investment: 0, dilemma: 'decline' },
             myTeam,
             round,
+            rounds,
           )
         : defaultDecision())
     return (
@@ -439,6 +455,7 @@ export default function Team() {
           saved={saved}
           deviceId={device.id}
           lastResult={previous?.results[teamId]}
+          locked={timerView.phase === 'expired'}
           onSubmit={async (d) => {
             const at = await api.submitDecision(teamId, token, round, d, device.nickname, device.id)
             setDecisions((prev) => ({ ...prev, [round]: d }))
@@ -501,7 +518,7 @@ export default function Team() {
   }
 
   return (
-    <Shell right={header} tape={tape} onHelp={intro.show}>
+    <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show}>
       {introEl}
       {error && <Notice kind="error">Conexão instável: {error}</Notice>}
 

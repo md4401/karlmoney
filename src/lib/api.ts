@@ -1,5 +1,6 @@
 import type { Decision, GameState } from '../engine/types'
 import { supabase } from './supabase'
+import type { RoundTimer } from './timer'
 
 export type GameStatus = 'lobby' | 'open' | 'closing' | 'results' | 'finished'
 
@@ -10,7 +11,12 @@ export interface GameRow {
   round: number
   state: GameState
   updated_at: string
+  timer: RoundTimer | null
 }
+
+export type GameMeta = Pick<GameRow, 'id' | 'status' | 'round' | 'updated_at' | 'timer'>
+
+export type TimerAction = 'start' | 'pause' | 'resume' | 'add' | 'clear'
 
 export interface TeamRow {
   id: string
@@ -102,21 +108,33 @@ export const api = {
       p_device: device ?? null,
     }),
 
+  /** Liga, pausa, continua, soma tempo ou desliga o timer do pregão aberto. */
+  hostTimer: (gameId: string, hostToken: string, action: TimerAction, seconds = 0) =>
+    rpc<RoundTimer | null>('host_timer', {
+      p_game_id: gameId,
+      p_host_token: hostToken,
+      p_action: action,
+      p_seconds: seconds,
+    }),
+
+  /** Horário do servidor (ISO), para todos contarem o timer pelo mesmo relógio. */
+  serverTime: () => rpc<string>('server_time'),
+
   /** Só os campos leves: usado na consulta periódica para não baixar o estado inteiro. */
-  async fetchGameMeta(code: string): Promise<Pick<GameRow, 'id' | 'status' | 'round' | 'updated_at'> | null> {
+  async fetchGameMeta(code: string): Promise<GameMeta | null> {
     const { data, error } = await supabase
       .from('games')
-      .select('id, status, round, updated_at')
+      .select('id, status, round, updated_at, timer')
       .eq('code', code)
       .maybeSingle()
     if (error) throw new Error(friendly(error.message))
-    return data as Pick<GameRow, 'id' | 'status' | 'round' | 'updated_at'> | null
+    return data as GameMeta | null
   },
 
   async fetchGame(code: string): Promise<GameRow | null> {
     const { data, error } = await supabase
       .from('games')
-      .select('id, code, status, round, state, updated_at')
+      .select('id, code, status, round, state, updated_at, timer')
       .eq('code', code)
       .maybeSingle()
     if (error) throw new Error(friendly(error.message))

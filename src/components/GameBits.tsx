@@ -1,6 +1,8 @@
 import { QRCodeSVG } from 'qrcode.react'
-import { FIRST_DILEMMA_ROUND, INTENSITY } from '../engine/config'
-import { DILEMMAS, DILEMMA_IDS } from '../engine/dilemmas'
+import { useEffect, useState, type ReactNode } from 'react'
+import { FIRST_DILEMMA_ROUND, GAME_MODES, INTENSITY, MAX_ROUNDS, MIN_ROUNDS } from '../engine/config'
+import { DILEMMAS, DILEMMA_IDS, dilemmaAllowed } from '../engine/dilemmas'
+import { clamp } from '../engine/rules'
 import { EVENTS, EVENT_IDS, activeEvents } from '../engine/events'
 import type { GameSettings, GameState, Intensity } from '../engine/types'
 import type { TeamRow } from '../lib/api'
@@ -125,7 +127,7 @@ function DilemmaPicker({
         <option value="random">Sortear dilema</option>
         <option value="none">Sem dilema</option>
         {DILEMMA_IDS.map((id) => (
-          <option key={id} value={id} disabled={DILEMMAS[id].maxRound < round}>
+          <option key={id} value={id} disabled={!dilemmaAllowed(id, round, state.settings.rounds)}>
             {DILEMMAS[id].label}
             {used.includes(id) ? ' (já usado)' : ''}
           </option>
@@ -169,18 +171,167 @@ export function NextMonthControls({
   )
 }
 
+/** Campo numérico que só grava ao sair do campo (ou Enter), para não mandar cada tecla ao servidor. */
+function CommitNumber({
+  label,
+  value,
+  min,
+  max,
+  hint,
+  disabled,
+  onCommit,
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  hint?: ReactNode
+  disabled?: boolean
+  onCommit: (value: number) => void
+}) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+
+  function commit() {
+    const n = Number(text.replace(',', '.'))
+    const next = Number.isFinite(n) && text.trim() !== '' ? Math.round(clamp(n, min, max)) : value
+    setText(String(next))
+    if (next !== value) onCommit(next)
+  }
+
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <div className="input-wrap">
+        <input
+          type="number"
+          inputMode="numeric"
+          min={min}
+          max={max}
+          step={1}
+          value={text}
+          disabled={disabled}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur()
+          }}
+        />
+      </div>
+      {hint && <span className="hint">{hint}</span>}
+    </label>
+  )
+}
+
+type ModeId = (typeof GAME_MODES)[number]['id'] | 'custom'
+
+/** Duração da partida: rápido, médio, longo ou personalizado. */
+function RoundsSettings({
+  rounds,
+  onChange,
+  disabled,
+}: {
+  rounds: number
+  onChange: (rounds: number) => void
+  disabled?: boolean
+}) {
+  const preset = GAME_MODES.find((m) => m.rounds === rounds)
+  const [custom, setCustom] = useState(!preset)
+  const mode: ModeId = custom || !preset ? 'custom' : preset.id
+  return (
+    <div className="stack-sm">
+      <Segmented<ModeId>
+        label="Duração da partida"
+        value={mode}
+        options={[...GAME_MODES.map((m): [ModeId, string] => [m.id, `${m.label} (${m.rounds})`]), ['custom', 'Outro']]}
+        onChange={(v) => {
+          if (v === 'custom') {
+            setCustom(true)
+            return
+          }
+          setCustom(false)
+          onChange(GAME_MODES.find((m) => m.id === v)!.rounds)
+        }}
+        disabled={disabled}
+        hint={mode === 'custom' ? undefined : `${rounds} meses. Só dá para mudar antes do mês 1.`}
+      />
+      {mode === 'custom' && (
+        <CommitNumber
+          label="Quantos meses"
+          value={rounds}
+          min={MIN_ROUNDS}
+          max={MAX_ROUNDS}
+          disabled={disabled}
+          onCommit={onChange}
+          hint={`De ${MIN_ROUNDS} a ${MAX_ROUNDS} meses. Só dá para mudar antes do mês 1.`}
+        />
+      )}
+    </div>
+  )
+}
+
 export function EventSettings({
   settings,
   onChange,
   disabled,
+  allowRounds,
 }: {
   settings: GameSettings
   onChange: (settings: GameSettings) => void
   disabled?: boolean
+  /** A duração só muda antes de abrir o mês 1. */
+  allowRounds?: boolean
 }) {
   const set = (patch: Partial<GameSettings>) => onChange({ ...settings, ...patch })
+  const setTimer = (patch: Partial<GameSettings['timer']>) => set({ timer: { ...settings.timer, ...patch } })
   return (
     <div className="fields">
+      {allowRounds ? (
+        <RoundsSettings rounds={settings.rounds} onChange={(rounds) => set({ rounds })} disabled={disabled} />
+      ) : (
+        <div className="field">
+          <span className="field-label">Duração da partida</span>
+          <span className="mono">{settings.rounds} meses</span>
+        </div>
+      )}
+      <div className="stack-sm">
+        <Segmented
+          label="Timer de cada pregão"
+          value={settings.timer.enabled ? 'on' : 'off'}
+          options={[
+            ['off', 'Sem timer'],
+            ['on', 'Com timer'],
+          ]}
+          onChange={(v) => setTimer({ enabled: v === 'on' })}
+          disabled={disabled}
+          hint={
+            settings.timer.enabled
+              ? 'Começa ao abrir cada pregão. Quando zera, as boletas travam e o pregão fecha sozinho.'
+              : 'Você fecha cada pregão quando quiser.'
+          }
+        />
+        {settings.timer.enabled && (
+          <div className="fields">
+            <CommitNumber
+              label="Mês 1 (minutos)"
+              value={Math.round(settings.timer.firstSeconds / 60)}
+              min={1}
+              max={120}
+              disabled={disabled}
+              onCommit={(m) => setTimer({ firstSeconds: m * 60 })}
+              hint="Escolha do negócio."
+            />
+            <CommitNumber
+              label="Outros meses (minutos)"
+              value={Math.round(settings.timer.otherSeconds / 60)}
+              min={1}
+              max={120}
+              disabled={disabled}
+              onCommit={(m) => setTimer({ otherSeconds: m * 60 })}
+            />
+          </div>
+        )}
+      </div>
       <Segmented
         label="Eventos"
         value={settings.eventMode}

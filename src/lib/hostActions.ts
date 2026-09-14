@@ -1,7 +1,7 @@
 import { FIRST_DILEMMA_ROUND } from '../engine/config'
 import { drawDilemma } from '../engine/dilemmas'
 import { drawEvent } from '../engine/events'
-import { reopenLastMonth } from '../engine/game'
+import { reopenLastMonth, timerSecondsFor } from '../engine/game'
 import { closeMonth } from '../engine/simulate'
 import type { DilemmaChoice, EventChoice, GameSettings, GameState } from '../engine/types'
 import { api, type GameRow } from './api'
@@ -29,7 +29,7 @@ export async function openRound(
   const dilemma: DilemmaChoice = !dilemmaAllowed
     ? 'none'
     : auto || choice.dilemma === 'random'
-      ? drawDilemma(random, s.dilemmas, next)
+      ? drawDilemma(random, s.dilemmas, next, s.settings.rounds)
       : choice.dilemma
   const state: GameState = {
     ...s,
@@ -37,6 +37,10 @@ export async function openRound(
     dilemmas: { ...s.dilemmas, [next]: dilemma },
   }
   await api.updateGame(game.id, hostToken, 'open', next, state)
+  // O timer começa depois de abrir: o banco só aceita timer com o pregão aberto.
+  if (s.settings.timer.enabled) {
+    await api.hostTimer(game.id, hostToken, 'start', timerSecondsFor(s.settings, next))
+  }
   return { event, dilemma }
 }
 

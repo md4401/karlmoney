@@ -10,6 +10,7 @@ export function Shell({
   hideHelp,
   onHelp,
   tape,
+  timer,
 }: {
   right?: ReactNode
   children: ReactNode
@@ -19,9 +20,12 @@ export function Shell({
   onHelp?: () => void
   /** Letreiro de cotações abaixo do topo. */
   tape?: ReactNode
+  /** Timer do pregão, preso ao topo junto com a barra. */
+  timer?: ReactNode
 }) {
   return (
     <div className="app">
+      <div className="top-sticky">
       <header className="topbar">
         <Link to="/" className="brand">
           KARL<span>MONEY</span>
@@ -42,6 +46,8 @@ export function Shell({
           )}
         </div>
       </header>
+      {timer}
+      </div>
       {tape}
       <main className={wide ? 'container wide' : 'container'}>{children}</main>
     </div>

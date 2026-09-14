@@ -113,7 +113,10 @@ export function quotes(
   if (!last) {
     return teams.map((t) => ({ teamId: t.id, ticker: tickers[t.id], name: t.name, price: IPO_PRICE, changePct: 0 }))
   }
-  return last.ranking.map((r) => ({
+  // Empresas removidas pelo organizador saem do letreiro.
+  const present = new Set(teams.map((t) => t.id))
+  const rows = teams.length ? last.ranking.filter((r) => present.has(r.teamId)) : last.ranking
+  return rows.map((r) => ({
     teamId: r.teamId,
     ticker: tickers[r.teamId] ?? '',
     name: r.name,
@@ -133,5 +136,10 @@ export function buildMarket(
   stateTeams: { id: string; name: string }[],
   rows: { id: string; name: string }[] = [],
 ): Market {
-  return { tickers: assignTickers([...stateTeams, ...rows]), history }
+  return { tickers: assignTickers([...historyTeams(history), ...stateTeams, ...rows]), history }
+}
+
+/** Todas as empresas que já apareceram num ranking (inclusive as removidas), para os códigos não mudarem. */
+export function historyTeams(history: RoundRecord[]): { id: string; name: string }[] {
+  return history.flatMap((h) => h.ranking.map((r) => ({ id: r.teamId, name: r.name })))
 }

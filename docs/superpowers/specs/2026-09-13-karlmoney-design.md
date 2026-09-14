@@ -449,3 +449,53 @@ Pedido: explicar o básico quando a partida começa e deixar o jogo com cara de 
 - Ranking com colunas Ação, Cotação (com variação) e minigráfico dos meses.
 - CSV ganha as colunas "Ação" e "Cotação (R$)".
 - Cores: mantidas (fundo escuro, verde e vermelho). Sem som.
+
+## 10. Versão 4 — modos de jogo, timer e remover empresas
+
+Respostas do organizador: duração de 2 a 48 meses; crescimento ajustado à duração; dois tempos de timer
+(mês 1 e demais); timer desligado por padrão; tempo esgotado trava as boletas e fecha o pregão; no mês 1
+quem não enviou entra com empresa padrão; pausar, +1 min e desligar; vibração e alarme. Pedidos extras:
+fechar o pregão antes do tempo e remover empresas no meio do jogo.
+
+### 10.1 Duração da partida
+- `settings.rounds` (2 a 48, padrão 6). Modos na tela: Rápido (3), Médio (6), Longo (12) e Outro.
+  Só muda na pré-abertura.
+- `rampAt`: a curva de crescimento, escrita para 6 meses, é esticada ou encolhida para terminar em
+  `min(meses da partida, 12)` meses (`RAMP_MAX_MONTHS`). Em 6 meses fica igual à versão anterior.
+- Empréstimo e investidor até o penúltimo mês; parcelas divididas até o último mês; a reforma não
+  aparece no último mês.
+- Partidas antigas: `normalizeSettings` completa com 6 meses e timer desligado.
+- Balanceamento (30 equipes, gestão equilibrada, 8 sorteios, pontos médios):
+  - 3, 6 e 12 meses mantêm o equilíbrio da partida de 6 meses: e-commerce e startup perto de 75,
+    loja, cafeteria e academia perto de 55, food truck perto de 37.
+  - Com 24 meses ou mais, a startup vence a maioria dos sorteios (cerca de 93 pontos). Espalhar a
+    curva pela partida inteira não mudou isso: a vantagem vem do múltiplo de receita alto acumulado
+    por muitos meses. Fica registrado como comportamento conhecido das partidas muito longas.
+
+### 10.2 Timer
+- `settings.timer = { enabled, firstSeconds (15 min), otherSeconds (8 min) }`, desligado por padrão.
+- Banco (`004_modes_timer.sql`):
+  - `games.timer = { round, duration, deadline | null, remaining | null }`.
+  - `host_timer(start | pause | resume | add | clear)`, `server_time()`.
+  - `host_update_game` desliga o timer ao abrir, fechar ou reabrir um mês.
+  - `submit_decision` recusa envios depois do fim (2 s de tolerância).
+  - Mexer no timer não muda `updated_at`, então os aparelhos não baixam o estado inteiro.
+- Os aparelhos contam pelo relógio do servidor (diferença medida com `server_time`).
+- O relógio aparece:
+  - no topo do organizador e das equipes;
+  - no painel "Timer do pregão" do organizador;
+  - grande no telão.
+  - Fica amarelo no último minuto e vermelho nos últimos 30 s.
+- **Tempo esgotado:** o celular do organizador fecha o pregão sozinho, uma vez por timer. Com a página
+  fechada, fecha quando ela for aberta.
+- **Controles:** iniciar (quando está desligado), pausar/continuar, +1 min e desligar.
+- **Alertas:** os celulares vibram no último minuto e no fim; o telão toca alarme depois de "Ligar som
+  do timer".
+
+### 10.3 Fechar antes do tempo e remover empresas
+- "Fechar pregão" funciona a qualquer momento, com confirmação se faltam boletas.
+- No mês 1, quem não enviou entra com a cafeteria padrão (`defaultDecision`, `submitted = false`).
+- `host_remove_team` aceita pré-abertura, pregão aberto e pregão fechado. A empresa removida:
+  - sai da tabela `teams`, e os celulares dela perdem o acesso;
+  - some do próximo ranking e do letreiro;
+  - continua no relatório dos meses já fechados, com o mesmo código de ação.

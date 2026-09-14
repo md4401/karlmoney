@@ -1,4 +1,4 @@
-import type { BusinessId, GameSettings, Intensity, LocationId, Quality } from './types'
+import type { BusinessId, GameSettings, Intensity, LocationId, Quality, TimerSettings } from './types'
 
 export const MIN_TEAMS = 2
 /** Precisa bater com o limite em `join_game` (supabase/migrations). */
@@ -6,7 +6,38 @@ export const MAX_TEAMS = 30
 /** Celulares conectados ao mesmo tempo por equipe. */
 export const MAX_DEVICES = 5
 
-export const DEFAULT_SETTINGS: GameSettings = { eventMode: 'auto', luck: true, dilemmas: true, intensity: 'normal' }
+/** Duração da partida em meses (1 rodada = 1 mês). */
+export const MIN_ROUNDS = 2
+export const MAX_ROUNDS = 48
+export const DEFAULT_ROUNDS = 6
+
+export const GAME_MODES = [
+  { id: 'rapido', label: 'Rápido', rounds: 3 },
+  { id: 'medio', label: 'Médio', rounds: 6 },
+  { id: 'longo', label: 'Longo', rounds: 12 },
+] as const
+
+/**
+ * A curva de crescimento dos negócios (`ramp`, escrita para 6 meses) se estica ou encolhe com a
+ * duração da partida, mas nunca leva mais que isto para chegar ao fim.
+ */
+export const RAMP_MAX_MONTHS = 12
+
+/** Timer de cada pregão, em segundos. Desligado por padrão; o mês 1 tem um tempo próprio. */
+export const DEFAULT_TIMER: TimerSettings = { enabled: false, firstSeconds: 15 * 60, otherSeconds: 8 * 60 }
+export const MIN_TIMER_SECONDS = 60
+export const MAX_TIMER_SECONDS = 120 * 60
+/** Botão “+1 min” do organizador. */
+export const TIMER_ADD_SECONDS = 60
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  eventMode: 'auto',
+  luck: true,
+  dilemmas: true,
+  intensity: 'normal',
+  rounds: DEFAULT_ROUNDS,
+  timer: DEFAULT_TIMER,
+}
 
 export const INTENSITY: Record<Intensity, { label: string; factor: number }> = {
   leve: { label: 'Leve', factor: 0.5 },
@@ -27,8 +58,6 @@ export const MIN_INTEREST_RATE = 0.005
 
 export const START_CASH = 50_000
 export const START_REPUTATION = 50
-export const ROUNDS = 6
-export const LAST_FINANCING_ROUND = 5
 export const MAX_BANK_DEBT = 30_000
 export const BANK_RATE = 0.03
 export const EMERGENCY_RATE = 0.08

@@ -36,7 +36,7 @@ export default function Home() {
         <h1>
           KARL<span>MONEY</span>
         </h1>
-        <p className="muted">A bolsa de valores das empresas da turma · 6 pregões · valuation, caixa e reputação</p>
+        <p className="muted">A bolsa de valores das empresas da turma · de 2 a 48 meses · valuation, caixa e reputação</p>
       </div>
 
       <Panel title="Entrar como equipe">

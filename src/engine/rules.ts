@@ -2,7 +2,6 @@ import {
   BUSINESSES,
   INSURANCE_MIN,
   INSURANCE_RATE,
-  LAST_FINANCING_ROUND,
   LOCATIONS,
   LOCATION_IDS,
   MAX_BANK_DEBT,
@@ -12,6 +11,7 @@ import {
   PRICE_RATIO_MAX,
   PRICE_RATIO_MIN,
   QUALITY,
+  RAMP_MAX_MONTHS,
   START_CASH,
   type BusinessConfig,
   type LocationConfig,
@@ -44,13 +44,35 @@ export function valuationOf(team: TeamState | null): number {
   return team ? team.valuation : START_CASH
 }
 
-export function maxLoan(team: TeamState | null, round: number): number {
-  if (round > LAST_FINANCING_ROUND) return 0
+/** Empréstimo e investidor valem até o penúltimo mês; no último, a dívida bancária é quitada. */
+export function lastFinancingRound(rounds: number): number {
+  return rounds - 1
+}
+
+/** Meses até o fim da partida, contando o atual (divide as parcelas da dívida). */
+export function monthsUntilEnd(round: number, rounds: number): number {
+  return Math.max(1, rounds + 1 - round)
+}
+
+/**
+ * Fase de crescimento do negócio no mês. A curva foi escrita para 6 meses: em partidas mais curtas
+ * ela anda mais rápido e em mais longas mais devagar, chegando ao fim em no máximo RAMP_MAX_MONTHS.
+ */
+export function rampAt(ramp: number[], round: number, rounds: number): number {
+  const span = clamp(rounds, 2, RAMP_MAX_MONTHS)
+  const position = clamp(1 + ((round - 1) * (ramp.length - 1)) / (span - 1), 1, ramp.length)
+  const low = Math.floor(position)
+  const high = Math.ceil(position)
+  return ramp[low - 1] + (ramp[high - 1] - ramp[low - 1]) * (position - low)
+}
+
+export function maxLoan(team: TeamState | null, round: number, rounds: number): number {
+  if (round > lastFinancingRound(rounds)) return 0
   return Math.max(0, MAX_BANK_DEBT - (team?.bankDebt ?? 0))
 }
 
-export function maxInvestment(team: TeamState | null, round: number): number {
-  if (round > LAST_FINANCING_ROUND) return 0
+export function maxInvestment(team: TeamState | null, round: number, rounds: number): number {
+  if (round > lastFinancingRound(rounds)) return 0
   const room = MAX_INVESTOR_STAKE - (team?.investorStake ?? 0)
   return Math.max(0, Math.floor(room * valuationOf(team)))
 }
@@ -84,7 +106,12 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
 }
 
 /** Corrige qualquer valor fora das regras. `team` é o estado antes do mês (null no mês 1). */
-export function sanitizeDecision(raw: Partial<Decision>, team: TeamState | null, round: number): Decision {
+export function sanitizeDecision(
+  raw: Partial<Decision>,
+  team: TeamState | null,
+  round: number,
+  rounds: number,
+): Decision {
   const business: BusinessId =
     team?.business ?? (raw.business && raw.business in BUSINESSES ? raw.business : 'cafeteria')
   const biz = BUSINESSES[business]
@@ -102,8 +129,8 @@ export function sanitizeDecision(raw: Partial<Decision>, team: TeamState | null,
     employees: Math.round(clamp(finite(raw.employees, 1), 1, biz.maxEmployees)),
     stock: biz.hasStock ? Math.round(clamp(finite(raw.stock, 0), 0, MAX_STOCK)) : 0,
     marketing: Math.round(clamp(finite(raw.marketing, 0), 0, MAX_MARKETING)),
-    loan: Math.round(clamp(finite(raw.loan, 0), 0, maxLoan(team, round))),
-    investment: Math.round(clamp(finite(raw.investment, 0), 0, maxInvestment(team, round))),
+    loan: Math.round(clamp(finite(raw.loan, 0), 0, maxLoan(team, round, rounds))),
+    investment: Math.round(clamp(finite(raw.investment, 0), 0, maxInvestment(team, round, rounds))),
     insurance: raw.insurance === true,
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }

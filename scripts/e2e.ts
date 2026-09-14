@@ -1,9 +1,10 @@
 /**
- * Teste ponta a ponta contra o Supabase real: partida completa de 6 meses com muitas equipes,
+ * Teste ponta a ponta contra o Supabase real: partida completa de 6 meses com muitas equipes e timer,
+ * mais uma partida rápida de 3 meses,
  * usando as mesmas funções que o site usa (api + ações do organizador + motor).
  * Uso: npm run e2e -- 30
  */
-import { BUSINESSES, BUSINESS_IDS, MAX_TEAMS, ROUNDS } from '../src/engine/config'
+import { BUSINESSES, BUSINESS_IDS, DEFAULT_ROUNDS, MAX_TEAMS } from '../src/engine/config'
 import { EVENTS } from '../src/engine/events'
 import { normalizeState } from '../src/engine/game'
 import { seededRandom } from '../src/engine/rng'
@@ -30,6 +31,8 @@ interface TestTeam {
 }
 
 const N = Number(process.argv[2] ?? MAX_TEAMS)
+const ROUNDS = DEFAULT_ROUNDS
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const failures: string[] = []
 
 function check(ok: boolean, message: string) {
@@ -93,12 +96,21 @@ async function main() {
 
   console.log('\nConfiguração dos eventos')
   let game = await load(code)
-  await updateSettings(game, host, { eventMode: 'manual', luck: true, dilemmas: true, intensity: 'normal' })
+  check(game.state.settings.rounds === ROUNDS && !game.state.settings.timer.enabled, 'partida nova: 6 meses e sem timer')
+  await updateSettings(game, host, {
+    ...game.state.settings,
+    eventMode: 'manual',
+    luck: true,
+    dilemmas: true,
+    intensity: 'normal',
+    timer: { enabled: true, firstSeconds: 900, otherSeconds: 480 },
+  })
   game = await load(code)
   check(
     game.state.settings.eventMode === 'manual' && game.state.settings.luck && game.state.settings.dilemmas,
     'configuração salva: manual, sorte e azar e dilemas ligados',
   )
+  check(game.state.settings.timer.enabled, 'timer ligado: 15 min no mês 1 e 8 min nos outros')
 
   // Meses 1 e 2 no modo manual; do 3 em diante, automático.
   const manualPlan: Record<number, { event: EventOption; dilemma: DilemmaOption }> = {
@@ -116,7 +128,28 @@ async function main() {
       game.status === 'open' && game.round === round,
       `aberto no modo ${game.state.settings.eventMode} (evento: ${opened.event}, dilema: ${opened.dilemma})`,
     )
-    if (round === 1) check(opened.event === 'crise' && opened.dilemma === 'none', 'manual respeita o evento e não há dilema no mês 1')
+    const expectedTimer = round === 1 ? 900 : 480
+    check(
+      game.timer?.round === round && game.timer.duration === expectedTimer && Boolean(game.timer.deadline),
+      `timer começou com ${expectedTimer / 60} min`,
+    )
+    if (round === 1) {
+      check(opened.event === 'crise' && opened.dilemma === 'none', 'manual respeita o evento e não há dilema no mês 1')
+      const before = game.updated_at
+      const paused = await api.hostTimer(gameId, host, 'pause')
+      check(paused?.deadline === null && (paused?.remaining ?? 0) > 880, `pausar guarda o tempo que falta (${paused?.remaining} s)`)
+      await expectError(
+        api.hostTimer(gameId, '00000000-0000-0000-0000-000000000000', 'pause'),
+        'inválido',
+        'timer com token falso é recusado',
+      )
+      const resumed = await api.hostTimer(gameId, host, 'resume')
+      check(Boolean(resumed?.deadline) && resumed?.remaining === null, 'continuar volta a contar')
+      const added = await api.hostTimer(gameId, host, 'add', 60)
+      check(added?.duration === 960, '+1 min soma no tempo total')
+      const meta = await api.fetchGameMeta(code)
+      check(meta?.updated_at === before && meta?.timer?.duration === 960, 'mexer no timer não força baixar o estado inteiro')
+    }
     if (round === 2) check(opened.event === 'none' && opened.dilemma === 'pedido', 'manual respeita o dilema escolhido')
     if (round === 3) {
       check(
@@ -126,8 +159,18 @@ async function main() {
     }
     if (round >= 3) check(opened.dilemma !== 'none', 'automático sorteia um dilema')
 
-    // Nos meses 3 e 5, três equipes não enviam.
-    const skipped = new Set(round === 3 || round === 5 ? teams.slice(0, 3).map((t) => t.id) : [])
+    // No mês 5, o organizador remove a última empresa no meio do jogo.
+    if (round === 5) {
+      const removed = teams.pop()!
+      await api.removeTeam(gameId, host, removed.id)
+      check(!(await api.fetchTeams(gameId)).some((t) => t.id === removed.id), `empresa ${removed.name} removida no mês 5`)
+      await expectError(api.teamSession(removed.id, removed.token), 'inválida', 'celular da empresa removida perde o acesso')
+    }
+
+    // No mês 1, a última equipe não envia; nos meses 3 e 5, três equipes não enviam.
+    const skipped = new Set(
+      round === 1 ? [teams[teams.length - 1].id] : round === 3 || round === 5 ? teams.slice(0, 3).map((t) => t.id) : [],
+    )
     const submissions = teams
       .map((t, i) => ({ t, i }))
       .filter(({ t }) => !skipped.has(t.id))
@@ -172,7 +215,18 @@ async function main() {
     }
 
     const registered = (await api.fetchTeams(gameId)).filter((t) => t.submitted_round === round).length
-    check(registered === N - skipped.size, `${registered} decisões registradas`)
+    check(registered === teams.length - skipped.size, `${registered} decisões registradas`)
+
+    if (round === 5) {
+      // O tempo acaba: as boletas travam.
+      await api.hostTimer(gameId, host, 'start', 10)
+      await sleep(12_500)
+      await expectError(
+        api.submitDecision(teams[0].id, teams[0].token, round, defaultDecision(teams[0].business, teams[0].location)),
+        'acabou',
+        'boleta enviada depois do tempo é recusada',
+      )
+    }
 
     const started = Date.now()
     await closeRound(game, host)
@@ -183,7 +237,8 @@ async function main() {
     const record = game.state.history.find((h) => h.round === round)
     if (!record) throw new Error(`mês ${round} sem resultado`)
     const results = Object.values(record.results)
-    check(record.ranking.length === N, `ranking com ${N} equipes`)
+    check(record.ranking.length === teams.length, `ranking com ${teams.length} equipes`)
+    check(game.timer === null, 'fechar o pregão desliga o timer')
     check(
       record.ranking.every((r, i) => r.position === i + 1),
       'posições em ordem',
@@ -200,6 +255,16 @@ async function main() {
       ),
       'números válidos (caixa ≥ 0, reputação 0–100, equipe com ≥ 51%)',
     )
+    if (round === 1) {
+      const late = teams[teams.length - 1]
+      const result = record.results[late.id]
+      check(
+        Boolean(result) && !result.submitted && result.business === 'cafeteria',
+        'no mês 1, quem não enviou entra com a cafeteria padrão',
+      )
+      late.business = result.business
+      late.location = result.location
+    }
     if (skipped.size) {
       check(
         [...skipped].every((id) => !record.results[id].submitted && record.results[id].decision.dilemma === 'decline'),
@@ -250,9 +315,12 @@ async function main() {
   game = await load(code)
   check(game.status === 'finished', 'partida encerrada')
   const csvLines = buildCsv(game.state).slice(1).split('\r\n').length
-  check(csvLines === 1 + N * ROUNDS, `planilha com ${N * ROUNDS} linhas`)
+  const rows = game.state.history.reduce((n, h) => n + h.ranking.length, 0)
+  check(csvLines === 1 + rows, `planilha com ${rows} linhas (a empresa removida fica nos meses 1 a 4)`)
   const sizeKb = Math.round(JSON.stringify(game.state).length / 1024)
   check(sizeKb < 1024, `estado final com ${sizeKb} KB`)
+
+  await quickGame()
 
   const ranking = game.state.history[game.state.history.length - 1].ranking
   const losers = Object.values(game.state.teams).filter((t) => t.profitHistory.reduce((a, b) => a + b, 0) < 0).length
@@ -265,6 +333,37 @@ async function main() {
   console.log(`  Equipes com prejuízo acumulado: ${losers}/${N} (as decisões deste teste são sorteadas)`)
   console.log(failures.length ? `\n${failures.length} FALHA(S)` : '\nTUDO OK')
   process.exit(failures.length ? 1 : 0)
+}
+
+/** Partida rápida: 3 meses, 2 equipes e timer de 1 minuto. */
+async function quickGame() {
+  console.log('\nPartida rápida (3 meses)')
+  const { code, host_token: host, game_id: gameId } = await api.createGame()
+  const a = await api.joinGame(code, 'Rápida A')
+  const b = await api.joinGame(code, 'Rápida B')
+  let game = await load(code)
+  await updateSettings(game, host, {
+    ...game.state.settings,
+    rounds: 3,
+    timer: { enabled: true, firstSeconds: 60, otherSeconds: 60 },
+  })
+  game = await load(code)
+  check(game.state.settings.rounds === 3, 'duração salva: 3 meses')
+  for (let round = 1; round <= 3; round++) {
+    await openRound(game, host, round)
+    game = await load(code)
+    check(game.timer?.duration === 60, `mês ${round} aberto com timer de 1 min`)
+    await api.submitDecision(a.team_id, a.token, round, { ...defaultDecision('cafeteria'), loan: round === 1 ? 20_000 : 0 })
+    if (round === 2) await expectError(api.hostTimer(gameId, host, 'add', 5), 'inválido', '+ tempo menor que 10 s é recusado')
+    await closeRound(game, host)
+    game = await load(code)
+  }
+  check(game.state.history.length === 3, 'três meses fechados')
+  check(game.state.teams[a.team_id].bankDebt === 0, 'empréstimo quitado no mês 3')
+  check(
+    game.state.history[0].results[b.team_id]?.business === 'cafeteria',
+    'equipe sem boleta no mês 1 jogou com a cafeteria padrão',
+  )
 }
 
 main().catch((e) => {

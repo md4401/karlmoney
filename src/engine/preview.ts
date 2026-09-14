@@ -6,14 +6,22 @@ import {
   MAX_INVESTOR_STAKE,
   MIN_INTEREST_RATE,
   QUALITY,
-  ROUNDS,
   START_CASH,
   TAX_RATE,
 } from './config'
 import { FUND, GREEN, RAISE, dilemmaNumbers } from './dilemmas'
 import { activeEvents, modifiersFor } from './events'
 import type { MonthContext } from './game'
-import { insurancePremium, maxInvestment, maxLoan, relocationFee, sanitizeDecision, spaceCost, stakeFor } from './rules'
+import {
+  insurancePremium,
+  maxInvestment,
+  maxLoan,
+  monthsUntilEnd,
+  relocationFee,
+  sanitizeDecision,
+  spaceCost,
+  stakeFor,
+} from './rules'
 import type { Decision, TeamState } from './types'
 
 export interface MonthPreview {
@@ -57,7 +65,8 @@ export function previewMonth(
   round: number,
   ctx: MonthContext,
 ): MonthPreview {
-  const decision = sanitizeDecision(raw, team, round)
+  const rounds = ctx.settings.rounds
+  const decision = sanitizeDecision(raw, team, round, rounds)
   const biz = BUSINESSES[decision.business]
   const loc = LOCATIONS[decision.location]
   const mods = modifiersFor(
@@ -71,7 +80,7 @@ export function previewMonth(
   const accepted = (id: string) => dilemma === id && decision.dilemma === 'accept'
   const numbers = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
   const costMult = QUALITY[decision.quality].costMult * mods.cost * (accepted('sustentavel') ? GREEN.costMult : 1)
-  const monthsLeft = ROUNDS + 1 - round
+  const monthsLeft = monthsUntilEnd(round, rounds)
 
   const bankDebt = team?.bankDebt ?? 0
   const emergencyDebt = team?.emergencyDebt ?? 0
@@ -125,8 +134,8 @@ export function previewMonth(
     inflow,
     cashAfterSpend: cashNow + inflow - totalSpend,
     stakeAdded,
-    maxLoan: maxLoan(team, round),
-    maxInvestment: maxInvestment(team, round),
+    maxLoan: maxLoan(team, round, rounds),
+    maxInvestment: maxInvestment(team, round, rounds),
     debtNow: bankDebt + emergencyDebt,
     taxRate: Math.max(0, TAX_RATE + mods.taxAdd),
     bankRate,

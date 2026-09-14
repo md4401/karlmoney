@@ -18,7 +18,6 @@ import {
   PRICE_RATIO_MIN,
   QUALITY,
   REPUTATION_RULES,
-  ROUNDS,
   SAME_TYPE_GROWTH,
   START_CASH,
   START_REPUTATION,
@@ -47,7 +46,17 @@ import {
   type LuckPhase1,
 } from './luck'
 import { seededRandom } from './rng'
-import { clamp, insurancePremium, relocationFee, sanitizeDecision, spaceCost, stakeFor } from './rules'
+import {
+  clamp,
+  defaultDecision,
+  insurancePremium,
+  monthsUntilEnd,
+  rampAt,
+  relocationFee,
+  sanitizeDecision,
+  spaceCost,
+  stakeFor,
+} from './rules'
 import { buildRanking } from './score'
 import type {
   BusinessId,
@@ -150,13 +159,14 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
   const { input, state, round } = month
   const prev = state.teams[ref.id] ?? null
   const raw = input.decisions[ref.id]
-  if (!prev && !raw) return null
+  if (!prev && !raw && round > 1) return null
 
   // Quem não enviou repete a decisão anterior, sem financiamento, troca de local ou dilema.
+  // No mês 1 não há decisão anterior: a equipe entra com a empresa padrão.
   const repeated: Partial<Decision> = prev
     ? { ...prev.lastDecision, location: prev.location, loan: 0, investment: 0, dilemma: 'decline' }
-    : {}
-  const decision = sanitizeDecision(raw ?? repeated, prev, round)
+    : defaultDecision()
+  const decision = sanitizeDecision(raw ?? repeated, prev, round, state.settings.rounds)
   const biz = BUSINESSES[decision.business]
   const loc = LOCATIONS[decision.location]
   const mods = modifiersFor(
@@ -186,7 +196,7 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
 
   const volatility = biz.volatility + loc.volatility
   const noise = input.randomness === false ? 1 : 1 + (rng(input, ref.id)() * 2 - 1) * volatility
-  const ramp = biz.ramp[Math.min(round, biz.ramp.length) - 1]
+  const ramp = rampAt(biz.ramp, round, state.settings.rounds)
   const base =
     biz.baseDemand *
     loc.movement *
@@ -329,7 +339,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
   const reformCost = accepted('reforma') ? numbers.reformCost : 0
 
   // Caixa e dívidas
-  const monthsLeft = ROUNDS + 1 - round
+  const monthsLeft = monthsUntilEnd(round, state.settings.rounds)
   const bankAmortization = Math.round(start.bankDebt / monthsLeft)
   const emergencyAmortization = Math.round(start.emergencyDebt / monthsLeft)
   const setupCost = p.prev ? 0 : biz.setupCost

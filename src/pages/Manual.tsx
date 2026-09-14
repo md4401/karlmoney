@@ -14,8 +14,8 @@ import {
   FIRST_DILEMMA_ROUND,
   FOOD_PAIR_PENALTY,
   INSURANCE_COVERAGE,
+  GAME_MODES,
   INTENSITY,
-  LAST_FINANCING_ROUND,
   LOCATIONS,
   LOCATION_IDS,
   MAX_BANK_DEBT,
@@ -28,8 +28,10 @@ import {
   PRICE_RATIO_MIN,
   QUALITY,
   QUALITY_IDS,
+  MAX_ROUNDS,
+  MIN_ROUNDS,
+  RAMP_MAX_MONTHS,
   REPUTATION_RULES,
-  ROUNDS,
   SAME_TYPE_GROWTH,
   SCORE_WEIGHTS,
   START_CASH,
@@ -117,12 +119,14 @@ export default function Manual() {
         <Section id="visao" title="Visão geral">
           <p>
             O KarlMoney é um simulador de negócios em equipes. Cada equipe abre uma empresa com{' '}
-            <strong>{money(START_CASH)}</strong> e a administra por <strong>{ROUNDS} meses</strong> (1 rodada = 1 mês).
+            <strong>{money(START_CASH)}</strong> e a administra pelos meses que o organizador escolher (1 rodada = 1 mês):{' '}
+            {GAME_MODES.map((m) => `${m.label.toLowerCase()} (${m.rounds})`).join(', ')} ou personalizado, de {MIN_ROUNDS}{' '}
+            a {MAX_ROUNDS} meses.
             Cada mês é um <strong>pregão</strong>: as equipes enviam a boleta com as decisões ao mesmo tempo, o organizador
             fecha o pregão e as cotações e o ranking são atualizados.
           </p>
           <p>
-            Vence quem tiver mais <strong>pontos</strong> no fim do mês {ROUNDS}: {pct(SCORE_WEIGHTS.valuation)} valuation,{' '}
+            Vence quem tiver mais <strong>pontos</strong> no fim do último mês: {pct(SCORE_WEIGHTS.valuation)} valuation,{' '}
             {pct(SCORE_WEIGHTS.cash)} caixa líquido e {pct(SCORE_WEIGHTS.reputation)} reputação.
           </p>
           <ul>
@@ -137,8 +141,9 @@ export default function Manual() {
               <strong>Internet:</strong> Wi-Fi ou 4G em todos os aparelhos.
             </li>
             <li>
-              <strong>Duração sugerida:</strong> 15–20 min no mês 1 (escolha do negócio) e 8–10 min nos meses 2 a{' '}
-              {ROUNDS}. Cerca de 1h30 no total.
+              <strong>Tempo sugerido:</strong> 15–20 min no mês 1 (escolha do negócio) e 8–10 min nos outros meses.
+              Partida rápida (3 meses): cerca de 40 min; média (6): cerca de 1h30; longa (12): cerca de 2h30. O timer
+              opcional ajuda a manter o ritmo.
             </li>
           </ul>
         </Section>
@@ -231,8 +236,16 @@ export default function Manual() {
               Abra o site no celular e toque em <strong>Criar partida</strong>.
             </li>
             <li>
-              Em <strong>Configuração dos eventos</strong>, escolha:
+              Em <strong>Configuração da partida</strong>, escolha:
               <ul>
+                <li>
+                  <strong>Duração:</strong> rápido (3 meses), médio (6), longo (12) ou outro (de {MIN_ROUNDS} a{' '}
+                  {MAX_ROUNDS}). Só muda antes de abrir o mês 1.
+                </li>
+                <li>
+                  <strong>Timer</strong> (opcional): tempo do mês 1 e tempo dos outros meses. Veja{' '}
+                  <a href="#timer">Timer</a>.
+                </li>
                 <li>
                   <strong>Automático:</strong> o evento e o dilema de cada mês são sorteados sozinhos.
                 </li>
@@ -244,7 +257,7 @@ export default function Manual() {
                   <strong>dilemas</strong> ficam ligados.
                 </li>
               </ul>
-              Dá para mudar a configuração entre um mês e outro.
+              Tirando a duração, dá para mudar a configuração entre um mês e outro.
             </li>
             <li>
               Em <strong>Links</strong>, copie e guarde o <strong>Acesso de organizador em outro aparelho</strong>. Se o seu
@@ -257,7 +270,9 @@ export default function Manual() {
             </li>
             <li>Mostre o QR code ou dite o código de 5 letras. Uma pessoa de cada equipe cria a equipe.</li>
             <li>
-              Se alguém criar uma equipe por engano, toque em <strong>Remover</strong> (possível até fechar o mês 1).
+              Para tirar uma equipe, toque em <strong>Remover</strong>. Funciona a qualquer momento, inclusive no meio do
+              jogo: os celulares dela perdem o acesso, ela sai dos próximos rankings e os meses já fechados continuam no
+              relatório.
             </li>
           </ol>
 
@@ -272,8 +287,9 @@ export default function Manual() {
               quem enviou.
             </li>
             <li>
-              Toque em <strong>Fechar pregão</strong>. No mês 1 todas as equipes precisam enviar. Nos outros meses, quem não
-              enviar repete a decisão anterior, sem empréstimo, investidor, troca de local ou dilema.
+              Toque em <strong>Fechar pregão</strong> quando quiser, mesmo antes de o tempo acabar. Quem não enviou repete
+              a decisão anterior, sem empréstimo, investidor, troca de local ou dilema. No mês 1, quem não enviou entra
+              com uma cafeteria padrão.
             </li>
             <li>
               As cotações, o índice, as maiores altas e baixas e o ranking aparecem para todos. Em{' '}
@@ -286,9 +302,33 @@ export default function Manual() {
             </li>
           </ol>
 
+          <h3 id="timer">Timer</h3>
+          <ul>
+            <li>
+              Com o timer ligado, ele começa sozinho ao abrir cada pregão, com o tempo do mês 1 ou o tempo dos outros
+              meses. Com ele desligado, dá para iniciar um timer só para o mês aberto.
+            </li>
+            <li>
+              O relógio aparece no topo do organizador e das equipes e em tamanho grande no telão. Fica amarelo no último
+              minuto e vermelho nos últimos 30 segundos; os celulares vibram quando o aparelho permite.
+            </li>
+            <li>
+              No painel <strong>Timer do pregão</strong>: <strong>Pausar</strong> / <strong>Continuar</strong>,{' '}
+              <strong>+1 min</strong> e <strong>Desligar timer</strong>.
+            </li>
+            <li>
+              Quando zera, as boletas travam e o celular do organizador fecha o pregão sozinho. Se a página do organizador
+              estiver fechada, o pregão fecha assim que ela for aberta de novo.
+            </li>
+            <li>
+              No telão, clique em <strong>Ligar som do timer</strong> para tocar um alarme quando o tempo acabar (o
+              navegador só toca som depois de um clique).
+            </li>
+          </ul>
+
           <h3>No final</h3>
           <p>
-            Depois de fechar o mês {ROUNDS}, toque em <strong>Encerrar partida</strong>. Aparecem o pódio, o ranking final,
+            Depois de fechar o último mês, toque em <strong>Encerrar partida</strong>. Aparecem o pódio, o ranking final,
             a evolução mês a mês e os botões <strong>Baixar planilha (CSV)</strong> e{' '}
             <strong>Imprimir / salvar PDF</strong>.
           </p>
@@ -363,12 +403,12 @@ export default function Manual() {
               (food truck: {money(BUSINESSES.food_truck.relocationFee)}).
             </li>
             <li>
-              <strong>Empréstimo bancário</strong> (meses 1 a {LAST_FINANCING_ROUND}). Até {money(MAX_BANK_DEBT)} somando
-              tudo, juros de {pct(BANK_RATE)} ao mês (eventos podem mudar) e parcelas iguais até o mês {ROUNDS}. A
+              <strong>Empréstimo bancário</strong> (até o penúltimo mês). Até {money(MAX_BANK_DEBT)} somando tudo, juros de{' '}
+              {pct(BANK_RATE)} ao mês (eventos podem mudar) e parcelas iguais até o último mês. A
               empresa continua 100% da equipe.
             </li>
             <li>
-              <strong>Investidor</strong> (meses 1 a {LAST_FINANCING_ROUND}). O dinheiro não é devolvido, mas o investidor
+              <strong>Investidor</strong> (até o penúltimo mês). O dinheiro não é devolvido, mas o investidor
               fica com parte da empresa: <em>% = valor ÷ valuation do mês anterior</em> (no mês 1, {money(START_CASH)}).
               Máximo de {pct(MAX_INVESTOR_STAKE)} somando tudo.
             </li>
@@ -518,6 +558,11 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
           </div>
 
           <h3>Vantagens, fase de crescimento e valuation</h3>
+          <p>
+            A fase de crescimento é a procura em relação ao normal em cada mês de uma partida de 6 meses. Em partidas mais
+            curtas a curva anda mais rápido (em 3 meses a startup vai de 30% a 130%); em mais longas anda mais devagar e
+            termina no mês {RAMP_MAX_MONTHS}.
+          </p>
           <div className="table-wrap">
             <table className="text-table">
               <thead>
@@ -748,7 +793,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                     <td className="left">
                       {DILEMMAS[id].summary}
                       {id === 'pedido' && ' O lote é 25% da procura base do negócio, a 80% do preço de referência; a multa é 30% do preço por unidade não entregue.'}
-                      {id === 'reforma' && ` Não aparece no mês ${ROUNDS}.`}
+                      {id === 'reforma' && ' Não aparece no último mês.'}
                     </td>
                   </tr>
                 ))}
@@ -814,7 +859,7 @@ lucro   = receita + receita extra − impostos (${pct(TAX_RATE)} ± eventos) −
           <div className="formula">
             {`caixa = caixa anterior + empréstimo + investidor + fundo − investimento inicial (mês 1) − reforma
         + lucro − parcelas
-parcela do mês = dívida no início do mês ÷ meses que faltam até o mês ${ROUNDS}
+parcela do mês = dívida no início do mês ÷ meses que faltam até o último mês
 juros = ${pct(BANK_RATE)} da dívida bancária + ${pct(EMERGENCY_RATE)} da dívida emergencial (eventos de juros mudam as duas)`}
           </div>
           <p>
@@ -877,7 +922,7 @@ caixa líquido = caixa − dívidas`}
             <li>Empréstimo custa juros; investidor custa parte da empresa. Investidor sai mais barato com valuation alto.</li>
             <li>Academia e startup começam devagar: planeje o caixa dos primeiros meses.</li>
             <li>
-              No mês {ROUNDS} não há financiamento e toda a dívida bancária é quitada: guarde caixa para isso.
+              No último mês não há financiamento e toda a dívida bancária é quitada: guarde caixa para isso.
             </li>
           </ul>
         </Section>
@@ -911,6 +956,14 @@ caixa líquido = caixa − dívidas`}
             </li>
             <li>
               <strong>“Conexão instável”.</strong> Espere a internet voltar; nada se perde, tudo fica salvo no servidor.
+            </li>
+            <li>
+              <strong>“O tempo do mês acabou”.</strong> O timer zerou e as boletas travaram. Vale a última boleta enviada;
+              quem não enviou repete a decisão anterior.
+            </li>
+            <li>
+              <strong>“Sua equipe não está mais nesta partida”.</strong> O organizador removeu a empresa (ou o link é de
+              outra partida).
             </li>
             <li>
               <strong>Organizador ficou em “Fechando pregão”.</strong> Toque em <strong>Tentar fechar de novo</strong>. O

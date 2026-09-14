@@ -4,19 +4,17 @@ import {
   BUSINESSES,
   BUSINESS_IDS,
   INSURANCE_COVERAGE,
-  LAST_FINANCING_ROUND,
   LOCATIONS,
   PRICE_RATIO_MAX,
   PRICE_RATIO_MIN,
   QUALITY,
   QUALITY_IDS,
-  ROUNDS,
   START_CASH,
 } from '../engine/config'
 import { DILEMMAS, dilemmaNumbers } from '../engine/dilemmas'
 import type { MonthContext } from '../engine/game'
 import { previewMonth } from '../engine/preview'
-import { allowedLocations, defaultDecision, spaceCost } from '../engine/rules'
+import { allowedLocations, defaultDecision, lastFinancingRound, spaceCost } from '../engine/rules'
 import type { Decision, MonthResult, TeamState } from '../engine/types'
 import { clock, int, money, money2, share, signedMoney } from '../lib/format'
 import { Line, Notice, NumberField, Panel, Segmented } from './ui'
@@ -48,9 +46,11 @@ interface Props {
   lastResult?: MonthResult
   /** Grava a decisão e devolve o horário do servidor. */
   onSubmit: (decision: Decision) => Promise<string>
+  /** O tempo do pregão acabou: não dá mais para enviar. */
+  locked?: boolean
 }
 
-export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastResult, onSubmit }: Props) {
+export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastResult, onSubmit, locked }: Props) {
   const [draft, setDraft] = useState<Decision>(initial)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
@@ -288,7 +288,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
         </div>
       </Panel>
 
-      {round <= LAST_FINANCING_ROUND && (
+      {round <= lastFinancingRound(ctx.settings.rounds) && (
         <Panel title="Financiamento (opcional)">
           <div className="fields">
             <NumberField
@@ -297,7 +297,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
               step={1000}
               value={draft.loan}
               onChange={(loan) => update({ loan })}
-              hint={`Máx. ${money(preview.maxLoan)} · juros ${percent(preview.bankRate)} ao mês · parcelas até o mês ${ROUNDS}`}
+              hint={`Máx. ${money(preview.maxLoan)} · juros ${percent(preview.bankRate)} ao mês · parcelas até o mês ${ctx.settings.rounds}`}
             />
             <NumberField
               label="Investidor"
@@ -365,7 +365,8 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
 
       <div className="sticky-submit">
         {feedback && <Notice kind={feedback.kind}>{feedback.text}</Notice>}
-        <button type="button" className="btn primary block" disabled={busy} onClick={submit}>
+        {locked && <Notice kind="error">O tempo acabou: as boletas estão travadas até o pregão fechar.</Notice>}
+        <button type="button" className="btn primary block" disabled={busy || locked} onClick={submit}>
           {busy ? 'Enviando…' : saved ? `Atualizar boleta do mês ${round}` : `Enviar boleta do mês ${round}`}
         </button>
       </div>
