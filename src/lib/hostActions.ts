@@ -1,19 +1,43 @@
+import { FIRST_DILEMMA_ROUND } from '../engine/config'
+import { drawDilemma } from '../engine/dilemmas'
 import { drawEvent } from '../engine/events'
 import { reopenLastMonth } from '../engine/game'
 import { closeMonth } from '../engine/simulate'
-import type { EventChoice, GameState } from '../engine/types'
+import type { DilemmaChoice, EventChoice, GameSettings, GameState } from '../engine/types'
 import { api, type GameRow } from './api'
 
 export type EventOption = EventChoice | 'random'
+export type DilemmaOption = DilemmaChoice | 'random'
 
-type HostGame = Pick<GameRow, 'id' | 'round' | 'state'>
+type HostGame = Pick<GameRow, 'id' | 'round' | 'state' | 'status'>
 
-/** Abre o mês `next` com o evento escolhido (ou sorteado). */
-export async function openRound(game: HostGame, hostToken: string, next: number, option: EventOption) {
-  const event: EventChoice = option === 'random' ? drawEvent() : option
-  const state: GameState = { ...game.state, events: { ...game.state.events, [next]: event } }
+/**
+ * Abre o mês `next`. No modo automático, evento e dilema são sorteados; no manual, vale a escolha do
+ * organizador ('random' sorteia).
+ */
+export async function openRound(
+  game: HostGame,
+  hostToken: string,
+  next: number,
+  choice: { event: EventOption; dilemma: DilemmaOption } = { event: 'random', dilemma: 'random' },
+  random: () => number = Math.random,
+) {
+  const s = game.state
+  const auto = s.settings.eventMode === 'auto'
+  const event: EventChoice = auto || choice.event === 'random' ? drawEvent(random, s.events, next) : choice.event
+  const dilemmaAllowed = s.settings.dilemmas && next >= FIRST_DILEMMA_ROUND
+  const dilemma: DilemmaChoice = !dilemmaAllowed
+    ? 'none'
+    : auto || choice.dilemma === 'random'
+      ? drawDilemma(random, s.dilemmas, next)
+      : choice.dilemma
+  const state: GameState = {
+    ...s,
+    events: { ...s.events, [next]: event },
+    dilemmas: { ...s.dilemmas, [next]: dilemma },
+  }
   await api.updateGame(game.id, hostToken, 'open', next, state)
-  return event
+  return { event, dilemma }
 }
 
 /**
@@ -29,13 +53,16 @@ export async function closeRound(game: HostGame, hostToken: string): Promise<Gam
   const state = closeMonth({
     gameId: game.id,
     round: game.round,
-    event: game.state.events[game.round] ?? 'none',
     state: game.state,
     teams: teams.map((t) => ({ id: t.id, name: t.name })),
     decisions,
   })
   await api.updateGame(game.id, hostToken, 'results', game.round, state)
   return state
+}
+
+export function updateSettings(game: HostGame, hostToken: string, settings: GameSettings) {
+  return api.updateGame(game.id, hostToken, game.status, game.round, { ...game.state, settings })
 }
 
 export function reopenRound(game: HostGame, hostToken: string) {
@@ -54,8 +81,12 @@ export function backToResults(game: HostGame, hostToken: string) {
   return api.updateGame(game.id, hostToken, 'results', game.round)
 }
 
-/** Link que devolve a equipe a um celular novo: /j/CODIGO#equipe=<id>:<token> */
+/** Link que coloca um celular na equipe: /j/CODIGO#equipe=<id>:<token> */
+export function teamInviteUrl(origin: string, code: string, teamId: string, token: string) {
+  return `${origin}/j/${code}#equipe=${teamId}:${token}`
+}
+
 export async function teamRecoveryUrl(origin: string, code: string, gameId: string, hostToken: string, teamId: string) {
   const t = await api.teamToken(gameId, hostToken, teamId)
-  return { name: t.name, url: `${origin}/j/${code}#equipe=${t.team_id}:${t.token}` }
+  return { name: t.name, url: teamInviteUrl(origin, code, t.team_id, t.token) }
 }

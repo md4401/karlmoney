@@ -1,21 +1,54 @@
+import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { DecisionForm } from '../components/DecisionForm'
-import { EventBanner, TeamList } from '../components/GameBits'
+import { DecisionForm, type SavedDecision } from '../components/DecisionForm'
+import { MonthBanner, TeamList } from '../components/GameBits'
 import { HistoryTable, MonthReport } from '../components/MonthReport'
 import { RankingTable } from '../components/RankingTable'
-import { Notice, Panel, Shell, StatusPill } from '../components/ui'
-import { ROUNDS } from '../engine/config'
+import { CopyRow, Notice, Panel, Shell, StatusPill } from '../components/ui'
+import { MAX_DEVICES, ROUNDS } from '../engine/config'
 import { eventLabel } from '../engine/events'
+import { monthContext } from '../engine/game'
 import { defaultDecision, sanitizeDecision } from '../engine/rules'
 import type { Decision } from '../engine/types'
-import { api } from '../lib/api'
-import { points } from '../lib/format'
-import { storage, type TeamSession } from '../lib/storage'
+import { api, type SubmitMeta } from '../lib/api'
+import { clock, points } from '../lib/format'
+import { teamInviteUrl } from '../lib/hostActions'
+import { storage, type Device, type TeamSession } from '../lib/storage'
 import { useGame } from '../lib/useGame'
+import { useTeamPresence, type PresenceMember } from '../lib/usePresence'
 
-function JoinForm({ code, onJoined }: { code: string; onJoined: (session: TeamSession) => void }) {
+const NICKNAME_MAX = 20
+
+function NicknameField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="field">
+      <span className="field-label">Seu apelido</span>
+      <div className="input-wrap">
+        <input
+          type="text"
+          value={value}
+          maxLength={NICKNAME_MAX}
+          placeholder="Ex.: Ana"
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
+      <span className="hint">Aparece para a sua equipe quando você envia uma decisão.</span>
+    </label>
+  )
+}
+
+function JoinForm({
+  code,
+  defaultNickname,
+  onJoined,
+}: {
+  code: string
+  defaultNickname: string
+  onJoined: (session: TeamSession, nickname: string) => void
+}) {
   const [name, setName] = useState('')
+  const [nickname, setNickname] = useState(defaultNickname)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -25,7 +58,7 @@ function JoinForm({ code, onJoined }: { code: string; onJoined: (session: TeamSe
     setError(null)
     try {
       const r = await api.joinGame(code, name)
-      onJoined({ teamId: r.team_id, token: r.token, name: r.name })
+      onJoined({ teamId: r.team_id, token: r.token, name: r.name }, nickname)
     } catch (err) {
       setError((err as Error).message)
       setBusy(false)
@@ -33,7 +66,7 @@ function JoinForm({ code, onJoined }: { code: string; onJoined: (session: TeamSe
   }
 
   return (
-    <Panel title={`Entrar na partida ${code}`}>
+    <Panel title={`Criar equipe na partida ${code}`}>
       <form className="stack-sm" onSubmit={submit}>
         <label className="field">
           <span className="field-label">Nome da equipe</span>
@@ -47,12 +80,110 @@ function JoinForm({ code, onJoined }: { code: string; onJoined: (session: TeamSe
             />
           </div>
         </label>
+        <NicknameField value={nickname} onChange={setNickname} />
         {error && <Notice kind="error">{error}</Notice>}
-        <button type="submit" className="btn primary block" disabled={busy || !name.trim()}>
-          {busy ? 'Entrando…' : 'Entrar'}
+        <button type="submit" className="btn primary block" disabled={busy || !name.trim() || !nickname.trim()}>
+          {busy ? 'Entrando…' : 'Criar equipe'}
         </button>
-        <p className="hint">Use apenas um celular por equipe.</p>
+        <p className="hint">
+          Sua equipe já foi criada por um colega? Peça para ele abrir “Celulares da equipe” e mostrar o QR code.
+        </p>
       </form>
+    </Panel>
+  )
+}
+
+function InviteForm({
+  invite,
+  device,
+  members,
+  onJoin,
+  onCancel,
+}: {
+  invite: TeamSession
+  device: Device
+  members: PresenceMember[]
+  onJoin: (nickname: string) => void
+  onCancel: () => void
+}) {
+  const [nickname, setNickname] = useState(device.nickname)
+  const others = members.filter((m) => m.deviceId !== device.id)
+  const full = others.length >= MAX_DEVICES
+  return (
+    <Panel title={`Entrar na equipe ${invite.name}`}>
+      <div className="stack-sm">
+        <p className="muted">
+          Conectados agora: {others.length ? others.map((m) => m.nickname).join(', ') : 'ninguém'} ({others.length}/
+          {MAX_DEVICES})
+        </p>
+        {full ? (
+          <Notice kind="error">A equipe já tem {MAX_DEVICES} celulares conectados.</Notice>
+        ) : (
+          <NicknameField value={nickname} onChange={setNickname} />
+        )}
+        <button
+          type="button"
+          className="btn primary block"
+          disabled={full || !nickname.trim()}
+          onClick={() => onJoin(nickname)}
+        >
+          Entrar na equipe
+        </button>
+        <button type="button" className="btn ghost block" onClick={onCancel}>
+          Não é a minha equipe
+        </button>
+      </div>
+    </Panel>
+  )
+}
+
+function DevicesPanel({
+  code,
+  session,
+  members,
+  deviceId,
+  open,
+}: {
+  code: string
+  session: TeamSession
+  members: PresenceMember[]
+  deviceId: string
+  open?: boolean
+}) {
+  const url = teamInviteUrl(window.location.origin, code, session.teamId, session.token)
+  return (
+    <Panel className="no-print">
+      <details open={open}>
+        <summary>
+          Celulares da equipe ({members.length}/{MAX_DEVICES}) · adicionar celular
+        </summary>
+        <div className="stack-sm">
+          <div className="chips">
+            {members.map((m) => (
+              <span key={m.deviceId} className="chip ok">
+                {m.nickname}
+                {m.deviceId === deviceId ? ' (você)' : ''}
+              </span>
+            ))}
+          </div>
+          {members.length >= MAX_DEVICES ? (
+            <p className="hint">A equipe já tem {MAX_DEVICES} celulares conectados.</p>
+          ) : (
+            <div className="recovery">
+              <div className="qr-box">
+                <QRCodeSVG value={url} size={150} marginSize={0} />
+              </div>
+              <div className="stack-sm grow">
+                <p className="muted">
+                  Um colega da equipe lê este QR code e entra com o apelido dele. Todos podem preencher e enviar; vale o
+                  último envio, e os outros celulares são avisados na hora.
+                </p>
+                <CopyRow label="Link da equipe (não passe para outras equipes)" value={url} />
+              </div>
+            </div>
+          )}
+        </div>
+      </details>
     </Panel>
   )
 }
@@ -61,14 +192,26 @@ export default function Team() {
   const code = (useParams().code ?? '').toUpperCase()
   const { game, teams, error, loading, refresh } = useGame(code)
   const [session, setSession] = useState<TeamSession | null>(() => storage.getTeamSession(code))
+  const [device, setDevice] = useState<Device>(() => storage.getDevice())
+  const [invite, setInvite] = useState<TeamSession | null>(null)
+  const [checkingInvite, setCheckingInvite] = useState(() => window.location.hash.startsWith('#equipe='))
   const [decisions, setDecisions] = useState<Record<string, Partial<Decision>>>({})
+  const [meta, setMeta] = useState<Record<string, SubmitMeta>>({})
   const [readyRound, setReadyRound] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [recovering, setRecovering] = useState(() => window.location.hash.startsWith('#equipe='))
   const status = game?.status
   const round = game?.round ?? 0
+  const lastSubmitAt = session ? (teams.find((t) => t.id === session.teamId)?.last_submit_at ?? null) : null
+  const me = session && device.nickname ? { deviceId: device.id, nickname: device.nickname } : null
+  const presence = useTeamPresence(session?.teamId ?? invite?.teamId ?? null, me)
 
-  // Link de recuperação gerado pelo organizador: /j/CODIGO#equipe=<id>:<token>
+  function chooseNickname(nickname: string) {
+    const clean = nickname.trim().slice(0, NICKNAME_MAX)
+    storage.setNickname(clean)
+    setDevice((d) => ({ ...d, nickname: clean }))
+  }
+
+  // Convite de outro celular da equipe (ou link de recuperação): /j/CODIGO#equipe=<id>:<token>
   useEffect(() => {
     const hash = window.location.hash
     if (!hash.startsWith('#equipe=')) return
@@ -76,19 +219,19 @@ export default function Team() {
     api
       .teamSession(teamId, token)
       .then((r) => {
-        const recovered = { teamId, token, name: r.team.name }
-        storage.setTeamSession(code, recovered)
-        setSession(recovered)
-        setNotice(null)
+        const found = { teamId, token, name: r.team.name }
+        const current = storage.getTeamSession(code)
+        if (current?.teamId === teamId) setSession(current)
+        else setInvite(found)
       })
       .catch((e: Error) => setNotice(e.message))
       .finally(() => {
-        setRecovering(false)
+        setCheckingInvite(false)
         window.history.replaceState(null, '', window.location.pathname)
       })
   }, [code])
 
-  // Busca as decisões já enviadas pela equipe (e confere se a equipe ainda existe).
+  // Decisões já enviadas pela equipe; recarrega quando qualquer celular da equipe envia.
   useEffect(() => {
     if (!session || !status) return
     let cancelled = false
@@ -97,6 +240,7 @@ export default function Team() {
       .then((r) => {
         if (cancelled) return
         setDecisions(r.decisions ?? {})
+        setMeta(r.meta ?? {})
         setReadyRound(round)
       })
       .catch((e: Error) => {
@@ -112,7 +256,7 @@ export default function Team() {
     return () => {
       cancelled = true
     }
-  }, [session, code, status, round])
+  }, [session, code, status, round, lastSubmitAt])
 
   if (!game) {
     return (
@@ -135,16 +279,40 @@ export default function Team() {
 
   const header = (
     <>
-      {session && <span className="team-chip">{session.name}</span>}
+      {session && (
+        <span className="team-chip">
+          {session.name}
+          {device.nickname ? ` · ${device.nickname}` : ''}
+        </span>
+      )}
       {round > 0 && <span>MÊS {round}/{ROUNDS}</span>}
       <StatusPill status={game.status} />
     </>
   )
 
-  if (recovering) {
+  if (checkingInvite) {
     return (
       <Shell right={header}>
-        <p className="muted">Recuperando equipe…</p>
+        <p className="muted">Verificando o convite…</p>
+      </Shell>
+    )
+  }
+
+  if (!session && invite) {
+    return (
+      <Shell right={header}>
+        <InviteForm
+          invite={invite}
+          device={device}
+          members={presence.members}
+          onJoin={(nickname) => {
+            chooseNickname(nickname)
+            storage.setTeamSession(code, invite)
+            setSession(invite)
+            setInvite(null)
+          }}
+          onCancel={() => setInvite(null)}
+        />
       </Shell>
     )
   }
@@ -157,7 +325,9 @@ export default function Team() {
         {canJoin ? (
           <JoinForm
             code={code}
-            onJoined={(s) => {
+            defaultNickname={device.nickname}
+            onJoined={(s, nickname) => {
+              chooseNickname(nickname)
               storage.setTeamSession(code, s)
               setSession(s)
               setNotice(null)
@@ -166,48 +336,87 @@ export default function Team() {
           />
         ) : (
           <Panel title="Partida em andamento">
-            <p className="muted">Não é mais possível entrar nesta partida. Fale com o organizador.</p>
+            <p className="muted">
+              Não é mais possível criar equipe nesta partida. Para entrar numa equipe que já existe, peça o QR code a um
+              colega da equipe ou ao organizador.
+            </p>
           </Panel>
         )}
       </Shell>
     )
   }
 
+  if (!device.nickname) {
+    return (
+      <Shell right={header}>
+        <NicknamePrompt teamName={session.name} onSave={chooseNickname} />
+      </Shell>
+    )
+  }
+
   const { teamId, token } = session
-  const me = game.state.teams[teamId] ?? null
+  const myTeam = game.state.teams[teamId] ?? null
   const history = game.state.history
   const record = history.find((h) => h.round === round)
   const previous = history.filter((h) => h.round < round).at(-1)
-  const sentThisRound = teams.find((t) => t.id === teamId)?.submitted_round === round
   const myResult = record?.results[teamId]
   const myRow = record?.ranking.find((r) => r.teamId === teamId)
+  const devices = (
+    <DevicesPanel
+      code={code}
+      session={session}
+      members={presence.members}
+      deviceId={device.id}
+      open={game.status === 'lobby'}
+    />
+  )
 
   function renderOpen() {
     if (readyRound !== round) return <p className="muted">Carregando…</p>
-    const saved = decisions[String(round)]
-    const initial = saved
-      ? sanitizeDecision(saved, me, round)
-      : me
-        ? sanitizeDecision({ ...me.lastDecision, location: me.location, loan: 0, investment: 0 }, me, round)
-        : defaultDecision()
+    const savedDecision = decisions[String(round)]
+    const savedMeta = meta[String(round)]
+    const saved: SavedDecision | undefined =
+      savedDecision && savedMeta
+        ? {
+            decision: sanitizeDecision(savedDecision, myTeam, round),
+            by: savedMeta.by,
+            device: savedMeta.device,
+            at: savedMeta.at,
+          }
+        : undefined
+    const initial =
+      saved?.decision ??
+      (myTeam
+        ? sanitizeDecision(
+            { ...myTeam.lastDecision, location: myTeam.location, loan: 0, investment: 0, dilemma: 'decline' },
+            myTeam,
+            round,
+          )
+        : defaultDecision())
     return (
       <>
-        <EventBanner event={game!.state.events[round]} round={round} />
-        {(saved || sentThisRound) && (
-          <Notice kind="ok">Decisão do mês {round} enviada ✓ Dá para alterar até o organizador fechar o mês.</Notice>
+        <MonthBanner state={game!.state} round={round} hideDilemma />
+        {saved && (
+          <Notice kind="ok">
+            Decisão do mês {round} enviada por {saved.by ?? 'um celular da equipe'} às {clock(saved.at)} ✓ Qualquer
+            celular da equipe pode alterar até o organizador fechar o mês.
+          </Notice>
         )}
         <DecisionForm
           key={round}
           round={round}
-          team={me}
-          event={game!.state.events[round]}
+          team={myTeam}
+          ctx={monthContext(game!.state, round)}
           initial={initial}
+          saved={saved}
+          deviceId={device.id}
           lastResult={previous?.results[teamId]}
-          submitted={Boolean(saved) || sentThisRound}
           onSubmit={async (d) => {
-            await api.submitDecision(teamId, token, round, d)
+            const at = await api.submitDecision(teamId, token, round, d, device.nickname, device.id)
             setDecisions((prev) => ({ ...prev, [round]: d }))
+            setMeta((prev) => ({ ...prev, [round]: { by: device.nickname, device: device.id, at } }))
             refresh()
+            return at
           }}
         />
         {previous?.results[teamId] && (
@@ -270,13 +479,16 @@ export default function Team() {
       {error && <Notice kind="error">Conexão instável: {error}</Notice>}
 
       {game.status === 'lobby' && (
-        <Panel title="Você está na partida">
-          <p>
-            Equipe <strong>{session.name}</strong>
-          </p>
-          <p className="muted">Aguardando o organizador começar o mês 1.</p>
-          <TeamList teams={teams} round={0} />
-        </Panel>
+        <>
+          <Panel title="Você está na partida">
+            <p>
+              Equipe <strong>{session.name}</strong>
+            </p>
+            <p className="muted">Aguardando o organizador começar o mês 1.</p>
+            <TeamList teams={teams} round={0} />
+          </Panel>
+          {devices}
+        </>
       )}
 
       {game.status === 'open' && renderOpen()}
@@ -289,6 +501,22 @@ export default function Team() {
 
       {game.status === 'results' && renderResults(false)}
       {game.status === 'finished' && renderResults(true)}
+
+      {game.status !== 'lobby' && devices}
     </Shell>
+  )
+}
+
+function NicknamePrompt({ teamName, onSave }: { teamName: string; onSave: (nickname: string) => void }) {
+  const [nickname, setNickname] = useState('')
+  return (
+    <Panel title={`Equipe ${teamName}`}>
+      <div className="stack-sm">
+        <NicknameField value={nickname} onChange={setNickname} />
+        <button type="button" className="btn primary block" disabled={!nickname.trim()} onClick={() => onSave(nickname)}>
+          Continuar
+        </button>
+      </div>
+    </Panel>
   )
 }

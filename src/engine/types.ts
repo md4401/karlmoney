@@ -4,6 +4,8 @@ export type LocationId = 'shopping' | 'centro' | 'bairro' | 'universidade' | 'tu
 
 export type Quality = 'economica' | 'padrao' | 'premium'
 
+export type Intensity = 'leve' | 'normal' | 'forte'
+
 export type EventId =
   | 'chuva'
   | 'feriado'
@@ -15,8 +17,45 @@ export type EventId =
   | 'aulas'
   | 'hype_tech'
   | 'fiscalizacao'
+  | 'juros_altos'
+  | 'juros_baixos'
+  | 'aluguel'
+  | 'impostos'
+  | 'festival'
+  | 'obras'
+  | 'delivery'
+  | 'algoritmo'
+  | 'apagao'
+  | 'consciente'
+  | 'dolar'
+  | 'turismo'
 
 export type EventChoice = EventId | 'none'
+
+export type DilemmaId = 'pedido' | 'influenciador' | 'aumento' | 'sustentavel' | 'fundo' | 'promocao' | 'reforma'
+
+export type DilemmaChoice = DilemmaId | 'none'
+
+export type LuckId =
+  | 'viral'
+  | 'cliente_vip'
+  | 'elogio'
+  | 'desconto'
+  | 'doente'
+  | 'quebra'
+  | 'furto'
+  | 'avaliacao'
+  | 'demissao'
+  | 'multa'
+
+export interface GameSettings {
+  /** auto: evento e dilema sorteados ao abrir o mês. manual: o organizador escolhe. */
+  eventMode: 'auto' | 'manual'
+  /** Imprevistos (sorte e azar) por equipe. */
+  luck: boolean
+  dilemmas: boolean
+  intensity: Intensity
+}
 
 export interface Decision {
   /** Só vale no mês 1. */
@@ -31,6 +70,9 @@ export interface Decision {
   marketing: number
   loan: number
   investment: number
+  insurance: boolean
+  /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
+  dilemma: 'accept' | 'decline'
 }
 
 export interface TeamRef {
@@ -51,10 +93,26 @@ export interface TeamState {
   reputation: number
   investorStake: number
   mktEffective: number
+  /** Multiplicador permanente de procura (reformas). */
+  bonusAttraction: number
   lastDecision: Decision
   revenueHistory: number[]
   profitHistory: number[]
   valuation: number
+}
+
+export interface LuckOutcome {
+  id: LuckId
+  label: string
+  good: boolean
+  detail: string
+}
+
+export interface DilemmaOutcome {
+  id: DilemmaId
+  label: string
+  accepted: boolean
+  detail: string
 }
 
 export interface MonthResult {
@@ -70,6 +128,8 @@ export interface MonthResult {
   served: number
   unserved: number
   revenue: number
+  /** Pedido grande entregue e clientes corporativos. */
+  extraRevenue: number
   taxes: number
   rent: number
   salaries: number
@@ -77,6 +137,9 @@ export interface MonthResult {
   marketing: number
   interest: number
   relocationFee: number
+  insuranceCost: number
+  /** Custo líquido de imprevistos e dilema (já descontado o que o seguro pagou). */
+  eventCosts: number
   profit: number
   setupCost: number
   amortization: number
@@ -92,6 +155,9 @@ export interface MonthResult {
   valuation: number
   valuationChangePct: number
   teamShare: number
+  activeEvents: EventId[]
+  luck: LuckOutcome[]
+  dilemma: DilemmaOutcome | null
 }
 
 export interface RankingRow {
@@ -113,6 +179,8 @@ export interface RankingRow {
 export interface RoundRecord {
   round: number
   event: EventChoice
+  dilemma: DilemmaChoice
+  activeEvents: EventId[]
   before: Record<string, TeamState>
   results: Record<string, MonthResult>
   ranking: RankingRow[]
@@ -120,7 +188,10 @@ export interface RoundRecord {
 
 export interface GameState {
   version: 1
+  settings: GameSettings
+  /** Evento que começou em cada mês. */
   events: Record<string, EventChoice>
+  dilemmas: Record<string, DilemmaChoice>
   teams: Record<string, TeamState>
   history: RoundRecord[]
 }

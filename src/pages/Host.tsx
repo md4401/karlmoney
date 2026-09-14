@@ -1,12 +1,13 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { EventBanner, EventPicker, QrPanel, TeamList, joinUrl } from '../components/GameBits'
+import { EventSettings, MonthBanner, NextMonthControls, QrPanel, TeamList, joinUrl } from '../components/GameBits'
 import { ReportBrowser } from '../components/MonthReport'
 import { Podium, RankingTable } from '../components/RankingTable'
 import { CopyRow, Notice, Panel, Shell, StatusPill } from '../components/ui'
 import { MAX_TEAMS, MIN_TEAMS, ROUNDS } from '../engine/config'
 import { eventLabel } from '../engine/events'
+import type { GameSettings } from '../engine/types'
 import { api, type TeamRow } from '../lib/api'
 import {
   backToOpen,
@@ -16,6 +17,8 @@ import {
   openRound,
   reopenRound,
   teamRecoveryUrl,
+  updateSettings,
+  type DilemmaOption,
   type EventOption,
 } from '../lib/hostActions'
 import { downloadCsv } from '../lib/report'
@@ -31,6 +34,7 @@ export default function Host() {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [eventOption, setEventOption] = useState<EventOption>('random')
+  const [dilemmaOption, setDilemmaOption] = useState<DilemmaOption>('random')
   const [recovery, setRecovery] = useState<{ name: string; url: string } | null>(null)
 
   // Link de recuperação do organizador: /host/CODIGO#token
@@ -95,8 +99,9 @@ export default function Host() {
 
   function openMonth(next: number) {
     run(async () => {
-      await openRound(g, hostToken, next, eventOption)
+      await openRound(g, hostToken, next, { event: eventOption, dilemma: dilemmaOption })
       setEventOption('random')
+      setDilemmaOption('random')
     })
   }
 
@@ -128,6 +133,21 @@ export default function Host() {
   function recover(team: TeamRow) {
     run(async () => setRecovery(await teamRecoveryUrl(origin, g.code, g.id, hostToken, team.id)))
   }
+
+  function changeSettings(settings: GameSettings) {
+    run(() => updateSettings(g, hostToken, settings))
+  }
+
+  const nextControls = (next: number) => (
+    <NextMonthControls
+      state={g.state}
+      next={next}
+      event={eventOption}
+      onEvent={setEventOption}
+      dilemma={dilemmaOption}
+      onDilemma={setDilemmaOption}
+    />
+  )
 
   const links = (
     <div className="stack-sm">
@@ -187,7 +207,7 @@ export default function Host() {
             <Panel title={`Equipes (${teams.length}/${MAX_TEAMS})`}>
               <TeamList teams={teams} round={0} onRemove={remove} onRecover={recover} busy={busy} />
               <div className="stack-sm top-gap">
-                <EventPicker value={eventOption} onChange={setEventOption} />
+                {nextControls(1)}
                 <button
                   type="button"
                   className="btn primary block"
@@ -200,13 +220,16 @@ export default function Host() {
               </div>
             </Panel>
           </div>
+          <Panel title="Configuração dos eventos">
+            <EventSettings settings={g.state.settings} onChange={changeSettings} disabled={busy} />
+          </Panel>
           <Panel title="Links">{links}</Panel>
         </>
       )}
 
       {g.status === 'open' && (
         <>
-          <EventBanner event={g.state.events[round]} round={round} />
+          <MonthBanner state={g.state} round={round} />
           <Panel
             title={`Mês ${round} · decisões`}
             right={
@@ -275,7 +298,7 @@ export default function Host() {
             <div className="stack-sm">
               {round < ROUNDS ? (
                 <>
-                  <EventPicker value={eventOption} onChange={setEventOption} />
+                  {nextControls(round + 1)}
                   <button type="button" className="btn primary block" disabled={busy} onClick={() => openMonth(round + 1)}>
                     Abrir mês {round + 1}
                   </button>
@@ -301,6 +324,14 @@ export default function Host() {
           <Panel title="Relatório por equipe">
             <ReportBrowser key={round} history={g.state.history} defaultRound={round} />
           </Panel>
+          {round < ROUNDS && (
+            <Panel className="no-print">
+              <details>
+                <summary>Configuração dos eventos</summary>
+                <EventSettings settings={g.state.settings} onChange={changeSettings} disabled={busy} />
+              </details>
+            </Panel>
+          )}
         </>
       )}
 

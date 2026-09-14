@@ -668,6 +668,39 @@ tr.me td {
   background: var(--panel);
 }
 
+.event.dilemma {
+  border-color: rgba(78, 161, 255, 0.45);
+  background: rgba(78, 161, 255, 0.07);
+}
+
+.event.dilemma .event-kicker {
+  color: var(--accent);
+}
+
+.dilemma-panel {
+  border-color: rgba(78, 161, 255, 0.45);
+}
+
+.dilemma-title {
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+
+.dilemma-text {
+  color: #c9d3dd;
+  margin-bottom: 12px;
+}
+
+.segmented button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.notice.info {
+  border-color: rgba(78, 161, 255, 0.45);
+  background: rgba(78, 161, 255, 0.07);
+}
+
 .notice.ok {
   border-color: rgba(47, 191, 113, 0.45);
   color: var(--up);

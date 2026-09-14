@@ -14,62 +14,9 @@ import {
   TAX_RATE,
 } from './config'
 import { reopenLastMonth } from './game'
-import { defaultDecision } from './rules'
 import { closeMonth } from './simulate'
-import type { Decision, GameState, TeamState } from './types'
-
-function makeTeam(overrides: Partial<TeamState> & { id: string }): TeamState {
-  const business = overrides.business ?? 'cafeteria'
-  const location = overrides.location ?? 'universidade'
-  return {
-    name: overrides.id.toUpperCase(),
-    business,
-    location,
-    // Caixa alto para nenhum teste cair em empréstimo emergencial sem querer.
-    cash: 1_000_000,
-    bankDebt: 0,
-    emergencyDebt: 0,
-    equipment: 14_250,
-    stockUnits: 0,
-    reputation: 50,
-    investorStake: 0,
-    mktEffective: 0,
-    lastDecision: defaultDecision(business, location),
-    revenueHistory: [],
-    profitHistory: [],
-    valuation: 100_000,
-    ...overrides,
-  }
-}
-
-function dec(overrides: Partial<Decision> = {}): Decision {
-  const business = overrides.business ?? 'cafeteria'
-  const location = overrides.location ?? (BUSINESSES[business].online ? 'online' : 'universidade')
-  return {
-    ...defaultDecision(business, location),
-    employees: 30,
-    stock: 100_000,
-    marketing: 0,
-    ...overrides,
-  }
-}
-
-function state(teams: TeamState[]): GameState {
-  return { version: 1, events: {}, teams: Object.fromEntries(teams.map((t) => [t.id, t])), history: [] }
-}
-
-function run(round: number, s: GameState, decisions: Record<string, Decision | undefined>, ids?: string[]) {
-  const teamIds = ids ?? [...new Set([...Object.keys(s.teams), ...Object.keys(decisions)])]
-  return closeMonth({
-    gameId: 'g1',
-    round,
-    event: 'none',
-    state: s,
-    teams: teamIds.map((id) => ({ id, name: id.toUpperCase() })),
-    decisions,
-    randomness: false,
-  })
-}
+import { dec, makeTeam, run, state } from './testing'
+import type { Decision } from './types'
 
 const cafeBase =
   BUSINESSES.cafeteria.baseDemand *
@@ -138,17 +85,18 @@ describe('demanda', () => {
     expect(shared.history[0].results.a.demand).toBe(alone.history[0].results.a.demand)
   })
 
-  it('é determinística com ruído ligado', () => {
+  it('é determinística com sorteios ligados', () => {
     const input = {
       gameId: 'g1',
       round: 2,
       event: 'crise' as const,
+      dilemma: 'aumento' as const,
       state: state([makeTeam({ id: 'a' }), makeTeam({ id: 'b', business: 'food_truck' })]),
       teams: [
         { id: 'a', name: 'A' },
         { id: 'b', name: 'B' },
       ],
-      decisions: { a: dec(), b: dec({ business: 'food_truck', location: 'universidade' }) },
+      decisions: { a: dec({ insurance: true }), b: dec({ business: 'food_truck', location: 'universidade' }) },
     }
     expect(closeMonth(input)).toEqual(closeMonth(input))
   })
@@ -226,7 +174,7 @@ describe('resultado financeiro', () => {
 
 describe('financiamento', () => {
   it('empréstimo é pago em parcelas iguais até o mês 6', () => {
-    let s = run(2, state([makeTeam({ id: 'a', cash: 1_000_000 })]), { a: dec({ loan: 30_000 }) })
+    let s = run(2, state([makeTeam({ id: 'a' })]), { a: dec({ loan: 30_000 }) })
     expect(s.teams.a.bankDebt).toBe(30_000)
 
     s = run(3, s, {})
@@ -267,12 +215,14 @@ describe('reputação', () => {
 })
 
 describe('fluxo do jogo', () => {
-  it('quem não envia repete a decisão anterior sem financiamento', () => {
-    const team = makeTeam({ id: 'a', lastDecision: dec({ price: 20, loan: 10_000 }) })
+  it('quem não envia repete a decisão anterior sem financiamento nem dilema', () => {
+    const team = makeTeam({ id: 'a', lastDecision: dec({ price: 20, loan: 10_000, dilemma: 'accept', insurance: true }) })
     const s = run(2, state([team]), {})
     const r = s.history[0].results.a
     expect(r.submitted).toBe(false)
     expect(r.decision.price).toBe(20)
+    expect(r.decision.insurance).toBe(true)
+    expect(r.decision.dilemma).toBe('decline')
     expect(r.loanReceived).toBe(0)
   })
 

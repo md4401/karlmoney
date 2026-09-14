@@ -1,10 +1,11 @@
 import { BUSINESSES, LOCATIONS, QUALITY } from '../engine/config'
-import { eventLabel } from '../engine/events'
+import { EVENTS, eventLabel } from '../engine/events'
 import type { GameState } from '../engine/types'
 
 const HEADER = [
   'Mês',
-  'Evento',
+  'Evento que começou',
+  'Eventos ativos',
   'Posição',
   'Pontos',
   'Equipe',
@@ -16,18 +17,22 @@ const HEADER = [
   'Funcionários',
   'Estoque comprado',
   'Marketing',
+  'Seguro contratado',
   'Empréstimo recebido',
   'Investimento recebido',
   'Procuraram',
   'Atendidos',
   'Não atendidos',
   'Receita',
+  'Receita extra',
   'Impostos',
   'Aluguel/fixo',
   'Salários',
   'Mercadoria/custo variável',
   'Juros',
   'Troca de local',
+  'Seguro',
+  'Imprevistos e dilema',
   'Lucro',
   'Parcelas pagas',
   'Empréstimo emergencial',
@@ -37,6 +42,10 @@ const HEADER = [
   'Valuation',
   'Variação valuation (%)',
   'Participação da equipe (%)',
+  'Dilema',
+  'Resposta ao dilema',
+  'Resultado do dilema',
+  'Imprevistos',
 ]
 
 function cell(value: string | number): string {
@@ -54,6 +63,7 @@ export function buildCsv(state: GameState): string {
         [
           record.round,
           eventLabel(record.event),
+          (r.activeEvents ?? []).map((id) => EVENTS[id]?.label ?? id).join(', '),
           row.position,
           row.points,
           r.name,
@@ -65,18 +75,22 @@ export function buildCsv(state: GameState): string {
           r.decision.employees,
           r.decision.stock,
           r.decision.marketing,
+          r.decision.insurance ? 'sim' : 'não',
           r.loanReceived,
           r.investmentReceived,
           r.demand,
           r.served,
           r.unserved,
           r.revenue,
+          r.extraRevenue ?? 0,
           r.taxes,
           r.rent,
           r.salaries,
           r.goods,
           r.interest,
           r.relocationFee,
+          r.insuranceCost ?? 0,
+          r.eventCosts ?? 0,
           r.profit,
           r.amortization,
           r.emergencyLoan,
@@ -86,6 +100,10 @@ export function buildCsv(state: GameState): string {
           r.valuation,
           r.valuationChangePct,
           r.teamShare * 100,
+          r.dilemma?.label ?? '',
+          r.dilemma ? (r.dilemma.accepted ? 'aceitou' : 'recusou') : '',
+          r.dilemma?.detail ?? '',
+          (r.luck ?? []).map((l) => `${l.label}: ${l.detail}`).join(' | '),
         ]
           .map(cell)
           .join(';'),

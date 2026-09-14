@@ -3,7 +3,9 @@ import { normalizeState } from '../engine/game'
 import { api, type GameRow, type TeamRow } from './api'
 import { supabase } from './supabase'
 
-const POLL_MS = 4000
+const TICK_MS = 4000
+/** Com o tempo real funcionando, a consulta periódica é só uma garantia e pode ser espaçada. */
+const LIVE_POLL_MS = 15000
 
 /**
  * Partida + equipes, atualizadas por tempo real e por consulta periódica (rede ruim).
@@ -16,8 +18,11 @@ export function useGame(code: string) {
   const [loading, setLoading] = useState(true)
   const lastUpdate = useRef<string | null>(null)
   const teamsKey = useRef('')
+  const live = useRef(false)
+  const lastRefresh = useRef(0)
 
   const refresh = useCallback(async () => {
+    lastRefresh.current = Date.now()
     try {
       const meta = await api.fetchGameMeta(code)
       if (!meta) {
@@ -47,7 +52,10 @@ export function useGame(code: string) {
 
   useEffect(() => {
     refresh()
-    const timer = setInterval(refresh, POLL_MS)
+    const timer = setInterval(() => {
+      const wait = live.current ? LIVE_POLL_MS : TICK_MS
+      if (Date.now() - lastRefresh.current >= wait - 100) refresh()
+    }, TICK_MS)
     return () => clearInterval(timer)
   }, [refresh])
 
@@ -58,8 +66,11 @@ export function useGame(code: string) {
       .channel(`game-${gameId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'games', filter: `id=eq.${gameId}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `game_id=eq.${gameId}` }, refresh)
-      .subscribe()
+      .subscribe((status) => {
+        live.current = status === 'SUBSCRIBED'
+      })
     return () => {
+      live.current = false
       supabase.removeChannel(channel)
     }
   }, [gameId, refresh])

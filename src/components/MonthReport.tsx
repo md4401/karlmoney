@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BUSINESSES, LOCATIONS, QUALITY } from '../engine/config'
-import { eventLabel } from '../engine/events'
+import { EVENTS, eventLabel } from '../engine/events'
 import type { MonthResult, RankingRow, RoundRecord } from '../engine/types'
 import { int, money, money2, pct, points, share, signedInt, signedMoney, trend } from '../lib/format'
 import { Line, type Tone } from './ui'
@@ -14,8 +14,8 @@ function Section({ title, rows }: { title: string; rows: (Row | false)[] }) {
       <dl>
         {rows
           .filter((r): r is Row => r !== false)
-          .map(([label, value, tone]) => (
-            <Line key={label} label={label} value={value} tone={tone} />
+          .map(([label, value, tone], i) => (
+            <Line key={`${i}-${label}`} label={label} value={value} tone={tone} />
           ))}
       </dl>
     </section>
@@ -26,6 +26,17 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
+  // Resultados de partidas antigas não têm os campos de eventos.
+  const extraRevenue = result.extraRevenue ?? 0
+  const insuranceCost = result.insuranceCost ?? 0
+  const eventCosts = result.eventCosts ?? 0
+  const luck = result.luck ?? []
+  const events = result.activeEvents ?? []
+  const happenings: Row[] = [
+    ...events.map((id): Row => ['Evento', EVENTS[id]?.label ?? id]),
+    ...(result.dilemma ? [[`Dilema: ${result.dilemma.label}`, result.dilemma.detail] as Row] : []),
+    ...luck.map((l): Row => [l.label, l.detail, l.good ? 'up' : 'down']),
+  ]
 
   return (
     <div className="report">
@@ -38,6 +49,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           ['Funcionários', int(d.employees)],
           biz.hasStock && ['Estoque comprado', int(d.stock)],
           ['Marketing', money(d.marketing)],
+          d.insurance && ['Seguro', 'contratado'],
           !result.submitted && ['Envio', 'não enviou (repetida)', 'down'],
         ]}
       />
@@ -52,9 +64,14 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
         ]}
       />
       <Section
+        title="Eventos e imprevistos"
+        rows={happenings.length ? happenings : [['Nada aconteceu', '—']]}
+      />
+      <Section
         title="Resultado do mês"
         rows={[
           ['Receita', money(result.revenue), 'up'],
+          extraRevenue > 0 && ['Receita extra', money(extraRevenue), 'up'],
           ['Impostos', money(-result.taxes)],
           [biz.spaceLabel, money(-result.rent)],
           ['Salários', money(-result.salaries)],
@@ -62,6 +79,8 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           ['Marketing', money(-result.marketing)],
           result.interest > 0 && ['Juros', money(-result.interest)],
           result.relocationFee > 0 && ['Troca de local', money(-result.relocationFee)],
+          insuranceCost > 0 && ['Seguro', money(-insuranceCost)],
+          eventCosts !== 0 && ['Imprevistos e dilema', money(-eventCosts), eventCosts > 0 ? 'down' : 'up'],
           ['Lucro / prejuízo', signedMoney(result.profit), result.profit >= 0 ? 'up' : 'down'],
         ]}
       />
@@ -162,7 +181,7 @@ export function HistoryTable({ history, teamId }: { history: RoundRecord[]; team
             return (
               <tr key={h.round}>
                 <td className="left">{h.round}</td>
-                <td>{money(r.revenue)}</td>
+                <td>{money(r.revenue + (r.extraRevenue ?? 0))}</td>
                 <td className={r.profit >= 0 ? 'up' : 'down'}>{signedMoney(r.profit)}</td>
                 <td>{money(r.cash)}</td>
                 <td>{r.reputation}</td>

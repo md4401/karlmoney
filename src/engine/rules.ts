@@ -1,5 +1,7 @@
 import {
   BUSINESSES,
+  INSURANCE_MIN,
+  INSURANCE_RATE,
   LAST_FINANCING_ROUND,
   LOCATIONS,
   LOCATION_IDS,
@@ -32,6 +34,10 @@ export function allowedLocations(business: BusinessId): LocationId[] {
 
 export function spaceCost(biz: BusinessConfig, loc: LocationConfig): number {
   return biz.space.kind === 'fixed' ? biz.space.amount : Math.round(loc.rent * biz.space.mult)
+}
+
+export function insurancePremium(biz: BusinessConfig): number {
+  return Math.max(INSURANCE_MIN, Math.round((biz.setupCost * INSURANCE_RATE) / 10) * 10)
 }
 
 export function valuationOf(team: TeamState | null): number {
@@ -72,6 +78,8 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     marketing: 2000,
     loan: 0,
     investment: 0,
+    insurance: false,
+    dilemma: 'decline',
   }
 }
 
@@ -96,5 +104,7 @@ export function sanitizeDecision(raw: Partial<Decision>, team: TeamState | null,
     marketing: Math.round(clamp(finite(raw.marketing, 0), 0, MAX_MARKETING)),
     loan: Math.round(clamp(finite(raw.loan, 0), 0, maxLoan(team, round))),
     investment: Math.round(clamp(finite(raw.investment, 0), 0, maxInvestment(team, round))),
+    insurance: raw.insurance === true,
+    dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }
 }

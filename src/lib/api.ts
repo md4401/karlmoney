@@ -18,6 +18,15 @@ export interface TeamRow {
   name: string
   submitted_round: number
   created_at: string
+  last_submit_by: string | null
+  last_submit_at: string | null
+}
+
+/** Quem enviou a decisão de um mês e quando. */
+export interface SubmitMeta {
+  by: string | null
+  device: string | null
+  at: string
 }
 
 function friendly(message: string): string {
@@ -31,6 +40,8 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   if (error) throw new Error(friendly(error.message))
   return data as T
 }
+
+const TEAM_COLUMNS = 'id, game_id, name, submitted_round, created_at, last_submit_by, last_submit_at'
 
 export const api = {
   createGame: () => rpc<{ game_id: string; code: string; host_token: string }>('create_game'),
@@ -71,13 +82,25 @@ export const api = {
     }),
 
   teamSession: (teamId: string, token: string) =>
-    rpc<{ team: TeamRow; decisions: Record<string, Partial<Decision>> }>('team_session', {
+    rpc<{
+      team: TeamRow
+      decisions: Record<string, Partial<Decision>>
+      meta: Record<string, SubmitMeta>
+    }>('team_session', {
       p_team_id: teamId,
       p_token: token,
     }),
 
-  submitDecision: (teamId: string, token: string, round: number, data: Decision) =>
-    rpc<void>('submit_decision', { p_team_id: teamId, p_token: token, p_round: round, p_data: data }),
+  /** Devolve o horário do servidor em que a decisão foi gravada. */
+  submitDecision: (teamId: string, token: string, round: number, data: Decision, by?: string, device?: string) =>
+    rpc<string>('submit_decision', {
+      p_team_id: teamId,
+      p_token: token,
+      p_round: round,
+      p_data: data,
+      p_by: by ?? null,
+      p_device: device ?? null,
+    }),
 
   /** Só os campos leves: usado na consulta periódica para não baixar o estado inteiro. */
   async fetchGameMeta(code: string): Promise<Pick<GameRow, 'id' | 'status' | 'round' | 'updated_at'> | null> {
@@ -101,11 +124,7 @@ export const api = {
   },
 
   async fetchTeams(gameId: string): Promise<TeamRow[]> {
-    const { data, error } = await supabase
-      .from('teams')
-      .select('id, game_id, name, submitted_round, created_at')
-      .eq('game_id', gameId)
-      .order('created_at')
+    const { data, error } = await supabase.from('teams').select(TEAM_COLUMNS).eq('game_id', gameId).order('created_at')
     if (error) throw new Error(friendly(error.message))
     return (data ?? []) as TeamRow[]
   },

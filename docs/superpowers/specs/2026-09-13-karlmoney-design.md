@@ -225,7 +225,7 @@ Equipamento: `investimentoInicial × 0,95^m` (só entra no valuation).
 - `pontos = 0,5 × norm(v) + 0,25 × norm(c) + 0,25 × norm(r)` (1 casa decimal).
 - Ordem: pontos, desempate por valuation.
 
-### 3.10 Eventos
+### 3.10 Eventos (versão 1 — substituída pela seção 8)
 Escolhidos ao abrir o mês e mostrados às equipes antes das decisões. "Sortear" usa sorteio uniforme
 entre os 10 eventos + "Sem evento".
 
@@ -349,3 +349,74 @@ vercel.json
 - Projeto Supabase novo no plano grátis.
 - Projeto Vercel conectado ao repositório, com variáveis `VITE_SUPABASE_URL` e
   `VITE_SUPABASE_ANON_KEY`.
+
+## 8. Versão 2: eventos, sorte e azar, dilemas e vários celulares
+
+Pedido do usuário depois do primeiro uso: equipe com 2 ou mais celulares e mecânica de eventos mais rica.
+Decisões: organizador escolhe modo automático ou manual; demais opções seguiram as recomendações
+(convite por QR na tela da equipe, qualquer celular envia e vale o último, apelido de quem enviou,
+até 5 celulares, eventos longos + economia + sorte e azar + seguro + dilemas, intensidade escolhida
+pelo organizador, funcionários ligados aos imprevistos).
+
+### 8.1 Configuração da partida (`GameState.settings`)
+| Campo | Valores | Padrão |
+|---|---|---|
+| `eventMode` | `auto` (evento e dilema sorteados ao abrir o mês) · `manual` (organizador escolhe ou sorteia) | `auto` |
+| `luck` | sorte e azar por equipe + seguro | ligado |
+| `dilemmas` | um dilema por mês a partir do mês 2 | ligado |
+| `intensity` | leve ×0,5 · normal ×1 · forte ×1,5 | normal |
+
+Editável no lobby e entre os meses. A intensidade multiplica o desvio de cada efeito
+(`1 + (m − 1) × k`; somas × k) e a chance e o tamanho dos imprevistos.
+
+### 8.2 Eventos gerais (`src/engine/events.ts`)
+- 22 eventos com `duration` de 1 a 3 meses. `state.events[mês]` guarda o evento que começou no mês;
+  `activeEvents` junta os que ainda estão em vigor e os efeitos se multiplicam.
+- Novos tipos de efeito: juros (`bankRateAdd`, piso 0,5% ao mês), aluguel (`rentMult`), impostos (`taxAdd`),
+  eficiência do marketing (`marketingMult`), custo por negócio (`costBusiness`), reputação para todos.
+- Sorteio: não repete evento que já aconteceu (enquanto houver opções), não repete evento ativo e não começa
+  evento longo enquanto outro longo está ativo.
+
+### 8.3 Sorte e azar (`src/engine/luck.ts`)
+- No máximo uma boa notícia e um azar por equipe por mês. Fase 1 (antes da procura): post viral e
+  funcionário doente. Fase 2 (depois do atendimento): cliente corporativo, elogio, desconto do fornecedor,
+  equipamento quebrado, furto, avaliação ruim, demissão (só com procura > 105% da capacidade), multa.
+- Chances dependem das decisões (qualidade, preço abusivo, marketing, clientes sem atendimento, sobrecarga).
+- Seguro: decisão mensal; custa 1,5% do investimento inicial (mínimo R$ 150) e cobre 80% de quebra e furto.
+- Resultado em `MonthResult.luck`, `eventCosts` (líquido do seguro), `insuranceCost`, `extraRevenue`.
+
+### 8.4 Dilemas (`src/engine/dilemmas.ts`)
+Um por mês a partir do mês 2, igual para todos; cada equipe responde `accept`/`decline` na decisão
+(quem não envia recusa). Sorteio sem repetição; reforma não aparece no mês 6.
+
+| Dilema | Regra |
+|---|---|
+| Pedido grande | Lote = 25% da procura base, a 80% do preço; entrega com capacidade e estoque sobrando; multa de 30% do preço por unidade não entregue e reputação −5 |
+| Influenciador | Paga R$ 4.000; 60% de chance de procura +30% |
+| Pedido de aumento | Aceitar: salários +10%, capacidade +5%, reputação +2. Recusar: 35% de chance de greve (capacidade −30%) |
+| Embalagem sustentável | Custo do produto +10%, reputação +4 |
+| Fundo de investimento | Recebe 13% do valuation por 10% da empresa, se o investidor ficar ≤ 49% |
+| Promoção relâmpago | Preço −30%, procura +60%, reputação +2 |
+| Reforma com desconto | Paga 30% do investimento inicial (vira equipamento); procura ×1,08 nos meses seguintes (máx. ×1,25) |
+
+### 8.5 Vários celulares por equipe
+- Convite: a tela da equipe mostra QR/link `/j/CODIGO#equipe=<id>:<token>` (o mesmo formato do link de
+  recuperação do organizador). O celular novo informa um apelido e entra.
+- Quem está conectado: Supabase Realtime Presence no canal `equipe-<id>` (nada gravado no banco). Limite de 5
+  celulares conectados, conferido na tela de convite.
+- Identidade do aparelho: `sessionStorage` (`km:device`); apelido em `localStorage` (`km:nickname`).
+- Banco (migração 003): `submit_decision(..., p_by, p_device)` devolve o horário gravado; `decisions` guarda
+  `submitted_by`/`submitted_device`; `teams.last_submit_by/last_submit_at` avisam todos os celulares pelo tempo
+  real; `team_session` devolve `meta` por mês.
+- Formulário: se outro celular envia e este não mexeu no rascunho, o formulário é atualizado com aviso; se
+  mexeu, aparece "Ver a decisão enviada" ou "Continuar editando". Vale sempre o último envio.
+- Consulta periódica: a cada 15 s quando o tempo real está conectado, 4 s quando não.
+
+### 8.6 Determinismo e testes
+- Todo sorteio usa semente `gameId:mês:equipe:fluxo`; reabrir e fechar de novo dá o mesmo resultado.
+- Vitest: 48 testes (eventos longos, intensidade, juros e impostos, sorteio sem repetição, seguro,
+  imprevistos, cada dilema, dilemas desligados).
+- `npm run e2e -- 30`: configuração manual → automático, crise de 3 meses, dilema escolhido e sorteado,
+  seguro, dois celulares na mesma equipe, imprevistos, reabrir mês, CSV.
+- `npm run balance`: com 30 equipes bem geridas, sorte e azar normal ou forte mantém 3 a 5 equipes no
+  prejuízo (sem imprevistos: 4 a 5).

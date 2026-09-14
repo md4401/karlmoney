@@ -146,6 +146,42 @@ export function NumberField({
   )
 }
 
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  hint,
+  disabled,
+}: {
+  label?: string
+  value: T
+  options: [T, string][]
+  onChange: (value: T) => void
+  hint?: ReactNode
+  disabled?: boolean
+}) {
+  return (
+    <div className="field">
+      {label && <span className="field-label">{label}</span>}
+      <div className="segmented" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+        {options.map(([v, text]) => (
+          <button
+            type="button"
+            key={v}
+            className={value === v ? 'active' : ''}
+            disabled={disabled}
+            onClick={() => value !== v && onChange(v)}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+      {hint && <span className="hint">{hint}</span>}
+    </div>
+  )
+}
+
 export type Tone = 'up' | 'down' | 'strong' | undefined
 
 export function Line({ label, value, tone, total }: { label: string; value: string; tone?: Tone; total?: boolean }) {

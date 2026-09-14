@@ -1,7 +1,20 @@
-import { BANK_RATE, BUSINESSES, EMERGENCY_RATE, LOCATIONS, QUALITY, ROUNDS, START_CASH } from './config'
-import { getEvent } from './events'
-import { maxInvestment, maxLoan, relocationFee, sanitizeDecision, spaceCost, stakeFor } from './rules'
-import type { Decision, EventChoice, TeamState } from './types'
+import {
+  BANK_RATE,
+  BUSINESSES,
+  EMERGENCY_RATE,
+  LOCATIONS,
+  MAX_INVESTOR_STAKE,
+  MIN_INTEREST_RATE,
+  QUALITY,
+  ROUNDS,
+  START_CASH,
+  TAX_RATE,
+} from './config'
+import { FUND, GREEN, RAISE, dilemmaNumbers } from './dilemmas'
+import { activeEvents, modifiersFor } from './events'
+import type { MonthContext } from './game'
+import { insurancePremium, maxInvestment, maxLoan, relocationFee, sanitizeDecision, spaceCost, stakeFor } from './rules'
+import type { Decision, TeamState } from './types'
 
 export interface MonthPreview {
   decision: Decision
@@ -18,6 +31,13 @@ export interface MonthPreview {
   amortization: number
   relocationFee: number
   setupCost: number
+  /** Preço mensal do seguro, contratado ou não. */
+  insurancePremium: number
+  insuranceCost: number
+  /** Taxa do influenciador ou custo da reforma, se o dilema for aceito. */
+  dilemmaCost: number
+  /** Dinheiro do fundo, se o dilema for aceito. */
+  dilemmaInflow: number
   totalSpend: number
   cashNow: number
   inflow: number
@@ -26,6 +46,8 @@ export interface MonthPreview {
   maxLoan: number
   maxInvestment: number
   debtNow: number
+  taxRate: number
+  bankRate: number
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -33,31 +55,57 @@ export function previewMonth(
   team: TeamState | null,
   raw: Partial<Decision>,
   round: number,
-  event: EventChoice | undefined,
+  ctx: MonthContext,
 ): MonthPreview {
-  const ev = getEvent(event)
   const decision = sanitizeDecision(raw, team, round)
   const biz = BUSINESSES[decision.business]
   const loc = LOCATIONS[decision.location]
-  const costMult = QUALITY[decision.quality].costMult * (ev?.costMult ?? 1)
+  const mods = modifiersFor(
+    activeEvents(ctx.events, round).map((a) => a.event),
+    biz.id,
+    loc.id,
+    decision.quality,
+    ctx.settings.intensity,
+  )
+  const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? ctx.dilemma : null
+  const accepted = (id: string) => dilemma === id && decision.dilemma === 'accept'
+  const numbers = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
+  const costMult = QUALITY[decision.quality].costMult * mods.cost * (accepted('sustentavel') ? GREEN.costMult : 1)
   const monthsLeft = ROUNDS + 1 - round
 
   const bankDebt = team?.bankDebt ?? 0
   const emergencyDebt = team?.emergencyDebt ?? 0
-  const rent = spaceCost(biz, loc)
-  const salaries = Math.round(decision.employees * biz.salary * (ev?.salaryMult ?? 1))
+  const bankRate = Math.max(MIN_INTEREST_RATE, BANK_RATE + mods.bankRateAdd)
+  const emergencyRate = Math.max(MIN_INTEREST_RATE, EMERGENCY_RATE + mods.bankRateAdd)
+  const rent = Math.round(spaceCost(biz, loc) * mods.rent)
+  const salaries = Math.round(
+    decision.employees * biz.salary * mods.salary * (accepted('aumento') ? RAISE.salaryMult : 1),
+  )
   const goods = biz.hasStock ? Math.round(decision.stock * biz.unitCost * costMult) : 0
-  const interest = Math.round(bankDebt * BANK_RATE + emergencyDebt * EMERGENCY_RATE)
+  const interest = Math.round(bankDebt * bankRate + emergencyDebt * emergencyRate)
   const amortization = Math.round(bankDebt / monthsLeft) + Math.round(emergencyDebt / monthsLeft)
   const fee = relocationFee(team, decision.location)
   const setupCost = team ? 0 : biz.setupCost
-  const totalSpend = rent + salaries + goods + decision.marketing + interest + amortization + fee + setupCost
+  const premium = insurancePremium(biz)
+  const insuranceCost = ctx.settings.luck && decision.insurance ? premium : 0
+  const dilemmaCost =
+    (accepted('influenciador') ? numbers.influencerFee : 0) + (accepted('reforma') ? numbers.reformCost : 0)
+  const stakeAdded = stakeFor(decision.investment, team)
+  const fundRoom = (team?.investorStake ?? 0) + stakeAdded + FUND.stake <= MAX_INVESTOR_STAKE + 1e-9
+  const dilemmaInflow = accepted('fundo') && fundRoom ? numbers.fundOffer : 0
+  const totalSpend =
+    rent + salaries + goods + decision.marketing + interest + amortization + fee + setupCost + insuranceCost + dilemmaCost
   const cashNow = team?.cash ?? START_CASH
-  const inflow = decision.loan + decision.investment
+  const inflow = decision.loan + decision.investment + dilemmaInflow
 
   return {
     decision,
-    capacity: Math.floor(decision.employees * biz.capacityPerEmployee * QUALITY[decision.quality].capacityMult),
+    capacity: Math.floor(
+      decision.employees *
+        biz.capacityPerEmployee *
+        QUALITY[decision.quality].capacityMult *
+        (accepted('aumento') ? RAISE.capacityMult : 1),
+    ),
     stockAvailable: biz.hasStock ? (team?.stockUnits ?? 0) + decision.stock : 0,
     rent,
     salaries,
@@ -68,13 +116,19 @@ export function previewMonth(
     amortization,
     relocationFee: fee,
     setupCost,
+    insurancePremium: premium,
+    insuranceCost,
+    dilemmaCost,
+    dilemmaInflow,
     totalSpend,
     cashNow,
     inflow,
     cashAfterSpend: cashNow + inflow - totalSpend,
-    stakeAdded: stakeFor(decision.investment, team),
+    stakeAdded,
     maxLoan: maxLoan(team, round),
     maxInvestment: maxInvestment(team, round),
     debtNow: bankDebt + emergencyDebt,
+    taxRate: Math.max(0, TAX_RATE + mods.taxAdd),
+    bankRate,
   }
 }

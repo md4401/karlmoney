@@ -1,8 +1,29 @@
-import type { BusinessId, LocationId, Quality } from './types'
+import type { BusinessId, GameSettings, Intensity, LocationId, Quality } from './types'
 
 export const MIN_TEAMS = 2
 /** Precisa bater com o limite em `join_game` (supabase/migrations). */
 export const MAX_TEAMS = 30
+/** Celulares conectados ao mesmo tempo por equipe. */
+export const MAX_DEVICES = 5
+
+export const DEFAULT_SETTINGS: GameSettings = { eventMode: 'auto', luck: true, dilemmas: true, intensity: 'normal' }
+
+export const INTENSITY: Record<Intensity, { label: string; factor: number }> = {
+  leve: { label: 'Leve', factor: 0.5 },
+  normal: { label: 'Normal', factor: 1 },
+  forte: { label: 'Forte', factor: 1.5 },
+}
+
+/** Seguro mensal = 1,5% do investimento inicial (mínimo R$ 150); cobre 80% de quebra e furto. */
+export const INSURANCE_RATE = 0.015
+export const INSURANCE_MIN = 150
+export const INSURANCE_COVERAGE = 0.8
+
+export const FIRST_DILEMMA_ROUND = 2
+/** Reformas somadas aumentam a procura em no máximo 25%. */
+export const MAX_BONUS_ATTRACTION = 1.25
+/** Eventos que baixam os juros nunca deixam a taxa abaixo disto. */
+export const MIN_INTEREST_RATE = 0.005
 
 export const START_CASH = 50_000
 export const START_REPUTATION = 50

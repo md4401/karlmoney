@@ -28,4 +28,7 @@ export const pct = (n: number) => (n > 0 ? '+' : '') + decimal.format(n) + '%'
 
 export const share = (fraction: number) => decimal.format(fraction * 100) + '%'
 
-export const trend = (n: number): 'up' | 'down' | 'flat' => (n > 0.05 ? 'up' : n < -0.05 ? 'down' : 'flat')
+export const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+export const trend =(n: number): 'up' | 'down' | 'flat' => (n > 0.05 ? 'up' : n < -0.05 ? 'down' : 'flat')

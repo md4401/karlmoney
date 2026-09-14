@@ -2,12 +2,12 @@
  * Simula estratégias em todos os negócios e locais para checar o balanceamento.
  * Uso: npm run balance
  */
-import { BUSINESSES, BUSINESS_IDS, ROUNDS } from '../src/engine/config'
+import { BUSINESSES, BUSINESS_IDS, DEFAULT_SETTINGS, ROUNDS } from '../src/engine/config'
 import { emptyGameState } from '../src/engine/game'
 import { seededRandom } from '../src/engine/rng'
 import { allowedLocations, defaultDecision } from '../src/engine/rules'
 import { closeMonth } from '../src/engine/simulate'
-import type { BusinessId, Decision, GameState, LocationId } from '../src/engine/types'
+import type { BusinessId, Decision, GameSettings, GameState, Intensity, LocationId } from '../src/engine/types'
 
 interface Strategy {
   name: string
@@ -105,7 +105,13 @@ for (const b of BUSINESS_IDS) {
 console.table(byLocation)
 
 /** Muitas equipes com negócio e local sorteados, todas com gestão equilibrada. */
-function crowd(n: number, seed: string, sizing = 1.05) {
+function crowd(
+  n: number,
+  seed: string,
+  sizing = 1.05,
+  options: { settings?: GameSettings; insurance?: boolean; randomness?: boolean } = {},
+) {
+  const settings = options.settings ?? { ...DEFAULT_SETTINGS, luck: false, dilemmas: false }
   const rand = seededRandom(seed)
   const combos = BUSINESS_IDS.flatMap((b) => allowedLocations(b).map((l) => [b, l] as const))
   const teams = Array.from({ length: n }, (_, i) => {
@@ -113,13 +119,13 @@ function crowd(n: number, seed: string, sizing = 1.05) {
     return { id: `t${i}`, name: `T${i}`, business, location }
   })
   const refs = teams.map(({ id, name }) => ({ id, name }))
-  let state = emptyGameState()
+  let state = emptyGameState(settings)
 
   for (let round = 1; round <= ROUNDS; round++) {
     const base: Record<string, Decision> = {}
     const probeDecisions: Record<string, Decision> = {}
     for (const t of teams) {
-      base[t.id] = { ...defaultDecision(t.business, t.location), marketing: 3000 }
+      base[t.id] = { ...defaultDecision(t.business, t.location), marketing: 3000, insurance: options.insurance ?? false }
       probeDecisions[t.id] = { ...base[t.id], employees: BUSINESSES[t.business].maxEmployees, stock: 1_000_000 }
     }
     // Todos com capacidade infinita revelam a procura real com concorrência.
@@ -134,7 +140,15 @@ function crowd(n: number, seed: string, sizing = 1.05) {
         stock: biz.hasStock ? Math.max(0, Math.ceil(demand - (state.teams[t.id]?.stockUnits ?? 0))) : 0,
       }
     }
-    state = closeMonth({ gameId: 'crowd', round, event: 'none', state, teams: refs, decisions, randomness: false })
+    state = closeMonth({
+      gameId: `crowd-${seed}`,
+      round,
+      event: 'none',
+      state,
+      teams: refs,
+      decisions,
+      randomness: options.randomness ?? false,
+    })
   }
 
   const final = Object.values(state.teams)
@@ -144,6 +158,8 @@ function crowd(n: number, seed: string, sizing = 1.05) {
     equipes: n,
     seed,
     dimensionamento: sizing,
+    sorte: settings.luck ? settings.intensity : 'desligada',
+    seguro: options.insurance ? 'sim' : 'não',
     comPrejuizo: `${losers}/${n}`,
     valuationMin: k(valuations[0]),
     valuationMediana: k(valuations[Math.floor(n / 2)]),
@@ -158,6 +174,17 @@ console.table([4, 8, 12, 20, 30].flatMap((n) => ['a', 'b', 'c'].map((seed) => cr
 
 console.log('\n== 30 equipes com erro de dimensionamento (sobra ou falta de estoque e funcionários) ==')
 console.table([0.8, 1.25, 1.5].flatMap((sizing) => ['a', 'b'].map((seed) => crowd(30, seed, sizing))))
+
+console.log('\n== 30 equipes com sorte e azar (oscilação ligada) ==')
+const luckSettings = (intensity: Intensity | null): GameSettings =>
+  intensity ? { ...DEFAULT_SETTINGS, luck: true, dilemmas: false, intensity } : { ...DEFAULT_SETTINGS, luck: false, dilemmas: false }
+console.table(
+  ([null, 'normal', 'forte'] as const).flatMap((intensity) =>
+    [false, true].flatMap((insurance) =>
+      ['a', 'b'].map((seed) => crowd(30, seed, 1.05, { settings: luckSettings(intensity), insurance, randomness: true })),
+    ),
+  ),
+)
 
 console.log('\n== Estratégias (média entre locais) ==')
 const byStrategy: Record<string, unknown>[] = []

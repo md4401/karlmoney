@@ -11,11 +11,15 @@ import {
   CROSS_TYPE_PENALTY,
   DEPRECIATION,
   EMERGENCY_RATE,
+  FIRST_DILEMMA_ROUND,
   FOOD_PAIR_PENALTY,
+  INSURANCE_COVERAGE,
+  INTENSITY,
   LAST_FINANCING_ROUND,
   LOCATIONS,
   LOCATION_IDS,
   MAX_BANK_DEBT,
+  MAX_DEVICES,
   MAX_INVESTOR_STAKE,
   MAX_TEAMS,
   MIN_TEAMS,
@@ -32,9 +36,12 @@ import {
   START_REPUTATION,
   TAX_RATE,
 } from '../engine/config'
+import { DILEMMAS, DILEMMA_IDS } from '../engine/dilemmas'
 import { EVENTS, EVENT_IDS } from '../engine/events'
-import type { BusinessId } from '../engine/types'
-import { money, money2 } from '../lib/format'
+import { LUCK, LUCK_IDS } from '../engine/luck'
+import { insurancePremium } from '../engine/rules'
+import type { BusinessId, Intensity } from '../engine/types'
+import { int, money, money2 } from '../lib/format'
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
 const num = (x: number) => String(Math.round(x * 100) / 100).replace('.', ',')
@@ -55,11 +62,14 @@ const TOC: [string, string][] = [
   ['organizador', 'Organizador'],
   ['equipes', 'Equipes'],
   ['decisoes', 'Decisões do mês'],
+  ['funcionarios', 'Funcionários'],
   ['negocios', 'Negócios'],
   ['locais', 'Locais'],
+  ['eventos', 'Eventos'],
+  ['imprevistos', 'Sorte e azar'],
+  ['dilemas', 'Dilemas'],
   ['calculo', 'Como o mês é calculado'],
   ['pontos', 'Pontuação'],
-  ['eventos', 'Eventos'],
   ['dicas', 'Dicas'],
   ['problemas', 'Problemas comuns'],
 ]
@@ -80,7 +90,10 @@ function spaceText(id: BusinessId): string {
   return space.kind === 'rent' ? `${num(space.mult)}× o aluguel` : `${money(space.amount)} fixo`
 }
 
+const intensities = Object.entries(INTENSITY) as [Intensity, { label: string; factor: number }][]
+
 export default function Manual() {
+  const cafe = BUSINESSES.cafeteria
   return (
     <Shell hideHelp>
       <article className="manual">
@@ -114,7 +127,8 @@ export default function Manual() {
               <strong>Participantes:</strong> 1 organizador e de {MIN_TEAMS} a {MAX_TEAMS} equipes.
             </li>
             <li>
-              <strong>Aparelhos:</strong> 1 celular por equipe e o celular do organizador. Telão opcional.
+              <strong>Aparelhos:</strong> de 1 a {MAX_DEVICES} celulares por equipe e o celular do organizador. Telão
+              opcional.
             </li>
             <li>
               <strong>Internet:</strong> Wi-Fi ou 4G em todos os aparelhos.
@@ -133,38 +147,55 @@ export default function Manual() {
               Abra o site no celular e toque em <strong>Criar partida</strong>.
             </li>
             <li>
+              Em <strong>Configuração dos eventos</strong>, escolha:
+              <ul>
+                <li>
+                  <strong>Automático:</strong> o evento e o dilema de cada mês são sorteados sozinhos.
+                </li>
+                <li>
+                  <strong>Manual:</strong> você escolhe o evento e o dilema antes de abrir cada mês (ou manda sortear).
+                </li>
+                <li>
+                  <strong>Intensidade</strong> (leve, normal ou forte) e se <strong>sorte e azar</strong> e{' '}
+                  <strong>dilemas</strong> ficam ligados.
+                </li>
+              </ul>
+              Dá para mudar a configuração entre um mês e outro.
+            </li>
+            <li>
               Em <strong>Links</strong>, copie e guarde o <strong>Acesso de organizador em outro aparelho</strong>. Se o seu
               celular descarregar, abra esse link em outro aparelho e continue de onde parou.
             </li>
             <li>
               Opcional: abra o link do <strong>Telão</strong> num computador ligado à TV ou ao projetor. Ele mostra o QR
-              code, quem já enviou e o ranking.
+              code, os eventos, quem já enviou e o ranking.
             </li>
-            <li>Mostre o QR code ou dite o código de 5 letras. Cada equipe entra com um nome que não pode se repetir.</li>
+            <li>Mostre o QR code ou dite o código de 5 letras. Uma pessoa de cada equipe cria a equipe.</li>
             <li>
-              Se alguém entrar por engano, toque em <strong>Remover</strong> (possível até fechar o mês 1).
+              Se alguém criar uma equipe por engano, toque em <strong>Remover</strong> (possível até fechar o mês 1).
             </li>
           </ol>
 
           <h3>Em cada mês</h3>
           <ol>
             <li>
-              Escolha o <strong>evento do mês</strong> (ou deixe “Sortear evento”) e toque em{' '}
-              <strong>Começar mês 1</strong> ou <strong>Abrir mês N</strong>. O evento aparece para as equipes antes de
-              decidirem.
+              No modo manual, escolha o evento e o dilema. Toque em <strong>Começar mês 1</strong> ou{' '}
+              <strong>Abrir mês N</strong>. Todos veem os eventos (e quantos meses faltam) antes de decidir.
             </li>
-            <li>Acompanhe a lista: quem ainda não enviou aparece primeiro; quem enviou mostra ✓.</li>
+            <li>
+              Acompanhe a lista: quem ainda não enviou aparece primeiro; quem enviou mostra ✓ e o apelido de quem enviou.
+            </li>
             <li>
               Toque em <strong>Fechar mês</strong>. No mês 1 todas as equipes precisam enviar. Nos outros meses, quem não
-              enviar repete a decisão anterior, sem empréstimo, investidor ou troca de local.
+              enviar repete a decisão anterior, sem empréstimo, investidor, troca de local ou dilema.
             </li>
             <li>
-              O resultado aparece para todos. Em <strong>Relatório por equipe</strong> você vê todos os números de cada
-              equipe, bom para discutir com a turma.
+              O resultado aparece para todos. Em <strong>Relatório por equipe</strong> você vê todos os números, os
+              imprevistos e a resposta ao dilema de cada equipe.
             </li>
             <li>
               Fechou por engano? <strong>Reabrir mês</strong> desfaz o fechamento, as equipes podem corrigir e o mês é
-              calculado de novo.
+              calculado de novo. Os imprevistos sorteados continuam os mesmos para as mesmas decisões.
             </li>
           </ol>
 
@@ -175,29 +206,38 @@ export default function Manual() {
             <strong>Imprimir / salvar PDF</strong>.
           </p>
 
-          <h3>Uma equipe trocou de celular</h3>
+          <h3>Uma equipe perdeu todos os celulares</h3>
           <p>
-            Na lista de equipes, toque em <strong>Link</strong> ao lado do nome. Aparece um QR code: a equipe lê com o
+            Na lista de equipes, toque em <strong>Link</strong> ao lado do nome. Aparece um QR code: a equipe lê com um
             celular novo e continua de onde parou. Mostre só para essa equipe.
           </p>
         </Section>
 
         <Section id="equipes" title="Guia das equipes">
           <ol>
-            <li>Leia o QR code (ou abra o site e digite o código) e escolha o nome da equipe.</li>
             <li>
-              Use <strong>sempre o mesmo celular</strong>. Se fechar o navegador, abra o link de novo nesse celular.
+              <strong>Uma pessoa cria a equipe:</strong> lê o QR code do organizador (ou abre o site e digita o código),
+              escolhe o nome da equipe e informa o próprio apelido.
             </li>
             <li>
-              No mês 1, escolha o <strong>tipo de negócio</strong> (não muda depois) e o <strong>local</strong>.
+              <strong>Os colegas entram na mesma equipe:</strong> quem já está dentro abre{' '}
+              <strong>Celulares da equipe</strong> e mostra o QR code. Cada colega lê e informa o apelido. Até{' '}
+              {MAX_DEVICES} celulares por equipe.
             </li>
             <li>
-              Todo mês, leia o evento, preencha as decisões e toque em <strong>Enviar decisão</strong>. Dá para alterar
-              até o organizador fechar o mês.
+              No mês 1, escolham o <strong>tipo de negócio</strong> (não muda depois) e o <strong>local</strong>.
             </li>
             <li>
-              Veja o <strong>resultado do mês</strong> e o ranking. No mês seguinte, abra “Resultado do mês anterior” para
-              decidir melhor.
+              Todo mês, leiam os eventos e o dilema, preencham as decisões e toquem em <strong>Enviar decisão</strong>.
+              Qualquer celular da equipe pode enviar e alterar até o organizador fechar o mês. Vale o último envio.
+            </li>
+            <li>
+              Quando outro celular envia, todos os celulares da equipe recebem a decisão na hora. Se você estiver
+              editando, aparece um aviso para ver a decisão enviada ou continuar editando.
+            </li>
+            <li>
+              Vejam o <strong>resultado do mês</strong> e o ranking. No mês seguinte, abram “Resultado do mês anterior”
+              para decidir melhor.
             </li>
           </ol>
           <p>
@@ -213,11 +253,12 @@ export default function Manual() {
               referência.
             </li>
             <li>
-              <strong>Qualidade.</strong> Muda custo, atração, capacidade de atendimento e reputação (tabela abaixo).
+              <strong>Qualidade.</strong> Muda custo, atração, capacidade de atendimento, reputação e a chance de alguns
+              imprevistos (tabela abaixo).
             </li>
             <li>
-              <strong>Funcionários.</strong> Definem quantos clientes a empresa consegue atender. O salário é pago mesmo
-              sem clientes.
+              <strong>Funcionários.</strong> Definem quantos clientes a empresa consegue atender (veja{' '}
+              <a href="#funcionarios">Funcionários</a>).
             </li>
             <li>
               <strong>Estoque.</strong> Só nos negócios que vendem produto: você só vende o que tem. A sobra passa para o
@@ -225,7 +266,8 @@ export default function Manual() {
             </li>
             <li>
               <strong>Marketing.</strong> Aumenta a procura, com retorno cada vez menor. {pct(MKT_CARRYOVER)} do efeito
-              continua no mês seguinte. No online, sem marketing só 30% da procura aparece.
+              continua no mês seguinte. No online, sem marketing só 30% da procura aparece. Mais marketing também aumenta
+              a chance de um post viral.
             </li>
             <li>
               <strong>Trocar de local</strong> (mês 2 em diante). Cobra uma taxa: {money(BUSINESSES.cafeteria.relocationFee)}{' '}
@@ -233,13 +275,19 @@ export default function Manual() {
             </li>
             <li>
               <strong>Empréstimo bancário</strong> (meses 1 a {LAST_FINANCING_ROUND}). Até {money(MAX_BANK_DEBT)} somando
-              tudo, juros de {pct(BANK_RATE)} ao mês e parcelas iguais até o mês {ROUNDS}. A empresa continua 100% da
-              equipe.
+              tudo, juros de {pct(BANK_RATE)} ao mês (eventos podem mudar) e parcelas iguais até o mês {ROUNDS}. A
+              empresa continua 100% da equipe.
             </li>
             <li>
               <strong>Investidor</strong> (meses 1 a {LAST_FINANCING_ROUND}). O dinheiro não é devolvido, mas o investidor
               fica com parte da empresa: <em>% = valor ÷ valuation do mês anterior</em> (no mês 1, {money(START_CASH)}).
               Máximo de {pct(MAX_INVESTOR_STAKE)} somando tudo.
+            </li>
+            <li>
+              <strong>Seguro</strong> (se sorte e azar estiver ligado). Veja <a href="#imprevistos">Sorte e azar</a>.
+            </li>
+            <li>
+              <strong>Dilema do mês</strong> (se estiver ligado). Aceitar ou recusar; veja <a href="#dilemas">Dilemas</a>.
             </li>
           </ul>
 
@@ -274,10 +322,65 @@ export default function Manual() {
           <h3>Previsão de gastos</h3>
           <p>
             Enquanto você preenche, o quadro <strong>Previsão de gastos do mês</strong> soma o que sai do caixa antes das
-            vendas: investimento inicial (mês 1), aluguel, salários, estoque, marketing, parcelas, juros e troca de local.
-            Sobre a receita ainda incidem impostos de {pct(TAX_RATE)}. Se o caixa fechar o mês negativo, a diferença vira{' '}
+            vendas: investimento inicial (mês 1), aluguel, salários, estoque, marketing, parcelas, juros, troca de local,
+            seguro e o custo do dilema aceito. Os valores já consideram os eventos do mês. Sobre a receita ainda incidem
+            impostos de {pct(TAX_RATE)} (eventos podem mudar). Se o caixa fechar o mês negativo, a diferença vira{' '}
             <strong>empréstimo emergencial</strong> com juros de {pct(EMERGENCY_RATE)} ao mês.
           </p>
+        </Section>
+
+        <Section id="funcionarios" title="Funcionários">
+          <p>
+            Funcionário é <strong>capacidade de atendimento</strong>. Cada um atende uma quantidade fixa de clientes por
+            mês e recebe salário mesmo que ninguém apareça.
+          </p>
+          <div className="formula">
+            {`capacidade = funcionários × atendimento por funcionário × qualidade (econômica ×1,1 · padrão ×1 · premium ×0,8)
+atendidos  = menor valor entre procura, capacidade e estoque`}
+          </div>
+          <div className="table-wrap">
+            <table className="text-table">
+              <thead>
+                <tr>
+                  <th className="left">Negócio</th>
+                  <th>Cada funcionário atende</th>
+                  <th>Salário por mês</th>
+                  <th>Máximo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {BUSINESS_IDS.map((id) => (
+                  <tr key={id}>
+                    <td className="left">
+                      <strong>{BUSINESSES[id].label}</strong>
+                    </td>
+                    <td>
+                      {int(BUSINESSES[id].capacityPerEmployee)} {BUSINESSES[id].unitLabel}
+                    </td>
+                    <td>{money(BUSINESSES[id].salary)}</td>
+                    <td>{BUSINESSES[id].maxEmployees}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h3>Exemplo: cafeteria com 3.000 clientes procurando</h3>
+          <ul>
+            <li>
+              <strong>Poucos (4 funcionários):</strong> capacidade {int(4 * cafe.capacityPerEmployee)}, 600 clientes sem
+              atendimento. Perde {money(600 * cafe.refPrice)} de receita e a reputação cai 4. Com a equipe sobrecarregada,
+              aumenta a chance de alguém pedir demissão.
+            </li>
+            <li>
+              <strong>Demais (8 funcionários):</strong> 3 ficam parados: {money(3 * cafe.salary)} de salário jogados fora
+              por mês.
+            </li>
+            <li>
+              <strong>Na medida:</strong> procura do mês passado ÷ atendimento por funcionário, com folga de 5% a 10%.
+              Aqui, 3.000 ÷ {cafe.capacityPerEmployee} = 5 (ou 7 no premium). A folga também protege de um funcionário
+              doente e ajuda a aceitar pedidos grandes.
+            </li>
+          </ul>
         </Section>
 
         <Section id="negocios" title="Tipos de negócio">
@@ -426,16 +529,156 @@ export default function Manual() {
           </div>
         </Section>
 
+        <Section id="eventos" title="Eventos">
+          <p>
+            A cada mês pode começar um evento que vale para todas as equipes. Alguns duram vários meses e se somam ao
+            evento novo do mês. As equipes veem os eventos em andamento, e quantos meses faltam, antes de decidir.
+          </p>
+          <ul>
+            <li>
+              <strong>Automático:</strong> o evento é sorteado ao abrir o mês. O sorteio não repete um evento em andamento
+              e não começa outro evento longo enquanto um estiver ativo.
+            </li>
+            <li>
+              <strong>Manual:</strong> o organizador escolhe o evento (ou “Sem evento novo”, ou sortear).
+            </li>
+            <li>
+              <strong>Intensidade:</strong>{' '}
+              {intensities.map(([, v]) => `${v.label.toLowerCase()} ×${num(v.factor)}`).join(' · ')}. Multiplica o efeito
+              de cada evento (ex.: “−10%” vira −5% no leve e −15% no forte) e também a chance e o tamanho dos imprevistos.
+            </li>
+          </ul>
+          <div className="table-wrap">
+            <table className="text-table">
+              <thead>
+                <tr>
+                  <th className="left">Evento</th>
+                  <th>Duração</th>
+                  <th className="left">Efeito (intensidade normal)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {EVENT_IDS.map((id) => (
+                  <tr key={id}>
+                    <td className="left">
+                      <strong>{EVENTS[id].label}</strong>
+                    </td>
+                    <td>
+                      {EVENTS[id].duration} {EVENTS[id].duration > 1 ? 'meses' : 'mês'}
+                    </td>
+                    <td className="left">{EVENTS[id].effects}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+
+        <Section id="imprevistos" title="Sorte e azar">
+          <p>
+            Com <strong>sorte e azar</strong> ligado, no fechamento do mês cada equipe pode ter{' '}
+            <strong>no máximo uma boa notícia e um azar</strong>, sorteados só para ela. A chance depende das decisões da
+            equipe. Tudo aparece no relatório do mês, em “Eventos e imprevistos”. As chances abaixo são da intensidade
+            normal.
+          </p>
+          <div className="table-wrap">
+            <table className="text-table">
+              <thead>
+                <tr>
+                  <th className="left">Imprevisto</th>
+                  <th className="left">Tipo</th>
+                  <th className="left">Efeito e chance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {LUCK_IDS.map((id) => (
+                  <tr key={id}>
+                    <td className="left">
+                      <strong>{LUCK[id].label}</strong>
+                    </td>
+                    <td className={`left ${LUCK[id].good ? 'up' : 'down'}`}>{LUCK[id].good ? 'Boa sorte' : 'Azar'}</td>
+                    <td className="left">{LUCK[id].description}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Seguro</h3>
+          <p>
+            Todo mês a equipe pode contratar seguro. Ele custa 1,5% do investimento inicial por mês e cobre{' '}
+            {pct(INSURANCE_COVERAGE)} do prejuízo com <strong>equipamento quebrado</strong> e{' '}
+            <strong>furto no estoque</strong>. Multas, demissões e avaliações ruins não são cobertas. Costuma valer mais a
+            pena na intensidade forte e em negócios com equipamento caro.
+          </p>
+          <div className="table-wrap">
+            <table className="text-table">
+              <thead>
+                <tr>
+                  <th className="left">Negócio</th>
+                  <th>Seguro por mês</th>
+                  <th>Prejuízo de equipamento quebrado (normal)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {BUSINESS_IDS.map((id) => (
+                  <tr key={id}>
+                    <td className="left">
+                      <strong>{BUSINESSES[id].label}</strong>
+                    </td>
+                    <td>{money(insurancePremium(BUSINESSES[id]))}</td>
+                    <td>{money(Math.max(1500, 0.2 * BUSINESSES[id].setupCost))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+
+        <Section id="dilemas" title="Dilemas">
+          <p>
+            Com <strong>dilemas</strong> ligado, a partir do mês {FIRST_DILEMMA_ROUND} cada mês traz uma escolha igual
+            para todas as equipes. Cada equipe aceita ou recusa no próprio formulário, com os números do seu negócio. Quem
+            não enviar a decisão recusa. No modo automático o dilema é sorteado sem repetir; no manual, o organizador
+            escolhe.
+          </p>
+          <div className="table-wrap">
+            <table className="text-table">
+              <thead>
+                <tr>
+                  <th className="left">Dilema</th>
+                  <th className="left">Como funciona</th>
+                </tr>
+              </thead>
+              <tbody>
+                {DILEMMA_IDS.map((id) => (
+                  <tr key={id}>
+                    <td className="left">
+                      <strong>{DILEMMAS[id].label}</strong>
+                    </td>
+                    <td className="left">
+                      {DILEMMAS[id].summary}
+                      {id === 'pedido' && ' O lote é 25% da procura base do negócio, a 80% do preço de referência; a multa é 30% do preço por unidade não entregue.'}
+                      {id === 'reforma' && ` Não aparece no mês ${ROUNDS}.`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Section>
+
         <Section id="calculo" title="Como o mês é calculado">
           <h3>1. Procura</h3>
           <div className="formula">
-            {`base = procura base do negócio × movimento × afinidade × fase do mês × evento × oscilação
+            {`base = procura base do negócio × movimento × afinidade × fase do mês × eventos × oscilação
+       × reformas × post viral × dilema (influenciador, promoção)
 atratividade = preço × qualidade × marketing × reputação
 
-preço       = (preço ÷ referência) ^ (−sensibilidade a preço do local)
+preço       = (preço ÷ referência) ^ (−sensibilidade a preço do local × eventos)
 qualidade   = 1 + (atração − 1) × exigência de qualidade do local
-marketing   = físico: 1 + 0,35 × ln(1 + marketing efetivo ÷ 2.000)
-              online: 0,3 + 0,6 × ln(1 + marketing efetivo ÷ 1.500)
+marketing   = físico: 1 + 0,35 × ln(1 + marketing efetivo ÷ 2.000) × eventos
+              online: 0,3 + 0,6 × ln(1 + marketing efetivo ÷ 1.500) × eventos
               marketing efetivo = marketing do mês + ${pct(MKT_CARRYOVER)} do efetivo do mês anterior
 reputação   = 1 + (reputação − 50) ÷ 100 × fidelidade do local   (mínimo 0,3)`}
           </div>
@@ -462,25 +705,28 @@ reputação   = 1 + (reputação − 50) ÷ 100 × fidelidade do local   (mínim
 
           <h3>3. Atendimento</h3>
           <div className="formula">
-            {`capacidade = funcionários × atendimento por funcionário × multiplicador da qualidade
+            {`capacidade = funcionários (−1 se alguém ficou doente) × atendimento por funcionário × qualidade
+             × dilema (aumento aceito +5% · greve −30%)
 atendidos  = menor valor entre procura, capacidade e estoque disponível`}
           </div>
 
           <h3>4. Resultado do mês</h3>
           <div className="formula">
-            {`receita = atendidos × preço
-lucro   = receita − impostos (${pct(TAX_RATE)}) − espaço − salários − mercadoria − marketing − juros − troca de local`}
+            {`receita = atendidos × preço (−30% na promoção)
+lucro   = receita + receita extra − impostos (${pct(TAX_RATE)} ± eventos) − espaço − salários − mercadoria
+          − marketing − juros − troca de local − seguro − imprevistos e dilema`}
           </div>
           <p>
-            Mercadoria: negócios com estoque pagam o que compraram; os sem estoque pagam o custo por cliente atendido. A
-            qualidade multiplica esse custo.
+            Receita extra vem do pedido grande entregue e de clientes corporativos. Mercadoria: negócios com estoque pagam
+            o que compraram; os sem estoque pagam o custo por cliente atendido. Qualidade e eventos multiplicam esse custo.
           </p>
 
           <h3>5. Caixa e dívidas</h3>
           <div className="formula">
-            {`caixa = caixa anterior + empréstimo + investidor − investimento inicial (mês 1) + lucro − parcelas
+            {`caixa = caixa anterior + empréstimo + investidor + fundo − investimento inicial (mês 1) − reforma
+        + lucro − parcelas
 parcela do mês = dívida no início do mês ÷ meses que faltam até o mês ${ROUNDS}
-juros = ${pct(BANK_RATE)} da dívida bancária + ${pct(EMERGENCY_RATE)} da dívida emergencial`}
+juros = ${pct(BANK_RATE)} da dívida bancária + ${pct(EMERGENCY_RATE)} da dívida emergencial (eventos de juros mudam as duas)`}
           </div>
           <p>
             Empréstimo novo começa a ser pago no mês seguinte. Se o caixa ficar negativo, a diferença vira empréstimo
@@ -500,15 +746,15 @@ juros = ${pct(BANK_RATE)} da dívida bancária + ${pct(EMERGENCY_RATE)} da dívi
             </li>
             <li>Preço abusivo: {REPUTATION_RULES.abusivePrice}.</li>
             <li>Empréstimo emergencial: {REPUTATION_RULES.emergencyLoan}.</li>
-            <li>Alguns eventos também mexem na reputação.</li>
+            <li>Eventos, imprevistos e dilemas também mexem na reputação.</li>
           </ul>
 
           <h3>7. Valuation</h3>
           <div className="formula">
-            {`valuation = caixa − dívidas + equipamentos + estoque + operação × (0,5 + reputação ÷ 100)
+            {`valuation = caixa − dívidas + equipamentos + estoque + operação × (0,5 + reputação ÷ 100) × eventos
 operação  = 12 × (múltiplo de receita × receita média + múltiplo de lucro × lucro médio)
             (médias dos últimos 3 meses; nunca menor que zero)
-equipamentos = investimento inicial, perdendo ${pct(DEPRECIATION)} ao mês`}
+equipamentos = investimento inicial e reformas, perdendo ${pct(DEPRECIATION)} ao mês`}
           </div>
         </Section>
 
@@ -522,32 +768,9 @@ caixa líquido = caixa − dívidas`}
           </div>
           <p>
             Exemplo: se a melhor equipe tem valuation de R$ 800 mil e a sua tem R$ 400 mil, sua nota de valuation é 50. Se
-            a equipe tem investidor, valuation e caixa contam só a parte que é da equipe. Empate: vence o maior valuation.
+            a equipe tem investidor (ou vendeu parte para o fundo), valuation e caixa contam só a parte que é da equipe.
+            Empate: vence o maior valuation.
           </p>
-        </Section>
-
-        <Section id="eventos" title="Eventos">
-          <p>O organizador escolhe ou sorteia um evento ao abrir cada mês. As equipes veem o evento antes de decidir.</p>
-          <div className="table-wrap">
-            <table className="text-table">
-              <thead>
-                <tr>
-                  <th className="left">Evento</th>
-                  <th className="left">Efeito</th>
-                </tr>
-              </thead>
-              <tbody>
-                {EVENT_IDS.map((id) => (
-                  <tr key={id}>
-                    <td className="left">
-                      <strong>{EVENTS[id].label}</strong>
-                    </td>
-                    <td className="left">{EVENTS[id].effects}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </Section>
 
         <Section id="dicas" title="Dicas de estratégia">
@@ -560,6 +783,8 @@ caixa líquido = caixa − dívidas`}
             <li>Faltar capacidade derruba a reputação, e a reputação pesa na procura, no valuation e nos pontos.</li>
             <li>Falta capacidade e não quer contratar? Subir o preço reduz a fila e aumenta a margem.</li>
             <li>Fuja do mesmo local e negócio de outra equipe, a não ser que você seja mais atraente.</li>
+            <li>Leia os eventos antes de decidir: juros altos encarecem empréstimos; crise deixa o cliente sensível a preço.</li>
+            <li>Antes de aceitar um dilema, confira se tem caixa, funcionários e estoque para ele.</li>
             <li>Empréstimo custa juros; investidor custa parte da empresa. Investidor sai mais barato com valuation alto.</li>
             <li>Academia e startup começam devagar: planeje o caixa dos primeiros meses.</li>
             <li>
@@ -575,13 +800,22 @@ caixa líquido = caixa − dívidas`}
               continua.
             </li>
             <li>
-              <strong>Troquei de celular.</strong> Peça ao organizador o <strong>Link</strong> de recuperação da equipe.
+              <strong>Quero entrar numa equipe que já existe.</strong> Peça a um colega da equipe o QR code em “Celulares
+              da equipe” (ou ao organizador, no botão Link).
+            </li>
+            <li>
+              <strong>Dois celulares enviaram decisões diferentes.</strong> Vale a última. Todos os celulares da equipe
+              mostram quem enviou e a que horas.
+            </li>
+            <li>
+              <strong>“A equipe já tem {MAX_DEVICES} celulares conectados”.</strong> Alguém precisa fechar o jogo no
+              próprio celular para liberar a vaga.
             </li>
             <li>
               <strong>“Já existe uma equipe com esse nome”.</strong> Escolha outro nome.
             </li>
             <li>
-              <strong>“A partida já começou”.</strong> Só dá para entrar até o mês 1 ser fechado.
+              <strong>“A partida já começou”.</strong> Só dá para criar equipe até o mês 1 ser fechado.
             </li>
             <li>
               <strong>“Partida não encontrada”.</strong> Confira o código de 5 letras.

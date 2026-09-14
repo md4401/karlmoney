@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   AFFINITY,
-  BANK_RATE,
   BUSINESSES,
   BUSINESS_IDS,
+  INSURANCE_COVERAGE,
   LAST_FINANCING_ROUND,
   LOCATIONS,
   PRICE_RATIO_MAX,
@@ -11,41 +11,81 @@ import {
   QUALITY,
   QUALITY_IDS,
   ROUNDS,
-  TAX_RATE,
+  START_CASH,
 } from '../engine/config'
+import { DILEMMAS, dilemmaNumbers } from '../engine/dilemmas'
+import type { MonthContext } from '../engine/game'
 import { previewMonth } from '../engine/preview'
 import { allowedLocations, defaultDecision, spaceCost } from '../engine/rules'
-import type { Decision, EventChoice, MonthResult, TeamState } from '../engine/types'
-import { int, money, money2, share, signedMoney } from '../lib/format'
-import { Line, Notice, NumberField, Panel } from './ui'
+import type { Decision, MonthResult, TeamState } from '../engine/types'
+import { clock, int, money, money2, share, signedMoney } from '../lib/format'
+import { Line, Notice, NumberField, Panel, Segmented } from './ui'
+
+export interface SavedDecision {
+  decision: Decision
+  by: string | null
+  device: string | null
+  at: string
+}
 
 function level(value: number, low: number, high: number): string {
   return value <= low ? 'baixa' : value <= high ? 'média' : 'alta'
 }
 
-const percent = (fraction: number) => `${Math.round(fraction * 100)}%`
+const percent = (fraction: number) => `${String(Math.round(fraction * 1000) / 10).replace('.', ',')}%`
+
+const sameTime = (a: string | null | undefined, b: string | null | undefined) =>
+  Boolean(a && b && Date.parse(a) === Date.parse(b))
 
 interface Props {
   round: number
   team: TeamState | null
-  event: EventChoice | undefined
+  ctx: MonthContext
   initial: Decision
+  /** Última decisão gravada por qualquer celular da equipe. */
+  saved?: SavedDecision
+  deviceId: string
   lastResult?: MonthResult
-  submitted: boolean
-  onSubmit: (decision: Decision) => Promise<void>
+  /** Grava a decisão e devolve o horário do servidor. */
+  onSubmit: (decision: Decision) => Promise<string>
 }
 
-export function DecisionForm({ round, team, event, initial, lastResult, submitted, onSubmit }: Props) {
+export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastResult, onSubmit }: Props) {
   const [draft, setDraft] = useState<Decision>(initial)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  // Versão da decisão gravada em que o rascunho se baseia, para perceber envios de outros celulares.
+  const [baseAt, setBaseAt] = useState<string | null>(saved?.at ?? null)
+  const [dirty, setDirty] = useState(false)
+  const [incoming, setIncoming] = useState<SavedDecision | null>(null)
 
-  const preview = useMemo(() => previewMonth(team, draft, round, event), [team, draft, round, event])
+  const preview = useMemo(() => previewMonth(team, draft, round, ctx), [team, draft, round, ctx])
   const decision = preview.decision
   const biz = BUSINESSES[decision.business]
+  const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? DILEMMAS[ctx.dilemma] : null
+  const numbers = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
+
+  useEffect(() => {
+    if (!saved || sameTime(saved.at, baseAt)) return
+    if (saved.device === deviceId) {
+      setBaseAt(saved.at)
+      return
+    }
+    if (!dirty) {
+      setDraft(saved.decision)
+      setBaseAt(saved.at)
+      setFeedback({
+        kind: 'ok',
+        text: `${saved.by ?? 'Outro celular'} enviou uma nova decisão às ${clock(saved.at)}. O formulário foi atualizado.`,
+      })
+    } else {
+      setIncoming(saved)
+    }
+  }, [saved?.at])
 
   function update(patch: Partial<Decision>) {
     setDraft((prev) => ({ ...prev, ...patch }))
+    setDirty(true)
     setFeedback(null)
   }
 
@@ -53,8 +93,11 @@ export function DecisionForm({ round, team, event, initial, lastResult, submitte
     setBusy(true)
     setFeedback(null)
     try {
-      await onSubmit(decision)
+      const at = await onSubmit(decision)
       setDraft(decision)
+      setBaseAt(at)
+      setDirty(false)
+      setIncoming(null)
       setFeedback({ kind: 'ok', text: `Decisão do mês ${round} enviada. Dá para alterar até o mês fechar.` })
     } catch (e) {
       setFeedback({ kind: 'error', text: (e as Error).message })
@@ -65,6 +108,38 @@ export function DecisionForm({ round, team, event, initial, lastResult, submitte
 
   return (
     <div className="stack">
+      {incoming && (
+        <div className="notice info stack-sm">
+          <span>
+            {incoming.by ?? 'Outro celular'} enviou outra decisão às {clock(incoming.at)} enquanto você editava.
+          </span>
+          <div className="row">
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => {
+                setDraft(incoming.decision)
+                setBaseAt(incoming.at)
+                setDirty(false)
+                setIncoming(null)
+              }}
+            >
+              Ver a decisão enviada
+            </button>
+            <button
+              type="button"
+              className="btn small ghost"
+              onClick={() => {
+                setBaseAt(incoming.at)
+                setIncoming(null)
+              }}
+            >
+              Continuar editando
+            </button>
+          </div>
+        </div>
+      )}
+
       {!team && (
         <Panel title="Tipo de negócio">
           <div className="cards">
@@ -139,6 +214,21 @@ export function DecisionForm({ round, team, event, initial, lastResult, submitte
         </div>
       </Panel>
 
+      {dilemma && (
+        <Panel title="Dilema do mês" className="dilemma-panel">
+          <h4 className="dilemma-title">{dilemma.label}</h4>
+          <p className="dilemma-text">{dilemma.text(numbers, biz)}</p>
+          <Segmented
+            value={decision.dilemma}
+            options={[
+              ['accept', dilemma.acceptLabel],
+              ['decline', dilemma.declineLabel],
+            ]}
+            onChange={(choice) => update({ dilemma: choice })}
+          />
+        </Panel>
+      )}
+
       <Panel title="Operação do mês">
         {lastResult && (
           <p className="hint mono last-month">
@@ -157,25 +247,15 @@ export function DecisionForm({ round, team, event, initial, lastResult, submitte
               biz.refPrice * PRICE_RATIO_MAX,
             )}`}
           />
-          <div className="field">
-            <span className="field-label">Qualidade</span>
-            <div className="segmented">
-              {QUALITY_IDS.map((q) => (
-                <button
-                  type="button"
-                  key={q}
-                  className={decision.quality === q ? 'active' : ''}
-                  onClick={() => update({ quality: q })}
-                >
-                  {QUALITY[q].label}
-                </button>
-              ))}
-            </div>
-            <span className="hint">
-              Custo ×{String(QUALITY[decision.quality].costMult).replace('.', ',')} · capacidade de atendimento ×
-              {String(QUALITY[decision.quality].capacityMult).replace('.', ',')}
-            </span>
-          </div>
+          <Segmented
+            label="Qualidade"
+            value={decision.quality}
+            options={QUALITY_IDS.map((q) => [q, QUALITY[q].label])}
+            onChange={(quality) => update({ quality })}
+            hint={`Custo ×${String(QUALITY[decision.quality].costMult).replace('.', ',')} · capacidade de atendimento ×${String(
+              QUALITY[decision.quality].capacityMult,
+            ).replace('.', ',')}`}
+          />
           <NumberField
             label="Funcionários"
             step={1}
@@ -213,7 +293,7 @@ export function DecisionForm({ round, team, event, initial, lastResult, submitte
               step={1000}
               value={draft.loan}
               onChange={(loan) => update({ loan })}
-              hint={`Máx. ${money(preview.maxLoan)} · juros ${percent(BANK_RATE)} ao mês · parcelas até o mês ${ROUNDS}`}
+              hint={`Máx. ${money(preview.maxLoan)} · juros ${percent(preview.bankRate)} ao mês · parcelas até o mês ${ROUNDS}`}
             />
             <NumberField
               label="Investidor"
@@ -226,6 +306,20 @@ export function DecisionForm({ round, team, event, initial, lastResult, submitte
               }`}
             />
           </div>
+        </Panel>
+      )}
+
+      {ctx.settings.luck && (
+        <Panel title="Seguro contra imprevistos">
+          <Segmented
+            value={decision.insurance ? 'yes' : 'no'}
+            options={[
+              ['yes', `Contratar (${money(preview.insurancePremium)})`],
+              ['no', 'Sem seguro'],
+            ]}
+            onChange={(v) => update({ insurance: v === 'yes' })}
+            hint={`Cobre ${percent(INSURANCE_COVERAGE)} do prejuízo com equipamento quebrado e furto no estoque. Vale só para este mês.`}
+          />
         </Panel>
       )}
 
@@ -244,9 +338,11 @@ export function DecisionForm({ round, team, event, initial, lastResult, submitte
             <Line label="Parcelas e juros" value={money(-(preview.interest + preview.amortization))} />
           )}
           {preview.relocationFee > 0 && <Line label="Troca de local" value={money(-preview.relocationFee)} />}
+          {preview.insuranceCost > 0 && <Line label="Seguro" value={money(-preview.insuranceCost)} />}
+          {preview.dilemmaCost > 0 && <Line label={`Dilema: ${dilemma?.label}`} value={money(-preview.dilemmaCost)} />}
           <Line total label="Total de gastos" value={money(-preview.totalSpend)} />
           <Line label="Caixa atual" value={money(preview.cashNow)} />
-          {preview.inflow > 0 && <Line label="Financiamento" value={signedMoney(preview.inflow)} tone="up" />}
+          {preview.inflow > 0 && <Line label="Dinheiro que entra" value={signedMoney(preview.inflow)} tone="up" />}
           <Line
             total
             label="Caixa antes das vendas"
@@ -255,7 +351,7 @@ export function DecisionForm({ round, team, event, initial, lastResult, submitte
           />
         </dl>
         <p className="hint">
-          Sobre a receita: impostos de {percent(TAX_RATE)}
+          Os valores já consideram os eventos do mês. Sobre a receita: impostos de {percent(preview.taxRate)}
           {biz.hasStock ? '' : ' + custo por cliente atendido'}.
         </p>
         {preview.cashAfterSpend < 0 && (
@@ -266,7 +362,7 @@ export function DecisionForm({ round, team, event, initial, lastResult, submitte
       <div className="sticky-submit">
         {feedback && <Notice kind={feedback.kind}>{feedback.text}</Notice>}
         <button type="button" className="btn primary block" disabled={busy} onClick={submit}>
-          {busy ? 'Enviando…' : submitted ? `Atualizar decisão do mês ${round}` : `Enviar decisão do mês ${round}`}
+          {busy ? 'Enviando…' : saved ? `Atualizar decisão do mês ${round}` : `Enviar decisão do mês ${round}`}
         </button>
       </div>
     </div>

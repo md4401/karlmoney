@@ -17,6 +17,7 @@ function team(id: string, valuation: number, cash: number, reputation: number, e
     reputation,
     investorStake: 0,
     mktEffective: 0,
+    bonusAttraction: 1,
     lastDecision: defaultDecision(),
     revenueHistory: [],
     profitHistory: [],

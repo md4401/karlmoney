@@ -1,5 +1,5 @@
 import { useParams } from 'react-router-dom'
-import { EventBanner, QrPanel, TeamList } from '../components/GameBits'
+import { MonthBanner, QrPanel, TeamList } from '../components/GameBits'
 import { RankingTable } from '../components/RankingTable'
 import { Delta, Panel, StatusPill } from '../components/ui'
 import { ROUNDS } from '../engine/config'
@@ -68,7 +68,7 @@ export default function Tv() {
           <>
             {(game.status === 'open' || game.status === 'closing') && (
               <div className="grid-2">
-                <EventBanner event={game.state.events[round]} round={round} />
+                <MonthBanner state={game.state} round={round} />
                 <Panel title={`Decisões do mês ${round}`}>
                   <div className="chips">
                     {teams.map((t) => (

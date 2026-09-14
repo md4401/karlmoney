@@ -1,8 +1,9 @@
 # KarlMoney
 
-Jogo web de educação empreendedora. De 2 a 30 equipes administram um negócio por 6 meses, cada uma num
-celular; o organizador controla a partida pelo próprio celular e o ranking mostra valuation, lucro,
-caixa, reputação e pontos.
+Jogo web de educação empreendedora. De 2 a 30 equipes administram um negócio por 6 meses, cada uma com
+1 a 5 celulares; o organizador controla a partida pelo próprio celular e o ranking mostra valuation,
+lucro, caixa, reputação e pontos. Eventos com duração, sorte e azar por equipe, seguro e dilemas mensais,
+em modo automático ou manual.
 
 - Site: https://karlmoney.vercel.app
 - Manual do jogo: https://karlmoney.vercel.app/manual
@@ -12,9 +13,9 @@ caixa, reputação e pontos.
 
 - **Front:** Vite + React + TypeScript (`src/pages`, `src/components`), publicado na Vercel.
 - **Banco:** Supabase (`supabase/migrations`). Tabelas com RLS; escrita só por funções que conferem
-  o token do organizador ou da equipe.
+  o token do organizador ou da equipe. Celulares conectados de cada equipe via Realtime Presence.
 - **Motor do jogo:** TypeScript puro em `src/engine`. Roda no celular do organizador ao fechar o mês.
-  Todos os números do jogo ficam em `src/engine/config.ts`.
+  Números do jogo em `config.ts`; eventos em `events.ts`; sorte e azar em `luck.ts`; dilemas em `dilemmas.ts`.
 
 ## Comandos
 
