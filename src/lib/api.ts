@@ -1,0 +1,94 @@
+import type { Decision, GameState } from '../engine/types'
+import { supabase } from './supabase'
+
+export type GameStatus = 'lobby' | 'open' | 'closing' | 'results' | 'finished'
+
+export interface GameRow {
+  id: string
+  code: string
+  status: GameStatus
+  round: number
+  state: GameState
+  updated_at: string
+}
+
+export interface TeamRow {
+  id: string
+  game_id: string
+  name: string
+  submitted_round: number
+  created_at: string
+}
+
+function friendly(message: string): string {
+  if (/failed to fetch|network|load failed/i.test(message)) return 'Sem conexão. Verifique a internet e tente de novo.'
+  if (/invalid input syntax for type uuid/i.test(message)) return 'Acesso inválido'
+  return message
+}
+
+async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.rpc(fn, args)
+  if (error) throw new Error(friendly(error.message))
+  return data as T
+}
+
+export const api = {
+  createGame: () => rpc<{ game_id: string; code: string; host_token: string }>('create_game'),
+
+  hostLogin: (code: string, hostToken: string) =>
+    rpc<{ game_id: string }>('host_login', { p_code: code, p_host_token: hostToken }),
+
+  getDecisions: (gameId: string, hostToken: string, round: number) =>
+    rpc<Record<string, Partial<Decision>>>('host_get_decisions', {
+      p_game_id: gameId,
+      p_host_token: hostToken,
+      p_round: round,
+    }),
+
+  updateGame: (gameId: string, hostToken: string, status: GameStatus, round: number, state?: GameState) =>
+    rpc<void>('host_update_game', {
+      p_game_id: gameId,
+      p_host_token: hostToken,
+      p_status: status,
+      p_round: round,
+      p_state: state ?? null,
+    }),
+
+  removeTeam: (gameId: string, hostToken: string, teamId: string) =>
+    rpc<void>('host_remove_team', { p_game_id: gameId, p_host_token: hostToken, p_team_id: teamId }),
+
+  joinGame: (code: string, name: string) =>
+    rpc<{ team_id: string; token: string; game_id: string; name: string }>('join_game', {
+      p_code: code,
+      p_name: name,
+    }),
+
+  teamSession: (teamId: string, token: string) =>
+    rpc<{ team: TeamRow; decisions: Record<string, Partial<Decision>> }>('team_session', {
+      p_team_id: teamId,
+      p_token: token,
+    }),
+
+  submitDecision: (teamId: string, token: string, round: number, data: Decision) =>
+    rpc<void>('submit_decision', { p_team_id: teamId, p_token: token, p_round: round, p_data: data }),
+
+  async fetchGame(code: string): Promise<GameRow | null> {
+    const { data, error } = await supabase
+      .from('games')
+      .select('id, code, status, round, state, updated_at')
+      .eq('code', code)
+      .maybeSingle()
+    if (error) throw new Error(friendly(error.message))
+    return data as GameRow | null
+  },
+
+  async fetchTeams(gameId: string): Promise<TeamRow[]> {
+    const { data, error } = await supabase
+      .from('teams')
+      .select('id, game_id, name, submitted_round, created_at')
+      .eq('game_id', gameId)
+      .order('created_at')
+    if (error) throw new Error(friendly(error.message))
+    return (data ?? []) as TeamRow[]
+  },
+}

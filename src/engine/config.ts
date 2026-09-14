@@ -1,0 +1,302 @@
+import type { BusinessId, LocationId, Quality } from './types'
+
+export const START_CASH = 50_000
+export const START_REPUTATION = 50
+export const ROUNDS = 6
+export const LAST_FINANCING_ROUND = 5
+export const MAX_BANK_DEBT = 30_000
+export const BANK_RATE = 0.03
+export const EMERGENCY_RATE = 0.08
+export const TAX_RATE = 0.06
+export const MAX_INVESTOR_STAKE = 0.49
+export const DEPRECIATION = 0.05
+export const MAX_STOCK = 100_000
+export const MAX_MARKETING = 10_000_000
+export const MKT_CARRYOVER = 0.5
+export const SAME_TYPE_GROWTH = 0.35
+export const CROSS_TYPE_PENALTY = 0.92
+export const FOOD_PAIR_PENALTY = 0.8
+export const PRICE_RATIO_MIN = 0.3
+export const PRICE_RATIO_MAX = 3
+export const SCORE_WEIGHTS = { valuation: 0.5, cash: 0.25, reputation: 0.25 }
+
+export const REPUTATION_RULES = {
+  fullService: 4,
+  unservedScale: 20,
+  abusivePrice: -3,
+  emergencyLoan: -3,
+}
+
+export interface QualityConfig {
+  label: string
+  attraction: number
+  costMult: number
+  /** Premium exige atendimento mais demorado; econômica é mais rápida. */
+  capacityMult: number
+  reputation: number
+  priceLimit: number
+}
+
+export const QUALITY: Record<Quality, QualityConfig> = {
+  economica: { label: 'Econômica', attraction: 0.85, costMult: 0.7, capacityMult: 1.1, reputation: -2, priceLimit: 1.1 },
+  padrao: { label: 'Padrão', attraction: 1, costMult: 1, capacityMult: 1, reputation: 0, priceLimit: 1.4 },
+  premium: { label: 'Premium', attraction: 1.2, costMult: 1.5, capacityMult: 0.8, reputation: 2, priceLimit: 1.9 },
+}
+
+export const QUALITY_IDS: Quality[] = ['economica', 'padrao', 'premium']
+
+export type SpaceCost = { kind: 'rent'; mult: number } | { kind: 'fixed'; amount: number }
+
+export interface BusinessConfig {
+  id: BusinessId
+  label: string
+  unitLabel: string
+  spaceLabel: string
+  online: boolean
+  refPrice: number
+  baseDemand: number
+  unitCost: number
+  hasStock: boolean
+  stockLoss: number
+  salary: number
+  capacityPerEmployee: number
+  maxEmployees: number
+  setupCost: number
+  space: SpaceCost
+  relocationFee: number
+  revenueMultiple: number
+  profitMultiple: number
+  ramp: number[]
+  volatility: number
+}
+
+const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
+
+export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
+  cafeteria: {
+    id: 'cafeteria',
+    label: 'Cafeteria',
+    unitLabel: 'clientes',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 18,
+    baseDemand: 2000,
+    unitCost: 6.3,
+    hasStock: true,
+    stockLoss: 0.8,
+    salary: 3500,
+    capacityPerEmployee: 600,
+    maxEmployees: 30,
+    setupCost: 15_000,
+    space: { kind: 'rent', mult: 0.8 },
+    relocationFee: 6000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.05,
+  },
+  food_truck: {
+    id: 'food_truck',
+    label: 'Food truck',
+    unitLabel: 'clientes',
+    spaceLabel: 'Ponto/licença',
+    online: false,
+    refPrice: 25,
+    baseDemand: 1600,
+    unitCost: 8.75,
+    hasStock: true,
+    stockLoss: 0.8,
+    salary: 3200,
+    capacityPerEmployee: 600,
+    maxEmployees: 4,
+    setupCost: 12_000,
+    space: { kind: 'rent', mult: 0.3 },
+    relocationFee: 1000,
+    revenueMultiple: 0.05,
+    profitMultiple: 2,
+    ramp: STANDARD_RAMP,
+    volatility: 0.15,
+  },
+  loja: {
+    id: 'loja',
+    label: 'Loja de roupas',
+    unitLabel: 'clientes',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 150,
+    baseDemand: 220,
+    unitCost: 60,
+    hasStock: true,
+    stockLoss: 0.05,
+    salary: 3500,
+    capacityPerEmployee: 120,
+    maxEmployees: 30,
+    setupCost: 12_000,
+    space: { kind: 'rent', mult: 1 },
+    relocationFee: 6000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.08,
+  },
+  academia: {
+    id: 'academia',
+    label: 'Academia',
+    unitLabel: 'alunos',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 120,
+    baseDemand: 260,
+    unitCost: 15,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 4000,
+    capacityPerEmployee: 80,
+    maxEmployees: 30,
+    setupCost: 30_000,
+    space: { kind: 'rent', mult: 1.5 },
+    relocationFee: 6000,
+    revenueMultiple: 0.2,
+    profitMultiple: 3,
+    ramp: [0.55, 0.7, 0.85, 1, 1, 1],
+    volatility: 0.03,
+  },
+  ecommerce: {
+    id: 'ecommerce',
+    label: 'E-commerce',
+    unitLabel: 'pedidos',
+    spaceLabel: 'Plataforma',
+    online: true,
+    refPrice: 90,
+    baseDemand: 500,
+    unitCost: 40,
+    hasStock: true,
+    stockLoss: 0,
+    salary: 3800,
+    capacityPerEmployee: 250,
+    maxEmployees: 30,
+    setupCost: 8000,
+    space: { kind: 'fixed', amount: 3000 },
+    relocationFee: 0,
+    revenueMultiple: 0.15,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.12,
+  },
+  startup: {
+    id: 'startup',
+    label: 'Startup de app',
+    unitLabel: 'assinantes',
+    spaceLabel: 'Servidores',
+    online: true,
+    refPrice: 15,
+    baseDemand: 2500,
+    unitCost: 2,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 8000,
+    capacityPerEmployee: 2000,
+    maxEmployees: 30,
+    setupCost: 20_000,
+    space: { kind: 'fixed', amount: 2500 },
+    relocationFee: 0,
+    revenueMultiple: 0.5,
+    profitMultiple: 0.5,
+    ramp: [0.3, 0.5, 0.7, 0.9, 1.1, 1.3],
+    volatility: 0.25,
+  },
+}
+
+export const BUSINESS_IDS: BusinessId[] = ['cafeteria', 'food_truck', 'loja', 'academia', 'ecommerce', 'startup']
+
+export interface LocationConfig {
+  id: LocationId
+  label: string
+  online: boolean
+  movement: number
+  rent: number
+  priceSensitivity: number
+  qualitySensitivity: number
+  loyalty: number
+  volatility: number
+}
+
+export const LOCATIONS: Record<LocationId, LocationConfig> = {
+  shopping: {
+    id: 'shopping',
+    label: 'Shopping',
+    online: false,
+    movement: 1.2,
+    rent: 8000,
+    priceSensitivity: 0.8,
+    qualitySensitivity: 1.3,
+    loyalty: 1,
+    volatility: 0.05,
+  },
+  centro: {
+    id: 'centro',
+    label: 'Centro',
+    online: false,
+    movement: 1.4,
+    rent: 5000,
+    priceSensitivity: 1.4,
+    qualitySensitivity: 0.8,
+    loyalty: 0.7,
+    volatility: 0.05,
+  },
+  bairro: {
+    id: 'bairro',
+    label: 'Bairro residencial',
+    online: false,
+    movement: 0.6,
+    rent: 2000,
+    priceSensitivity: 1,
+    qualitySensitivity: 1,
+    loyalty: 1.6,
+    volatility: 0.03,
+  },
+  universidade: {
+    id: 'universidade',
+    label: 'Perto da universidade',
+    online: false,
+    movement: 1,
+    rent: 3500,
+    priceSensitivity: 1.8,
+    qualitySensitivity: 0.7,
+    loyalty: 1,
+    volatility: 0.05,
+  },
+  turistica: {
+    id: 'turistica',
+    label: 'Zona turística',
+    online: false,
+    movement: 1.2,
+    rent: 6500,
+    priceSensitivity: 0.6,
+    qualitySensitivity: 1.2,
+    loyalty: 0.4,
+    volatility: 0.15,
+  },
+  online: {
+    id: 'online',
+    label: 'Online',
+    online: true,
+    movement: 1,
+    rent: 0,
+    priceSensitivity: 1.6,
+    qualitySensitivity: 1,
+    loyalty: 1,
+    volatility: 0.05,
+  },
+}
+
+export const LOCATION_IDS: LocationId[] = ['shopping', 'centro', 'bairro', 'universidade', 'turistica', 'online']
+
+export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> = {
+  cafeteria: { shopping: 1.1, centro: 1.2, bairro: 0.9, universidade: 1.3, turistica: 1.1 },
+  food_truck: { shopping: 0.6, centro: 1.2, bairro: 0.8, universidade: 1.3, turistica: 1.2 },
+  loja: { shopping: 1.4, centro: 1.1, bairro: 0.6, universidade: 0.7, turistica: 1 },
+  academia: { shopping: 0.9, centro: 1, bairro: 1.4, universidade: 1.2, turistica: 0.5 },
+  ecommerce: { online: 1 },
+  startup: { online: 1 },
+}

@@ -1,0 +1,160 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import type { GameStatus } from '../lib/api'
+import { pct, trend } from '../lib/format'
+
+export function Shell({ right, children, wide }: { right?: ReactNode; children: ReactNode; wide?: boolean }) {
+  return (
+    <div className="app">
+      <header className="topbar">
+        <Link to="/" className="brand">
+          KARL<span>MONEY</span>
+        </Link>
+        <div className="topbar-right">{right}</div>
+      </header>
+      <main className={wide ? 'container wide' : 'container'}>{children}</main>
+    </div>
+  )
+}
+
+export function Panel({
+  title,
+  right,
+  children,
+  className,
+}: {
+  title?: ReactNode
+  right?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <section className={`panel ${className ?? ''}`}>
+      {(title || right) && (
+        <div className="panel-head">
+          {title && <h3 className="panel-title">{title}</h3>}
+          {right}
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
+const STATUS_LABEL: Record<GameStatus, string> = {
+  lobby: 'Aguardando equipes',
+  open: 'Mês aberto',
+  closing: 'Calculando',
+  results: 'Resultado',
+  finished: 'Encerrado',
+}
+
+export function StatusPill({ status }: { status: GameStatus }) {
+  return <span className={`pill ${status}`}>{STATUS_LABEL[status]}</span>
+}
+
+export function Notice({ kind, children }: { kind: 'ok' | 'error' | 'info'; children: ReactNode }) {
+  return <div className={`notice ${kind}`}>{children}</div>
+}
+
+export function CopyRow({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // Sem permissão de área de transferência: o campo continua selecionável.
+    }
+  }
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="copy-row">
+        <div className="input-wrap grow">
+          <input type="text" readOnly value={value} onFocus={(e) => e.currentTarget.select()} />
+        </div>
+        <button type="button" className="btn small" onClick={copy}>
+          {copied ? 'Copiado' : 'Copiar'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function NumberField({
+  label,
+  value,
+  onChange,
+  step,
+  prefix,
+  hint,
+}: {
+  label: string
+  value: number
+  onChange: (value: number) => void
+  step?: number
+  prefix?: string
+  hint?: ReactNode
+}) {
+  const [text, setText] = useState(String(value))
+
+  // Mantém o texto digitado, mas acompanha mudanças vindas de fora (ex.: valor corrigido).
+  useEffect(() => {
+    setText((current) => (Number(current) === value ? current : String(value)))
+  }, [value])
+
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <div className="input-wrap">
+        {prefix && <span className="prefix">{prefix}</span>}
+        <input
+          type="number"
+          inputMode="decimal"
+          step={step}
+          min={0}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            const n = Number(e.target.value)
+            onChange(Number.isFinite(n) ? n : 0)
+          }}
+        />
+      </div>
+      {hint && <span className="hint">{hint}</span>}
+    </label>
+  )
+}
+
+export type Tone = 'up' | 'down' | 'strong' | undefined
+
+export function Line({ label, value, tone, total }: { label: string; value: string; tone?: Tone; total?: boolean }) {
+  return (
+    <div className={`line ${total ? 'total' : ''}`}>
+      <dt>{label}</dt>
+      <dd className={tone}>{value}</dd>
+    </div>
+  )
+}
+
+export function Delta({ value }: { value: number }) {
+  const t = trend(value)
+  return (
+    <span className={`delta ${t}`}>
+      {t === 'up' ? '▲' : t === 'down' ? '▼' : '■'} {pct(value)}
+    </span>
+  )
+}
+
+export function RepBar({ value }: { value: number }) {
+  return (
+    <span className="rep">
+      <span>{value}</span>
+      <span className="rep-bar">
+        <i style={{ width: `${value}%` }} />
+      </span>
+    </span>
+  )
+}

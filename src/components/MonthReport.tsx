@@ -1,0 +1,179 @@
+import { useState } from 'react'
+import { BUSINESSES, LOCATIONS, QUALITY } from '../engine/config'
+import { eventLabel } from '../engine/events'
+import type { MonthResult, RankingRow, RoundRecord } from '../engine/types'
+import { int, money, money2, pct, points, share, signedInt, signedMoney, trend } from '../lib/format'
+import { Line, type Tone } from './ui'
+
+type Row = [label: string, value: string, tone?: Tone]
+
+function Section({ title, rows }: { title: string; rows: (Row | false)[] }) {
+  return (
+    <section className="report-section">
+      <h4>{title}</h4>
+      <dl>
+        {rows
+          .filter((r): r is Row => r !== false)
+          .map(([label, value, tone]) => (
+            <Line key={label} label={label} value={value} tone={tone} />
+          ))}
+      </dl>
+    </section>
+  )
+}
+
+export function MonthReport({ result, row }: { result: MonthResult; row?: RankingRow }) {
+  const biz = BUSINESSES[result.business]
+  const d = result.decision
+  const valuationTrend = trend(result.valuationChangePct)
+
+  return (
+    <div className="report">
+      <Section
+        title="Decisão"
+        rows={[
+          ['Local', LOCATIONS[result.location].label],
+          ['Preço', money2(d.price)],
+          ['Qualidade', QUALITY[d.quality].label],
+          ['Funcionários', int(d.employees)],
+          biz.hasStock && ['Estoque comprado', int(d.stock)],
+          ['Marketing', money(d.marketing)],
+          !result.submitted && ['Envio', 'não enviou (repetida)', 'down'],
+        ]}
+      />
+      <Section
+        title={`Operação (${biz.unitLabel})`}
+        rows={[
+          ['Procuraram', int(result.demand)],
+          ['Atendidos', int(result.served)],
+          ['Não atendidos', int(result.unserved), result.unserved > 0 ? 'down' : undefined],
+          ['Capacidade', int(result.capacity)],
+          biz.hasStock && ['Estoque que sobrou', int(result.stockLeft)],
+        ]}
+      />
+      <Section
+        title="Resultado do mês"
+        rows={[
+          ['Receita', money(result.revenue), 'up'],
+          ['Impostos', money(-result.taxes)],
+          [biz.spaceLabel, money(-result.rent)],
+          ['Salários', money(-result.salaries)],
+          [biz.hasStock ? 'Mercadoria' : 'Custo variável', money(-result.goods)],
+          ['Marketing', money(-result.marketing)],
+          result.interest > 0 && ['Juros', money(-result.interest)],
+          result.relocationFee > 0 && ['Troca de local', money(-result.relocationFee)],
+          ['Lucro / prejuízo', signedMoney(result.profit), result.profit >= 0 ? 'up' : 'down'],
+        ]}
+      />
+      <Section
+        title="Caixa e dívida"
+        rows={[
+          result.setupCost > 0 && ['Investimento inicial', money(-result.setupCost)],
+          result.amortization > 0 && ['Parcelas pagas', money(-result.amortization)],
+          result.loanReceived > 0 && ['Empréstimo recebido', signedMoney(result.loanReceived)],
+          result.investmentReceived > 0 && [
+            'Investimento recebido',
+            `${signedMoney(result.investmentReceived)} (${share(result.investorStakeAdded)})`,
+          ],
+          result.emergencyLoan > 0 && ['Empréstimo emergencial', signedMoney(result.emergencyLoan), 'down'],
+          ['Caixa', money(result.cash), 'strong'],
+          ['Dívida', money(result.debt), result.debt > 0 ? 'down' : undefined],
+        ]}
+      />
+      <Section
+        title="Indicadores"
+        rows={[
+          [
+            'Reputação',
+            `${result.reputation} (${signedInt(result.reputationDelta)})`,
+            result.reputationDelta > 0 ? 'up' : result.reputationDelta < 0 ? 'down' : undefined,
+          ],
+          ['Valuation', money(result.valuation), 'strong'],
+          ['Variação do valuation', pct(result.valuationChangePct), valuationTrend === 'flat' ? undefined : valuationTrend],
+          ['Participação da equipe', share(result.teamShare)],
+          !!row && ['Pontos', points(row.points), 'strong'],
+          !!row && ['Posição', `${row.position}º`, 'strong'],
+        ]}
+      />
+    </div>
+  )
+}
+
+export function ReportBrowser({ history, defaultRound }: { history: RoundRecord[]; defaultRound?: number }) {
+  const [round, setRound] = useState(defaultRound ?? history[history.length - 1]?.round ?? 1)
+  const record = history.find((h) => h.round === round) ?? history[history.length - 1]
+  const [teamId, setTeamId] = useState(record?.ranking[0]?.teamId ?? '')
+  if (!record) return <p className="muted">Sem resultados ainda.</p>
+
+  const result = record.results[teamId] ?? record.results[record.ranking[0]?.teamId]
+  const row = record.ranking.find((r) => r.teamId === result?.teamId)
+
+  return (
+    <div className="stack">
+      <div className="fields">
+        <label className="field">
+          <span className="field-label">Mês</span>
+          <select value={record.round} onChange={(e) => setRound(Number(e.target.value))}>
+            {history.map((h) => (
+              <option key={h.round} value={h.round}>
+                Mês {h.round} · {eventLabel(h.event)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Equipe</span>
+          <select value={result?.teamId} onChange={(e) => setTeamId(e.target.value)}>
+            {record.ranking.map((r) => (
+              <option key={r.teamId} value={r.teamId}>
+                {r.position}º · {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {result && <MonthReport result={result} row={row} />}
+    </div>
+  )
+}
+
+export function HistoryTable({ history, teamId }: { history: RoundRecord[]; teamId: string }) {
+  const rows = history.filter((h) => h.results[teamId])
+  if (!rows.length) return null
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th className="left">Mês</th>
+            <th>Receita</th>
+            <th>Lucro</th>
+            <th>Caixa</th>
+            <th>Reputação</th>
+            <th>Valuation</th>
+            <th>Pontos</th>
+            <th>Posição</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((h) => {
+            const r = h.results[teamId]
+            const rank = h.ranking.find((x) => x.teamId === teamId)
+            return (
+              <tr key={h.round}>
+                <td className="left">{h.round}</td>
+                <td>{money(r.revenue)}</td>
+                <td className={r.profit >= 0 ? 'up' : 'down'}>{signedMoney(r.profit)}</td>
+                <td>{money(r.cash)}</td>
+                <td>{r.reputation}</td>
+                <td>{money(r.valuation)}</td>
+                <td>{rank ? points(rank.points) : '—'}</td>
+                <td>{rank ? `${rank.position}º` : '—'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
