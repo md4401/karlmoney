@@ -30,6 +30,7 @@ import {
   QUALITY_IDS,
   MAX_ROUNDS,
   MIN_ROUNDS,
+  PACE,
   RAMP_MAX_MONTHS,
   REPUTATION_RULES,
   SAME_TYPE_GROWTH,
@@ -72,6 +73,7 @@ const TOC: [string, string][] = [
   ['eventos', 'Eventos'],
   ['imprevistos', 'Sorte e azar'],
   ['dilemas', 'Dilemas'],
+  ['ritmo', 'Ritmo pela duração'],
   ['calculo', 'Como o mês é calculado'],
   ['pontos', 'Pontuação'],
   ['dicas', 'Dicas'],
@@ -245,6 +247,10 @@ export default function Manual() {
                 <li>
                   <strong>Timer</strong> (opcional): tempo do mês 1 e tempo dos outros meses. Veja{' '}
                   <a href="#timer">Timer</a>.
+                </li>
+                <li>
+                  <strong>Ritmo pela duração</strong> (ligado): partidas rápidas mais fáceis e reta final das longas mais
+                  difícil. Veja <a href="#ritmo">Ritmo pela duração</a>.
                 </li>
                 <li>
                   <strong>Automático:</strong> o evento e o dilema de cada mês são sorteados sozinhos.
@@ -713,7 +719,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
             Com <strong>sorte e azar</strong> ligado, no fechamento do mês cada equipe pode ter{' '}
             <strong>no máximo uma boa notícia e um azar</strong>, sorteados só para ela. A chance depende das decisões da
             equipe. Tudo aparece no relatório do mês, em “Eventos e imprevistos”. As chances abaixo são da intensidade
-            normal.
+            normal; em partidas rápidas o azar é mais raro e custa menos (veja <a href="#ritmo">Ritmo pela duração</a>).
           </p>
           <div className="table-wrap">
             <table className="text-table">
@@ -802,14 +808,72 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
           </div>
         </Section>
 
+        <Section id="ritmo" title="Ritmo pela duração">
+          <p>
+            Com <strong>ritmo pela duração</strong> ligado (padrão), partidas rápidas ficam mais fáceis e a reta final
+            das partidas longas fica mais difícil. Partidas de 6 a 8 meses não mudam. O ajuste do mês aparece no plantão de
+            notícias, e o organizador pode desligar na configuração da partida.
+          </p>
+
+          <h3>Partidas rápidas</h3>
+          <div className="table-wrap">
+            <table className="text-table">
+              <thead>
+                <tr>
+                  <th className="left">Duração</th>
+                  <th className="left">Procura</th>
+                  <th className="left">Azar</th>
+                  <th className="left">Reputação por clientes sem atendimento</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="left">2 ou 3 meses</td>
+                  <td className="left">+{pct(PACE.easyDemand)}</td>
+                  <td className="left">metade da chance e metade do prejuízo</td>
+                  <td className="left">cai metade</td>
+                </tr>
+                <tr>
+                  <td className="left">4 ou 5 meses</td>
+                  <td className="left">+{pct(PACE.easyDemand / 2)}</td>
+                  <td className="left">25% menos chance e prejuízo</td>
+                  <td className="left">cai 25% menos</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Reta final das partidas longas</h3>
+          <p>
+            Em partidas a partir de {PACE.lateMinRounds} meses, o último terço é a reta final (12 meses: do mês 9 ao 12;
+            24 meses: do mês 17 ao 24). O efeito cresce a cada mês e chega ao máximo no último:
+          </p>
+          <ul>
+            <li>
+              <strong>Mercado maduro:</strong> procura até −{pct(PACE.lateDemand)}.
+            </li>
+            <li>
+              <strong>Clientes exigentes:</strong> até {pct(PACE.lateElasticity)} mais sensíveis a preço.
+            </li>
+            <li>
+              <strong>Custos:</strong> salários e aluguel +{pct(PACE.lateCostPerMonth)} a cada mês da reta final,
+              acumulando.
+            </li>
+            <li>
+              <strong>Investidores exigentes:</strong> no valuation, o múltiplo de receita cai até a metade e o de lucro
+              sobe até +{pct(PACE.lateProfitMultiple)}. Empresa que cresce receita sem dar lucro vale menos no fim.
+            </li>
+          </ul>
+        </Section>
+
         <Section id="calculo" title="Como o mês é calculado">
           <h3>1. Procura</h3>
           <div className="formula">
-            {`base = procura base do negócio × movimento × afinidade × fase do mês × eventos × oscilação
+            {`base = procura base do negócio × movimento × afinidade × fase do mês × eventos × ritmo × oscilação
        × reformas × post viral × dilema (influenciador, promoção)
 atratividade = preço × qualidade × marketing × reputação
 
-preço       = (preço ÷ referência) ^ (−sensibilidade a preço do local × eventos)
+preço       = (preço ÷ referência) ^ (−sensibilidade a preço do local × eventos × ritmo)
 qualidade   = 1 + (atração − 1) × exigência de qualidade do local
 marketing   = físico: 1 + 0,35 × ln(1 + marketing efetivo ÷ 2.000) × eventos
               online: 0,3 + 0,6 × ln(1 + marketing efetivo ÷ 1.500) × eventos
@@ -852,7 +916,8 @@ lucro   = receita + receita extra − impostos (${pct(TAX_RATE)} ± eventos) −
           </div>
           <p>
             Receita extra vem do pedido grande entregue e de clientes corporativos. Mercadoria: negócios com estoque pagam
-            o que compraram; os sem estoque pagam o custo por cliente atendido. Qualidade e eventos multiplicam esse custo.
+            o que compraram; os sem estoque pagam o custo por cliente atendido. Qualidade e eventos multiplicam esse custo. Na reta final das partidas longas, salários e aluguel sobem (veja{' '}
+            <a href="#ritmo">Ritmo pela duração</a>).
           </p>
 
           <h3>5. Caixa e dívidas</h3>
@@ -872,7 +937,7 @@ juros = ${pct(BANK_RATE)} da dívida bancária + ${pct(EMERGENCY_RATE)} da dívi
             <li>Atendeu todos os clientes: +{REPUTATION_RULES.fullService}.</li>
             <li>
               Deixou clientes sem atendimento: −{REPUTATION_RULES.unservedScale} × (não atendidos ÷ procura). Ex.: 25% sem
-              atendimento = −5.
+              atendimento = −5. Em partidas rápidas cai menos (veja <a href="#ritmo">Ritmo pela duração</a>).
             </li>
             <li>
               Qualidade: econômica {QUALITY.economica.reputation}, padrão {QUALITY.padrao.reputation}, premium +
@@ -886,7 +951,7 @@ juros = ${pct(BANK_RATE)} da dívida bancária + ${pct(EMERGENCY_RATE)} da dívi
           <h3>7. Valuation</h3>
           <div className="formula">
             {`valuation = caixa − dívidas + equipamentos + estoque + operação × (0,5 + reputação ÷ 100) × eventos
-operação  = 12 × (múltiplo de receita × receita média + múltiplo de lucro × lucro médio)
+operação  = 12 × (múltiplo de receita × ritmo × receita média + múltiplo de lucro × ritmo × lucro médio)
             (médias dos últimos 3 meses; nunca menor que zero)
 equipamentos = investimento inicial e reformas, perdendo ${pct(DEPRECIATION)} ao mês`}
           </div>

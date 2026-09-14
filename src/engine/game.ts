@@ -26,6 +26,7 @@ export function normalizeSettings(raw: Partial<GameSettings> | undefined): GameS
   return {
     ...s,
     rounds: whole(s.rounds, MIN_ROUNDS, MAX_ROUNDS, DEFAULT_ROUNDS),
+    pace: s.pace !== false,
     timer: {
       enabled: timer.enabled === true,
       firstSeconds: whole(timer.firstSeconds, MIN_TIMER_SECONDS, MAX_TIMER_SECONDS, DEFAULT_TIMER.firstSeconds),

@@ -12,6 +12,7 @@ import {
 import { FUND, GREEN, RAISE, dilemmaNumbers } from './dilemmas'
 import { activeEvents, modifiersFor } from './events'
 import type { MonthContext } from './game'
+import { paceFor } from './pace'
 import {
   insurancePremium,
   maxInvestment,
@@ -86,9 +87,10 @@ export function previewMonth(
   const emergencyDebt = team?.emergencyDebt ?? 0
   const bankRate = Math.max(MIN_INTEREST_RATE, BANK_RATE + mods.bankRateAdd)
   const emergencyRate = Math.max(MIN_INTEREST_RATE, EMERGENCY_RATE + mods.bankRateAdd)
-  const rent = Math.round(spaceCost(biz, loc) * mods.rent)
+  const pace = paceFor(ctx.settings, round)
+  const rent = Math.round(spaceCost(biz, loc) * mods.rent * pace.cost)
   const salaries = Math.round(
-    decision.employees * biz.salary * mods.salary * (accepted('aumento') ? RAISE.salaryMult : 1),
+    decision.employees * biz.salary * mods.salary * pace.cost * (accepted('aumento') ? RAISE.salaryMult : 1),
   )
   const goods = biz.hasStock ? Math.round(decision.stock * biz.unitCost * costMult) : 0
   const interest = Math.round(bankDebt * bankRate + emergencyDebt * emergencyRate)

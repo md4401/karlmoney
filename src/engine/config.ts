@@ -30,6 +30,32 @@ export const MAX_TIMER_SECONDS = 120 * 60
 /** Botão “+1 min” do organizador. */
 export const TIMER_ADD_SECONDS = 60
 
+/**
+ * Ritmo pela duração: partidas rápidas ficam mais fáceis e a reta final (último terço) das partidas
+ * longas fica mais difícil. Partidas de 6 a 8 meses não mudam.
+ */
+export const PACE = {
+  /** Até 3 meses: bônus inteiro. De 4 a 5: metade. A partir de 6: nenhum. */
+  easyFullUpTo: 3,
+  easyNoneFrom: 6,
+  /** Procura +10%. */
+  easyDemand: 0.1,
+  /** Azar com metade da chance e metade do prejuízo em dinheiro. */
+  easyLuck: 0.5,
+  /** Reputação perdida por clientes sem atendimento cai pela metade. */
+  easyReputation: 0.5,
+  /** Reta final só em partidas a partir de 9 meses. */
+  lateMinRounds: 9,
+  /** No último mês: procura −15%, clientes 20% mais sensíveis a preço. */
+  lateDemand: 0.15,
+  lateElasticity: 0.2,
+  /** Salários e aluguel +2% a cada mês da reta final (acumulado). */
+  lateCostPerMonth: 0.02,
+  /** No último mês: múltiplo de receita do valuation pela metade e múltiplo de lucro +25%. */
+  lateRevenueMultiple: 0.5,
+  lateProfitMultiple: 0.25,
+}
+
 export const DEFAULT_SETTINGS: GameSettings = {
   eventMode: 'auto',
   luck: true,
@@ -37,6 +63,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   intensity: 'normal',
   rounds: DEFAULT_ROUNDS,
   timer: DEFAULT_TIMER,
+  pace: true,
 }
 
 export const INTENSITY: Record<Intensity, { label: string; factor: number }> = {

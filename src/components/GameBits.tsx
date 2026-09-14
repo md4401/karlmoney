@@ -4,6 +4,7 @@ import { FIRST_DILEMMA_ROUND, GAME_MODES, INTENSITY, MAX_ROUNDS, MIN_ROUNDS } fr
 import { DILEMMAS, DILEMMA_IDS, dilemmaAllowed } from '../engine/dilemmas'
 import { clamp } from '../engine/rules'
 import { EVENTS, EVENT_IDS, activeEvents } from '../engine/events'
+import { describePace, paceFor, paceSummary } from '../engine/pace'
 import type { GameSettings, GameState, Intensity } from '../engine/types'
 import type { TeamRow } from '../lib/api'
 import type { DilemmaOption, EventOption } from '../lib/hostActions'
@@ -32,6 +33,7 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
   const active = activeEvents(state.events, round)
   const dilemma = state.settings.dilemmas ? state.dilemmas[round] : undefined
   const intensity = INTENSITY[state.settings.intensity]
+  const pace = describePace(paceFor(state.settings, round))
   return (
     <section className="plantao">
       <div className="plantao-head">
@@ -54,6 +56,13 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
             <div className="mono small-text">{a.event.effects}</div>
           </div>
         ))
+      )}
+      {pace && (
+        <div className={`news pace ${pace.tone}`}>
+          <div className="news-kicker">{pace.kicker}</div>
+          <div className="news-title">{pace.title}</div>
+          <div className="mono small-text">{pace.effects}</div>
+        </div>
       )}
       {active.length > 0 && intensity.factor !== 1 && (
         <p className="hint plantao-note">
@@ -294,6 +303,21 @@ export function EventSettings({
           <span className="mono">{settings.rounds} meses</span>
         </div>
       )}
+      <Segmented
+        label="Ritmo pela duração"
+        value={settings.pace ? 'on' : 'off'}
+        options={[
+          ['on', 'Ligado'],
+          ['off', 'Desligado'],
+        ]}
+        onChange={(v) => set({ pace: v === 'on' })}
+        disabled={disabled}
+        hint={
+          settings.pace
+            ? paceSummary(settings.rounds)
+            : 'Todos os meses seguem as mesmas regras, qualquer que seja a duração.'
+        }
+      />
       <div className="stack-sm">
         <Segmented
           label="Timer de cada pregão"

@@ -63,6 +63,14 @@ export const VIRAL_BOOST = 0.4
 
 const cap = (p: number) => Math.min(0.6, Math.max(0, p))
 
+/** Ritmo da partida: chance e prejuízo do azar (partidas rápidas têm metade dos dois). */
+export interface LuckPace {
+  badChance: number
+  badCost: number
+}
+
+export const NORMAL_LUCK_PACE: LuckPace = { badChance: 1, badCost: 1 }
+
 /** Sorteia no máximo um acontecimento da lista, com chance proporcional a cada probabilidade. */
 function pick(random: () => number, candidates: [LuckId, number][]): LuckId | null {
   const valid = candidates.filter(([, p]) => p > 0)
@@ -89,9 +97,10 @@ export function rollLuckPhase1(
   ctx: { employees: number; mktEffective: number },
   k: number,
   random: () => number,
+  pace: LuckPace = NORMAL_LUCK_PACE,
 ): LuckPhase1 {
   const good = pick(random, [['viral', cap(k * (0.03 + Math.min(0.15, (0.03 * ctx.mktEffective) / 5000)))]])
-  const bad = pick(random, [['doente', ctx.employees >= 2 ? cap(k * 0.06) : 0]])
+  const bad = pick(random, [['doente', ctx.employees >= 2 ? cap(k * 0.06 * pace.badChance) : 0]])
   return { viral: good === 'viral', sick: bad === 'doente' }
 }
 
@@ -149,6 +158,7 @@ export function rollLuckPhase2(
   random: () => number,
   skipGood: boolean,
   skipBad: boolean,
+  pace: LuckPace = NORMAL_LUCK_PACE,
 ): LuckEffects {
   const fx: LuckEffects = { ...NO_LUCK_EFFECTS, outcomes: [] }
   const premium = ctx.quality === 'premium'
@@ -180,32 +190,34 @@ export function rollLuckPhase2(
   if (!skipBad) {
     const load = ctx.capacity > 0 ? ctx.demand / ctx.capacity : 2
     const unservedRatio = ctx.demand > 0 ? ctx.unserved / ctx.demand : 0
+    const chance = k * pace.badChance
     const bad = pick(random, [
-      ['quebra', cap(k * 0.06)],
-      ['furto', ctx.hasStock && ctx.stockLeft > 0 ? cap(k * 0.05) : 0],
+      ['quebra', cap(chance * 0.06)],
+      ['furto', ctx.hasStock && ctx.stockLeft > 0 ? cap(chance * 0.05) : 0],
       [
         'avaliacao',
         cap(
-          k *
+          chance *
             Math.max(
               0.01,
               0.03 + (economy ? 0.05 : 0) + (ctx.overPriced ? 0.04 : 0) + 0.15 * unservedRatio - (premium ? 0.02 : 0),
             ),
         ),
       ],
-      ['demissao', load > 1.05 ? cap(k * Math.min(0.35, (load - 1) * 0.5)) : 0],
-      ['multa', cap(k * (0.02 + (economy ? 0.04 : 0) + (ctx.overPriced ? 0.03 : 0)))],
+      ['demissao', load > 1.05 ? cap(chance * Math.min(0.35, (load - 1) * 0.5)) : 0],
+      ['multa', cap(chance * (0.02 + (economy ? 0.04 : 0) + (ctx.overPriced ? 0.03 : 0)))],
     ])
     const coveredText = (value: number) => (value > 0 ? ` (seguro pagou ${money(value)})` : '')
+    const loss = k * pace.badCost
     if (bad === 'quebra') {
-      const cost = Math.round(Math.max(1500, 0.2 * ctx.setupCost) * k)
+      const cost = Math.round(Math.max(1500, 0.2 * ctx.setupCost) * loss)
       const covered = ctx.insured ? Math.round(cost * INSURANCE_COVERAGE) : 0
       fx.cost += cost
       fx.covered += covered
       push(bad, `−${money(cost)}${coveredText(covered)}`)
     } else if (bad === 'furto') {
-      const units = Math.floor(ctx.stockLeft * Math.min(0.9, 0.4 * k))
-      const cost = Math.round(800 * k)
+      const units = Math.floor(ctx.stockLeft * Math.min(0.9, 0.4 * loss))
+      const cost = Math.round(800 * loss)
       const covered = ctx.insured ? Math.round((cost + units * ctx.stockUnitValue) * INSURANCE_COVERAGE) : 0
       fx.cost += cost
       fx.covered += covered
@@ -216,13 +228,13 @@ export function rollLuckPhase2(
       fx.reputation -= rep
       push(bad, `Reputação −${rep}`)
     } else if (bad === 'demissao') {
-      const cost = Math.round(2000 * k)
+      const cost = Math.round(2000 * loss)
       const rep = Math.round(2 * k)
       fx.cost += cost
       fx.reputation -= rep
       push(bad, `−${money(cost)} e reputação −${rep}`)
     } else if (bad === 'multa') {
-      const cost = Math.round(2500 * k)
+      const cost = Math.round(2500 * loss)
       fx.cost += cost
       push(bad, `−${money(cost)}`)
     }

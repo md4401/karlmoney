@@ -36,6 +36,7 @@ import {
 } from './dilemmas'
 import { activeEvents, modifiersFor, type ActiveEvent, type Modifiers } from './events'
 import { normalizeState } from './game'
+import { paceFor, type Pace } from './pace'
 import {
   NO_LUCK,
   NO_LUCK_EFFECTS,
@@ -94,6 +95,8 @@ interface Month {
   active: ActiveEvent[]
   dilemma: DilemmaId | null
   k: number
+  /** Ritmo pela duração da partida. */
+  pace: Pace
 }
 
 interface Prepared {
@@ -178,7 +181,7 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
   )
 
   const priceRatio = clamp(decision.price / biz.refPrice, PRICE_RATIO_MIN, PRICE_RATIO_MAX)
-  const attrPrice = Math.pow(priceRatio, -loc.priceSensitivity * mods.elasticity)
+  const attrPrice = Math.pow(priceRatio, -loc.priceSensitivity * mods.elasticity * month.pace.elasticity)
   const attrQuality = 1 + (QUALITY[decision.quality].attraction - 1) * loc.qualitySensitivity
   const mktEffective = decision.marketing + MKT_CARRYOVER * (prev?.mktEffective ?? 0)
   const attrMarketing = marketingAttraction(loc.online, mktEffective, mods.marketing)
@@ -186,7 +189,12 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
   const attrReputation = Math.max(0.3, 1 + ((reputation - 50) / 100) * loc.loyalty)
 
   const luck = state.settings.luck
-    ? rollLuckPhase1({ employees: decision.employees, mktEffective }, month.k, rng(input, `${ref.id}:sorte1`))
+    ? rollLuckPhase1(
+        { employees: decision.employees, mktEffective },
+        month.k,
+        rng(input, `${ref.id}:sorte1`),
+        month.pace,
+      )
     : NO_LUCK
   const accepted = month.dilemma !== null && decision.dilemma === 'accept'
   const dilemmaRoll = rng(input, `${ref.id}:dilema`)()
@@ -203,6 +211,7 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
     (AFFINITY[biz.id][loc.id] ?? 0) *
     ramp *
     mods.demand *
+    month.pace.demand *
     noise *
     (prev?.bonusAttraction ?? 1) *
     (luck.viral ? 1 + VIRAL_BOOST * month.k : 1) *
@@ -245,7 +254,7 @@ function demandFor(p: Prepared, all: Prepared[]): number {
 }
 
 function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState; result: MonthResult } {
-  const { input, state, round, k } = month
+  const { input, state, round, k, pace } = month
   const d = p.decision
   const biz = BUSINESSES[d.business]
   const loc = LOCATIONS[d.location]
@@ -306,6 +315,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
         rng(input, `${p.ref.id}:sorte2`),
         p.luck.viral,
         p.luck.sick,
+        pace,
       )
     : NO_LUCK_EFFECTS
   goods -= luck.goodsDiscount
@@ -314,9 +324,9 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
 
   // DRE
   const taxes = Math.round((revenue + extraRevenue) * Math.max(0, TAX_RATE + p.mods.taxAdd))
-  const rent = Math.round(spaceCost(biz, loc) * p.mods.rent)
+  const rent = Math.round(spaceCost(biz, loc) * p.mods.rent * pace.cost)
   const salaries = Math.round(
-    d.employees * biz.salary * p.mods.salary * (accepted('aumento') ? RAISE.salaryMult : 1),
+    d.employees * biz.salary * p.mods.salary * pace.cost * (accepted('aumento') ? RAISE.salaryMult : 1),
   )
   const marketing = d.marketing
   const bankRate = Math.max(MIN_INTEREST_RATE, BANK_RATE + p.mods.bankRateAdd)
@@ -370,7 +380,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     reputationDelta +=
       unserved === 0
         ? REPUTATION_RULES.fullService
-        : -Math.round((REPUTATION_RULES.unservedScale * unserved) / demand)
+        : -Math.round(((REPUTATION_RULES.unservedScale * unserved) / demand) * pace.unservedPenalty)
   }
   reputationDelta += QUALITY[d.quality].reputation
   if (p.priceRatio > QUALITY[d.quality].priceLimit) reputationDelta += REPUTATION_RULES.abusivePrice
@@ -387,7 +397,11 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
   const profitHistory = [...start.profitHistory, profit]
   const avgRevenue = mean(revenueHistory.slice(-3))
   const avgProfit = mean(profitHistory.slice(-3))
-  const operating = Math.max(0, 12 * (biz.revenueMultiple * avgRevenue + biz.profitMultiple * avgProfit))
+  const operating = Math.max(
+    0,
+    12 *
+      (biz.revenueMultiple * pace.revenueMultiple * avgRevenue + biz.profitMultiple * pace.profitMultiple * avgProfit),
+  )
   const stockValue = stockLeft * biz.unitCost * QUALITY[d.quality].costMult
   const debt = bankDebt + emergencyDebt
   const valuation = Math.max(
@@ -489,6 +503,7 @@ export function closeMonth(input: CloseMonthInput): GameState {
     active: activeEvents(events, round),
     dilemma: state.settings.dilemmas && dilemma !== 'none' ? dilemma : null,
     k: INTENSITY[state.settings.intensity].factor,
+    pace: paceFor(state.settings, round),
   }
 
   const prepared = input.teams.map((ref) => prepare(month, ref)).filter((p): p is Prepared => p !== null)

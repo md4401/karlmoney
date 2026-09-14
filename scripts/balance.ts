@@ -254,3 +254,49 @@ console.table(
     ),
   })),
 )
+
+/** Ritmo pela duração desligado (antes) e ligado (depois), com sorte e azar e oscilação. */
+function paceRows(sizing: number) {
+  return [3, 4, 6, 12, 24, 48].flatMap((rounds) =>
+    [false, true].map((pace) => {
+      const totals = Object.fromEntries(BUSINESS_IDS.map((b) => [b, { points: 0, n: 0, wins: 0 }]))
+      let losers = 0
+      let emergency = 0
+      let reputation = 0
+      let count = 0
+      for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+        const { state } = crowdState(30, seed, sizing, {
+          rounds,
+          randomness: true,
+          settings: { ...DEFAULT_SETTINGS, luck: true, dilemmas: false, pace },
+        })
+        const final = Object.values(state.teams)
+        losers += final.filter((t) => t.profitHistory.reduce((a, b) => a + b, 0) < 0).length
+        emergency += final.filter((t) => t.emergencyDebt > 0).length
+        reputation += final.reduce((a, t) => a + t.reputation, 0)
+        count += final.length
+        const ranking = state.history[state.history.length - 1].ranking
+        for (const r of ranking) {
+          totals[r.business].points += r.points
+          totals[r.business].n++
+        }
+        totals[ranking[0].business].wins++
+      }
+      return {
+        meses: rounds,
+        ritmo: pace ? 'ligado' : 'desligado',
+        comPrejuizo: `${Math.round((100 * losers) / count)}%`,
+        emergencial: `${Math.round((100 * emergency) / count)}%`,
+        repMedia: Math.round(reputation / count),
+        ...Object.fromEntries(
+          BUSINESS_IDS.map((b) => [b, totals[b].n ? `${Math.round(totals[b].points / totals[b].n)}·${totals[b].wins}v` : '—']),
+        ),
+      }
+    }),
+  )
+}
+
+console.log('\n== Ritmo pela duração: desligado x ligado (30 equipes, sorte e azar, 6 sorteios; pontos médios·vitórias) ==')
+console.table(paceRows(1.05))
+console.log('\n== Ritmo pela duração com erro de dimensionamento (80% da procura) ==')
+console.table(paceRows(0.8))

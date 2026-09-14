@@ -66,6 +66,8 @@ export interface GameSettings {
   /** Duração da partida em meses. Só muda antes do mês 1. */
   rounds: number
   timer: TimerSettings
+  /** Ritmo pela duração: partidas rápidas mais fáceis, reta final das longas mais difícil. */
+  pace: boolean
 }
 
 export interface Decision {

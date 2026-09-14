@@ -721,6 +721,22 @@ tr.me td {
   color: var(--accent);
 }
 
+.news.pace.easy {
+  background: rgba(47, 191, 113, 0.06);
+}
+
+.news.pace.easy .news-kicker {
+  color: var(--up);
+}
+
+.news.pace.late {
+  background: rgba(240, 82, 79, 0.05);
+}
+
+.news.pace.late .news-kicker {
+  color: var(--down);
+}
+
 .plantao-note {
   padding: 0 14px 10px;
 }

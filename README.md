@@ -1,7 +1,8 @@
 # KarlMoney
 
 Jogo web de educação empreendedora. De 2 a 30 equipes administram um negócio por 2 a 48 meses (modos
-rápido, médio, longo ou personalizado), com timer opcional em cada mês, cada uma com 1 a 5 celulares; o organizador controla a partida pelo próprio celular e o ranking mostra valuation,
+rápido, médio, longo ou personalizado), com timer opcional em cada mês e ritmo ajustado à duração (rápidas
+mais fáceis, reta final das longas mais difícil), cada uma com 1 a 5 celulares; o organizador controla a partida pelo próprio celular e o ranking mostra valuation,
 lucro, caixa, reputação e pontos. Eventos com duração, sorte e azar por equipe, seguro e dilemas mensais,
 em modo automático ou manual. Visual de bolsa de valores (código da ação, cotação, Índice KarlMoney, letreiro,
 plantão de notícias e boleta) e explicação passo a passo para equipes, organizador e telão.

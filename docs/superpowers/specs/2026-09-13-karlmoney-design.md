@@ -499,3 +499,51 @@ fechar o pregão antes do tempo e remover empresas no meio do jogo.
   - sai da tabela `teams`, e os celulares dela perdem o acesso;
   - some do próximo ranking e do letreiro;
   - continua no relatório dos meses já fechados, com o mesmo código de ação.
+
+## 11. Versão 5 — ritmo pela duração
+
+Pedido: partidas rápidas um pouco mais fáceis e o fim das partidas longas um pouco mais difícil.
+Foram escolhidas todas as opções recomendadas. Código em `src/engine/pace.ts`; números em `PACE`
+(`config.ts`).
+
+### 11.1 Partidas rápidas
+O efeito é inteiro com até 3 meses e pela metade com 4 ou 5 meses (`easyStrength`):
+- procura +10%;
+- azar com metade da chance e metade do prejuízo em dinheiro (e do estoque furtado);
+- metade da reputação perdida por clientes sem atendimento.
+
+### 11.2 Reta final das partidas longas
+Vale para partidas de 9 meses ou mais (`finalStretch`):
+- **Duração:** o último terço da partida (`ceil(meses ÷ 3)` meses). Em 12 meses, a reta final começa no
+  mês 9; em 24 meses, no mês 17.
+- **Progresso:** mês da reta final ÷ tamanho da reta final. No último mês, o progresso é 1.
+- **Efeitos:**
+  - procura × (1 − 0,15 × progresso);
+  - sensibilidade a preço × (1 + 0,2 × progresso);
+  - salários e aluguel × 1,02 elevado ao mês da reta final;
+  - valuation: múltiplo de receita × (1 − 0,5 × progresso) e múltiplo de lucro × (1 + 0,25 × progresso).
+
+### 11.3 Regras gerais
+- Partidas de 6 a 8 meses não mudam.
+- `settings.pace` vem ligado por padrão, e o organizador pode desligar.
+- O ajuste aparece:
+  - no plantão ("Mercado aquecido para empresas novas" ou "Mercado maduro · reta final");
+  - na previsão de gastos (salários e aluguel);
+  - no manual.
+
+### 11.4 Simulação
+30 equipes, sorte e azar ligados, 6 sorteios. Os números mostram a porcentagem de equipes com prejuízo
+acumulado, com o ritmo desligado → ligado:
+
+| Meses | Gestão boa | Erro de dimensionamento (80% da procura) |
+|---|---|---|
+| 3 | 13% → 9% | 14% → 11% (reputação média 38 → 44) |
+| 4 | 12% → 11% | 14% → 11% |
+| 6 | 11% → 11% | 13% → 13% |
+| 12 | 7% → 8% | 23% → 26% |
+| 24 | 5% → 7% | 28% → 32% |
+| 48 | 3% → 5% | 32% → 43% |
+
+A startup continua vencendo a maioria das partidas de 24 meses ou mais, mesmo com o múltiplo de
+receita menor na reta final. A vantagem dela vem mais do lucro e do caixa acumulados do que da parte do
+valuation baseada em receita.
