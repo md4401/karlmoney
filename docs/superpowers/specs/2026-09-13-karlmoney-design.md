@@ -54,7 +54,7 @@ Rotas (SPA):
 5. **Fim (após mês 6):** ranking final, "Baixar CSV", "Imprimir relatório".
 
 ### 2.2 Equipe
-1. **Entrar:** nome da equipe (único na partida). Só no lobby.
+1. **Entrar:** nome da equipe (único na partida). No lobby ou durante o mês 1 (equipe atrasada).
 2. **Aguardando:** "Aguardando o organizador".
 3. **Mês aberto:** banner do evento do mês + formulário de decisões + prévia de custos.
    Enviar pode ser repetido até o mês fechar (sobrescreve).
@@ -101,18 +101,18 @@ então recalcular um mês dá o mesmo resultado.
 | | Cafeteria | Food truck | Loja de roupas | Academia | E-commerce | Startup de app |
 |---|---|---|---|---|---|---|
 | Preço referência | 18 | 25 | 150 | 120 | 90 | 15 |
-| Demanda base (clientes/mês) | 2000 | 1600 | 220 | 260 | 600 | 2500 |
+| Demanda base (clientes/mês) | 2000 | 1600 | 220 | 260 | 500 | 2500 |
 | Custo unitário (padrão) | 6,30 | 8,75 | 60 | 15 | 40 | 2 |
 | Tem estoque | sim | sim | sim | não | sim | não |
 | Perda do estoque que sobra | 80% | 80% | 5% | — | 0% | — |
 | Salário c/ encargos | 3500 | 3200 | 3500 | 4000 | 3800 | 8000 |
-| Capacidade por funcionário | 600 | 450 | 120 | 80 | 250 | 2000 |
+| Capacidade por funcionário | 600 | 600 | 120 | 80 | 250 | 2000 |
 | Máx. funcionários | 30 | 4 | 30 | 30 | 30 | 30 |
 | Investimento inicial | 15000 | 12000 | 12000 | 30000 | 8000 | 20000 |
-| Custo fixo do espaço | aluguel × 0,8 | aluguel × 0,3 | aluguel × 1,0 | aluguel × 1,5 | R$ 1.500 (plataforma) | R$ 2.500 (servidores) |
+| Custo fixo do espaço | aluguel × 0,8 | aluguel × 0,3 | aluguel × 1,0 | aluguel × 1,5 | R$ 3.000 (plataforma) | R$ 2.500 (servidores) |
 | Taxa de troca de local | 6000 | 1000 | 6000 | 6000 | — | — |
 | Locais | físicos | físicos | físicos | físicos | online | online |
-| Múltiplo de receita (mR) | 0,1 | 0,05 | 0,1 | 0,2 | 0,3 | 0,6 |
+| Múltiplo de receita (mR) | 0,1 | 0,05 | 0,1 | 0,2 | 0,15 | 0,5 |
 | Múltiplo de lucro (mL) | 2,5 | 2,0 | 2,5 | 3,0 | 2,5 | 0,5 |
 | Rampa (meses 1–6) | .85 1 1 1 1 1 | .85 1 1 1 1 1 | .85 1 1 1 1 1 | .55 .7 .85 1 1 1 | .85 1 1 1 1 1 | .3 .5 .7 .9 1.1 1.3 |
 | Volatilidade | 5% | 15% | 8% | 3% | 12% | 25% |
@@ -162,7 +162,9 @@ Concorrência:
   (0,80 entre cafeteria e food truck). No online não há essa penalidade.
 
 ### 3.4 Atendimento e estoque
-- `capacidade = funcionários × capacidadePorFuncionário`
+- `capacidade = floor(funcionários × capacidadePorFuncionário × multCapacidade)` — multCapacidade:
+  econômica 1,1 · padrão 1 · premium 0,8 (atendimento premium é mais demorado; sem isso o premium
+  dominava todas as estratégias na simulação de balanceamento)
 - Com estoque: `disponível = estoqueAnterior + compra`;
   `atendidos = floor(min(D, capacidade, disponível))`;
   `estoqueFinal = (disponível − atendidos) × (1 − perda)`.
@@ -259,7 +261,9 @@ reputação. Critérios:
 ### 4.1 Banco (Supabase)
 ```
 games(id uuid pk, code text unique, status text, round int, state jsonb, created_at, updated_at)
-  status: lobby | open | results | finished
+  status: lobby | open | closing | results | finished
+  (closing trava novos envios enquanto o organizador calcula; se o cálculo falhar, dá para
+  tentar de novo ou voltar para open)
 game_secrets(game_id pk fk, host_token uuid)
 teams(id uuid pk, game_id fk, name text, submitted_round int default 0, created_at, unique(game_id, name))
 team_secrets(team_id pk fk, token uuid)
@@ -269,8 +273,9 @@ decisions(team_id fk, game_id fk, round int, data jsonb, updated_at, pk(team_id,
   `decisions`: acesso só por funções.
 - Funções `security definer`:
   - `create_game() → (game_id, code, host_token)`
-  - `join_game(code, name) → (team_id, token, game_id)` — só no lobby, máximo 8 equipes
-  - `get_my_team(team_id, token) → (team, decisions)`
+  - `host_login(code, host_token) → game_id` — valida o link de recuperação
+  - `join_game(code, name) → (team_id, token, game_id)` — lobby ou mês 1 aberto, máximo 8 equipes
+  - `team_session(team_id, token) → (team, decisions)`
   - `submit_decision(team_id, token, round, data)` — só com status `open` e round atual; faz upsert;
     atualiza `teams.submitted_round`
   - `host_get_decisions(game_id, host_token, round)`
