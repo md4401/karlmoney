@@ -111,6 +111,24 @@ p {
   white-space: nowrap;
 }
 
+.help-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.help-link:hover {
+  color: var(--text);
+  border-color: var(--faint);
+}
+
 /* Layout */
 .container {
   width: 100%;
@@ -745,6 +763,108 @@ dl {
   border-bottom: 1px solid var(--line);
 }
 
+.team-list.many {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  column-gap: 20px;
+}
+
+.recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+/* Manual */
+.manual {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.manual section {
+  scroll-margin-top: 64px;
+}
+
+.manual h2 {
+  font-size: 20px;
+  margin-bottom: 10px;
+}
+
+.manual h3 {
+  font-size: 15px;
+  margin: 18px 0 6px;
+}
+
+.manual p,
+.manual li {
+  color: #c9d3dd;
+  line-height: 1.6;
+}
+
+.manual p + p {
+  margin-top: 8px;
+}
+
+.manual ul,
+.manual ol {
+  margin: 6px 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.manual strong {
+  color: var(--text);
+}
+
+.manual .table-wrap {
+  margin-top: 8px;
+}
+
+.formula {
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  color: var(--text);
+}
+
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.toc a {
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.toc a:hover {
+  color: var(--text);
+}
+
+.text-table td {
+  white-space: normal;
+  min-width: 96px;
+}
+
+.text-table td.left {
+  min-width: 130px;
+}
+
 .status-dot {
   font-family: var(--mono);
   font-size: 12px;
@@ -912,6 +1032,12 @@ details[open] summary {
   .no-print,
   .topbar {
     display: none !important;
+  }
+  .manual p,
+  .manual li,
+  .formula {
+    color: #000;
+    background: #fff;
   }
   .panel {
     background: #fff;

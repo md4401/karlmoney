@@ -64,8 +64,29 @@ export default function Team() {
   const [decisions, setDecisions] = useState<Record<string, Partial<Decision>>>({})
   const [readyRound, setReadyRound] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [recovering, setRecovering] = useState(() => window.location.hash.startsWith('#equipe='))
   const status = game?.status
   const round = game?.round ?? 0
+
+  // Link de recuperação gerado pelo organizador: /j/CODIGO#equipe=<id>:<token>
+  useEffect(() => {
+    const hash = window.location.hash
+    if (!hash.startsWith('#equipe=')) return
+    const [teamId, token] = hash.slice('#equipe='.length).split(':')
+    api
+      .teamSession(teamId, token)
+      .then((r) => {
+        const recovered = { teamId, token, name: r.team.name }
+        storage.setTeamSession(code, recovered)
+        setSession(recovered)
+        setNotice(null)
+      })
+      .catch((e: Error) => setNotice(e.message))
+      .finally(() => {
+        setRecovering(false)
+        window.history.replaceState(null, '', window.location.pathname)
+      })
+  }, [code])
 
   // Busca as decisões já enviadas pela equipe (e confere se a equipe ainda existe).
   useEffect(() => {
@@ -119,6 +140,14 @@ export default function Team() {
       <StatusPill status={game.status} />
     </>
   )
+
+  if (recovering) {
+    return (
+      <Shell right={header}>
+        <p className="muted">Recuperando equipe…</p>
+      </Shell>
+    )
+  }
 
   if (!session) {
     const canJoin = game.status === 'lobby' || (game.status === 'open' && game.round === 1)
@@ -210,7 +239,7 @@ export default function Team() {
             <div className="headline">
               <div>
                 <div className="big-number">{myRow.position}º</div>
-                <div className="muted">lugar</div>
+                <div className="muted">lugar de {record?.ranking.length}</div>
               </div>
               <div>
                 <div className="big-number">{points(myRow.points)}</div>

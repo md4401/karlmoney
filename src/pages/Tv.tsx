@@ -17,7 +17,7 @@ function Ticker({ rows }: { rows: RankingRow[] }) {
     ))
   return (
     <div className="ticker" aria-hidden>
-      <div className="ticker-track">
+      <div className="ticker-track" style={{ animationDuration: `${Math.max(30, rows.length * 6)}s` }}>
         {items(0)}
         {items(1)}
       </div>
@@ -87,7 +87,7 @@ export default function Tv() {
               }
             >
               {rows.length ? (
-                <RankingTable rows={rows} big />
+                <RankingTable rows={rows} big={rows.length <= 8} />
               ) : (
                 <p className="muted">O ranking aparece quando o mês 1 fechar.</p>
               )}

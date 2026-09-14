@@ -2,6 +2,8 @@ import {
   AFFINITY,
   BANK_RATE,
   BUSINESSES,
+  CITY_BASE_TEAMS,
+  CROSS_TYPE_FLOOR,
   CROSS_TYPE_PENALTY,
   DEPRECIATION,
   EMERGENCY_RATE,
@@ -142,14 +144,17 @@ function demandFor(p: Prepared, all: Prepared[]): number {
   const group = all.filter((q) => q.decision.location === location && q.decision.business === business)
   const totalAttraction = group.reduce((sum, q) => sum + q.attraction, 0)
   const meanPull = mean(group.map((q) => q.base * q.attraction))
-  let demand = ((1 + SAME_TYPE_GROWTH * (group.length - 1)) * meanPull * p.attraction) / totalAttraction
+  const cityScale = Math.max(1, Math.sqrt(all.length / CITY_BASE_TEAMS))
+  let demand = (cityScale * (1 + SAME_TYPE_GROWTH * (group.length - 1)) * meanPull * p.attraction) / totalAttraction
 
   if (!LOCATIONS[location].online) {
+    let penalty = 1
     for (const q of all) {
       if (q.decision.location === location && q.decision.business !== business) {
-        demand *= pairPenalty(business, q.decision.business)
+        penalty *= pairPenalty(business, q.decision.business)
       }
     }
+    demand *= Math.max(CROSS_TYPE_FLOOR, penalty)
   }
   return demand
 }
@@ -324,6 +329,8 @@ export function closeMonth(input: CloseMonthInput): GameState {
     version: 1,
     events: { ...state.events, [round]: input.event },
     teams,
-    history: [...state.history.filter((h) => h.round !== round), record],
+    // Só o último mês guarda o estado anterior (usado para reabrir); isso mantém o estado pequeno
+    // mesmo com muitas equipes.
+    history: [...state.history.filter((h) => h.round !== round).map((h) => ({ ...h, before: {} })), record],
   }
 }

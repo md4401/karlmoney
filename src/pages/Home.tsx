@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Notice, Panel, Shell } from '../components/ui'
 import { api } from '../lib/api'
 import { storage } from '../lib/storage'
@@ -59,6 +59,15 @@ export default function Home() {
             Entrar
           </button>
         </form>
+      </Panel>
+
+      <Panel title="Primeira vez?">
+        <div className="stack-sm">
+          <p className="muted">Veja como jogar, as regras e como os números são calculados.</p>
+          <Link className="btn block" to="/manual">
+            Abrir o manual
+          </Link>
+        </div>
       </Panel>
 
       <Panel title="Organizador">

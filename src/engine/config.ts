@@ -1,5 +1,9 @@
 import type { BusinessId, LocationId, Quality } from './types'
 
+export const MIN_TEAMS = 2
+/** Precisa bater com o limite em `join_game` (supabase/migrations). */
+export const MAX_TEAMS = 30
+
 export const START_CASH = 50_000
 export const START_REPUTATION = 50
 export const ROUNDS = 6
@@ -13,9 +17,13 @@ export const DEPRECIATION = 0.05
 export const MAX_STOCK = 100_000
 export const MAX_MARKETING = 10_000_000
 export const MKT_CARRYOVER = 0.5
-export const SAME_TYPE_GROWTH = 0.35
+export const SAME_TYPE_GROWTH = 0.5
+/** A cidade cresce com o número de equipes: procura × max(1, √(equipes ÷ CITY_BASE_TEAMS)). */
+export const CITY_BASE_TEAMS = 8
 export const CROSS_TYPE_PENALTY = 0.92
 export const FOOD_PAIR_PENALTY = 0.8
+/** Com muitas equipes no mesmo local, a penalidade entre tipos diferentes para neste piso. */
+export const CROSS_TYPE_FLOOR = 0.75
 export const PRICE_RATIO_MIN = 0.3
 export const PRICE_RATIO_MAX = 3
 export const SCORE_WEIGHTS = { valuation: 0.5, cash: 0.25, reputation: 0.25 }

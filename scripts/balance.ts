@@ -4,6 +4,7 @@
  */
 import { BUSINESSES, BUSINESS_IDS, ROUNDS } from '../src/engine/config'
 import { emptyGameState } from '../src/engine/game'
+import { seededRandom } from '../src/engine/rng'
 import { allowedLocations, defaultDecision } from '../src/engine/rules'
 import { closeMonth } from '../src/engine/simulate'
 import type { BusinessId, Decision, GameState, LocationId } from '../src/engine/types'
@@ -102,6 +103,61 @@ for (const b of BUSINESS_IDS) {
   }
 }
 console.table(byLocation)
+
+/** Muitas equipes com negócio e local sorteados, todas com gestão equilibrada. */
+function crowd(n: number, seed: string, sizing = 1.05) {
+  const rand = seededRandom(seed)
+  const combos = BUSINESS_IDS.flatMap((b) => allowedLocations(b).map((l) => [b, l] as const))
+  const teams = Array.from({ length: n }, (_, i) => {
+    const [business, location] = combos[Math.floor(rand() * combos.length)]
+    return { id: `t${i}`, name: `T${i}`, business, location }
+  })
+  const refs = teams.map(({ id, name }) => ({ id, name }))
+  let state = emptyGameState()
+
+  for (let round = 1; round <= ROUNDS; round++) {
+    const base: Record<string, Decision> = {}
+    const probeDecisions: Record<string, Decision> = {}
+    for (const t of teams) {
+      base[t.id] = { ...defaultDecision(t.business, t.location), marketing: 3000 }
+      probeDecisions[t.id] = { ...base[t.id], employees: BUSINESSES[t.business].maxEmployees, stock: 1_000_000 }
+    }
+    // Todos com capacidade infinita revelam a procura real com concorrência.
+    const probe = closeMonth({ gameId: 'crowd', round, event: 'none', state, teams: refs, decisions: probeDecisions, randomness: false })
+    const decisions: Record<string, Decision> = {}
+    for (const t of teams) {
+      const biz = BUSINESSES[t.business]
+      const demand = probe.history[probe.history.length - 1].results[t.id].demand * sizing
+      decisions[t.id] = {
+        ...base[t.id],
+        employees: Math.max(1, Math.ceil(demand / biz.capacityPerEmployee)),
+        stock: biz.hasStock ? Math.max(0, Math.ceil(demand - (state.teams[t.id]?.stockUnits ?? 0))) : 0,
+      }
+    }
+    state = closeMonth({ gameId: 'crowd', round, event: 'none', state, teams: refs, decisions, randomness: false })
+  }
+
+  const final = Object.values(state.teams)
+  const valuations = final.map((t) => t.valuation).sort((a, b) => a - b)
+  const losers = final.filter((t) => t.profitHistory.reduce((a, b) => a + b, 0) < 0).length
+  return {
+    equipes: n,
+    seed,
+    dimensionamento: sizing,
+    comPrejuizo: `${losers}/${n}`,
+    valuationMin: k(valuations[0]),
+    valuationMediana: k(valuations[Math.floor(n / 2)]),
+    valuationMax: k(valuations[n - 1]),
+    repMedia: Math.round(final.reduce((a, t) => a + t.reputation, 0) / n),
+    tamanhoEstadoKB: Math.round(JSON.stringify(state).length / 1024),
+  }
+}
+
+console.log('\n== Muitas equipes (negócio e local sorteados, gestão equilibrada) ==')
+console.table([4, 8, 12, 20, 30].flatMap((n) => ['a', 'b', 'c'].map((seed) => crowd(n, seed))))
+
+console.log('\n== 30 equipes com erro de dimensionamento (sobra ou falta de estoque e funcionários) ==')
+console.table([0.8, 1.25, 1.5].flatMap((sizing) => ['a', 'b'].map((seed) => crowd(30, seed, sizing))))
 
 console.log('\n== Estratégias (média entre locais) ==')
 const byStrategy: Record<string, unknown>[] = []

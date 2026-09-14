@@ -3,6 +3,7 @@ import {
   AFFINITY,
   BANK_RATE,
   BUSINESSES,
+  CROSS_TYPE_FLOOR,
   CROSS_TYPE_PENALTY,
   FOOD_PAIR_PENALTY,
   LOCATIONS,
@@ -103,6 +104,15 @@ describe('demanda', () => {
       b: dec({ business: 'loja', location: 'universidade' }),
     })
     expect(s.history[0].results.a.demand).toBe(Math.round(cafeBase * CROSS_TYPE_PENALTY))
+  })
+
+  it('a penalidade entre tipos diferentes tem um piso', () => {
+    const others = ['loja', 'academia', 'loja', 'academia', 'loja'] as const
+    const teams = [makeTeam({ id: 'a' }), ...others.map((b, i) => makeTeam({ id: `o${i}`, business: b }))]
+    const decisions: Record<string, Decision> = { a: dec() }
+    others.forEach((b, i) => (decisions[`o${i}`] = dec({ business: b, location: 'universidade' })))
+    const s = run(2, state(teams), decisions)
+    expect(s.history[0].results.a.demand).toBe(Math.round(cafeBase * CROSS_TYPE_FLOOR))
   })
 
   it('cafeteria e food truck competem mais forte', () => {
@@ -264,6 +274,13 @@ describe('fluxo do jogo', () => {
     expect(r.submitted).toBe(false)
     expect(r.decision.price).toBe(20)
     expect(r.loanReceived).toBe(0)
+  })
+
+  it('só o último mês guarda o estado anterior', () => {
+    const s1 = run(2, state([makeTeam({ id: 'a' })]), { a: dec() })
+    const s2 = run(3, s1, { a: dec() })
+    expect(s2.history[0].before).toEqual({})
+    expect(s2.history[1].before).toEqual(s1.teams)
   })
 
   it('reabrir o mês restaura o estado anterior', () => {

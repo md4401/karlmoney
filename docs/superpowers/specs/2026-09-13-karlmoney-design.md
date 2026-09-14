@@ -12,7 +12,7 @@ Uso previsto: 14/09/2026.
 |---|---|
 | Plataforma | Site online (Vercel) + Supabase (banco e tempo real). Celulares precisam de internet (4G serve). |
 | Acesso | Organizador cria a partida → QR code / link com código. 1 celular por equipe. |
-| Equipes | Pensado para 4; aceita de 2 a 8. |
+| Equipes | De 2 a 30 (`MIN_TEAMS`/`MAX_TEAMS`). A procura da cidade cresce com o número de equipes. |
 | Rounds | 6 (1 round = 1 mês). Sem timer. Organizador abre e fecha cada mês. |
 | Capital inicial | R$ 50.000 para todas. |
 | Mercado | Compartilhado: equipes no mesmo local disputam clientes. |
@@ -40,6 +40,8 @@ Rotas (SPA):
   `/host/:code#<token>`.
 - `/j/:code` — Equipe. O QR code aponta para cá.
 - `/tv/:code` — Telão (opcional): só o ranking em tela cheia.
+- `/manual` — Manual do jogo (organizador, equipes, regras e fórmulas geradas a partir de `config.ts`).
+  O botão `?` no topo de todas as telas abre o manual em outra aba.
 
 ### 2.1 Organizador
 1. **Lobby:** QR code, link, código, link de recuperação do organizador, lista de equipes entrando
@@ -155,11 +157,13 @@ Para cada equipe *i* no mês *m*:
 - `base = demandaBase × movimento × afinidade × rampa[m] × multDemandaEvento × ruído`
 
 Concorrência:
+- **Tamanho da cidade:** `escala = max(1, √(nº de equipes ÷ 8))`. Sem isso, com 20–30 equipes metade
+  terminava no prejuízo mesmo jogando bem (simulação em `scripts/balance.ts`).
 - **Mesmo local e mesmo tipo** (grupo G, incluindo *i*):
-  `D = (1 + 0,35 × (|G| − 1)) × média_G(base × A) × A_i / Σ_G A`.
-  Sozinho, isso vira `D = base × A`.
-- **Mesmo local físico, tipo diferente:** `D ×= 0,92` para cada outra equipe
-  (0,80 entre cafeteria e food truck). No online não há essa penalidade.
+  `D = escala × (1 + 0,5 × (|G| − 1)) × média_G(base × A) × A_i / Σ_G A`.
+  Sozinho, isso vira `D = escala × base × A`.
+- **Mesmo local físico, tipo diferente:** `D ×= max(0,75; Π penalidades)`, com penalidade 0,92 por outra
+  equipe (0,80 entre cafeteria e food truck). No online não há essa penalidade.
 
 ### 3.4 Atendimento e estoque
 - `capacidade = floor(funcionários × capacidadePorFuncionário × multCapacidade)` — multCapacidade:
@@ -256,7 +260,10 @@ reputação. Critérios:
 - **Autoridade:** o celular do organizador roda o motor ao fechar o mês e grava o resultado.
   As equipes só gravam decisões.
 - **Tempo real:** assinatura Supabase Realtime em `games` e `teams` + consulta a cada 4 s como
-  garantia em rede ruim.
+  garantia em rede ruim. A consulta periódica busca só `status, round, updated_at`; o estado completo
+  só é baixado quando `updated_at` muda (importante no 4G com muitas equipes).
+- **Ações do organizador:** `src/lib/hostActions.ts` (abrir, fechar, reabrir, encerrar), usadas pela tela
+  e pelo teste `scripts/e2e.ts`.
 
 ### 4.1 Banco (Supabase)
 ```
@@ -274,7 +281,9 @@ decisions(team_id fk, game_id fk, round int, data jsonb, updated_at, pk(team_id,
 - Funções `security definer`:
   - `create_game() → (game_id, code, host_token)`
   - `host_login(code, host_token) → game_id` — valida o link de recuperação
-  - `join_game(code, name) → (team_id, token, game_id)` — lobby ou mês 1 aberto, máximo 8 equipes
+  - `join_game(code, name) → (team_id, token, game_id)` — lobby ou mês 1 aberto, máximo 30 equipes
+  - `host_team_token(game_id, host_token, team_id)` — gera o link de recuperação de uma equipe
+    (`/j/CODIGO#equipe=<id>:<token>`) para continuar num celular novo
   - `team_session(team_id, token) → (team, decisions)`
   - `submit_decision(team_id, token, round, data)` — só com status `open` e round atual; faz upsert;
     atualiza `teams.submitted_round`
@@ -291,7 +300,7 @@ decisions(team_id fk, game_id fk, round int, data jsonb, updated_at, pk(team_id,
   teams: Record<TeamId, TeamState>,        // estado após o último mês fechado
   history: Array<{
     round: number,
-    before: Record<TeamId, TeamState>,     // para "Reabrir mês"
+    before: Record<TeamId, TeamState>,     // para "Reabrir mês"; só o último mês guarda (os outros ficam {})
     results: Record<TeamId, MonthResult>,
     ranking: RankingRow[]
   }>
@@ -327,7 +336,10 @@ vercel.json
 - **Vitest no motor:** demanda e concorrência, estoque e perda, capacidade, DRE, amortização,
   empréstimo emergencial, investidor e limite de 49%, reputação, valuation, normalização da
   pontuação, eventos, determinismo, decisão repetida para quem não enviou.
-- **Balanceamento:** `scripts/balance.ts` (seção 3.11).
+- **Balanceamento:** `scripts/balance.ts` (seção 3.11), incluindo cenários de 4 a 30 equipes com negócio e
+  local sorteados e com erro de dimensionamento.
+- **Ponta a ponta automatizado:** `npm run e2e -- 30` joga 6 meses com 30 equipes no Supabase real e confere
+  limites, segurança, reabrir mês, repetição de decisão, quitação da dívida, CSV e tamanho do estado.
 - **Ponta a ponta:** partida completa no navegador contra o Supabase real (1 aba de organizador +
   4 abas de equipe), 6 meses, incluindo reabrir mês, troca de local, banco, investidor, CSV e
   layout de celular.

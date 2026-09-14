@@ -57,6 +57,13 @@ export const api = {
   removeTeam: (gameId: string, hostToken: string, teamId: string) =>
     rpc<void>('host_remove_team', { p_game_id: gameId, p_host_token: hostToken, p_team_id: teamId }),
 
+  teamToken: (gameId: string, hostToken: string, teamId: string) =>
+    rpc<{ team_id: string; name: string; token: string }>('host_team_token', {
+      p_game_id: gameId,
+      p_host_token: hostToken,
+      p_team_id: teamId,
+    }),
+
   joinGame: (code: string, name: string) =>
     rpc<{ team_id: string; token: string; game_id: string; name: string }>('join_game', {
       p_code: code,
@@ -71,6 +78,17 @@ export const api = {
 
   submitDecision: (teamId: string, token: string, round: number, data: Decision) =>
     rpc<void>('submit_decision', { p_team_id: teamId, p_token: token, p_round: round, p_data: data }),
+
+  /** Só os campos leves: usado na consulta periódica para não baixar o estado inteiro. */
+  async fetchGameMeta(code: string): Promise<Pick<GameRow, 'id' | 'status' | 'round' | 'updated_at'> | null> {
+    const { data, error } = await supabase
+      .from('games')
+      .select('id, status, round, updated_at')
+      .eq('code', code)
+      .maybeSingle()
+    if (error) throw new Error(friendly(error.message))
+    return data as Pick<GameRow, 'id' | 'status' | 'round' | 'updated_at'> | null
+  },
 
   async fetchGame(code: string): Promise<GameRow | null> {
     const { data, error } = await supabase

@@ -2,6 +2,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { EVENTS, EVENT_IDS, getEvent } from '../engine/events'
 import type { EventChoice } from '../engine/types'
 import type { TeamRow } from '../lib/api'
+import type { EventOption } from '../lib/hostActions'
 
 export function joinUrl(code: string): string {
   return `${window.location.origin}/j/${code}`
@@ -31,8 +32,6 @@ export function EventBanner({ event, round }: { event: EventChoice | undefined; 
   )
 }
 
-export type EventOption = EventChoice | 'random'
-
 export function EventPicker({ value, onChange }: { value: EventOption; onChange: (value: EventOption) => void }) {
   const selected = value !== 'random' ? getEvent(value) : null
   return (
@@ -56,17 +55,24 @@ export function TeamList({
   teams,
   round,
   onRemove,
+  onRecover,
   busy,
 }: {
   teams: TeamRow[]
   round: number
   onRemove?: (team: TeamRow) => void
+  onRecover?: (team: TeamRow) => void
   busy?: boolean
 }) {
   if (!teams.length) return <p className="muted">Nenhuma equipe ainda.</p>
+  // Durante o mês, quem ainda não enviou aparece primeiro.
+  const sorted =
+    round > 0
+      ? [...teams].sort((a, b) => Number(a.submitted_round === round) - Number(b.submitted_round === round))
+      : teams
   return (
-    <ul className="team-list">
-      {teams.map((t) => {
+    <ul className={`team-list ${teams.length > 8 ? 'many' : ''}`}>
+      {sorted.map((t) => {
         const sent = round > 0 && t.submitted_round === round
         return (
           <li key={t.id}>
@@ -74,6 +80,11 @@ export function TeamList({
             <span className="row">
               {round > 0 && (
                 <span className={`status-dot ${sent ? 'up' : 'muted'}`}>{sent ? '✓ enviou' : '… aguardando'}</span>
+              )}
+              {onRecover && (
+                <button type="button" className="btn small ghost" disabled={busy} onClick={() => onRecover(t)}>
+                  Link
+                </button>
               )}
               {onRemove && (
                 <button type="button" className="btn small ghost danger" disabled={busy} onClick={() => onRemove(t)}>

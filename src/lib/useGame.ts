@@ -5,25 +5,33 @@ import { supabase } from './supabase'
 
 const POLL_MS = 4000
 
-/** Partida + equipes, atualizadas por tempo real e por consulta periódica (rede ruim). */
+/**
+ * Partida + equipes, atualizadas por tempo real e por consulta periódica (rede ruim).
+ * A consulta periódica baixa só status/rodada; o estado completo só quando ele muda.
+ */
 export function useGame(code: string) {
   const [game, setGame] = useState<GameRow | null>(null)
   const [teams, setTeams] = useState<TeamRow[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const lastUpdate = useRef<string | null>(null)
   const teamsKey = useRef('')
 
   const refresh = useCallback(async () => {
     try {
-      const row = await api.fetchGame(code)
-      if (!row) {
+      const meta = await api.fetchGameMeta(code)
+      if (!meta) {
         setError('Partida não encontrada')
         return
       }
-      setGame((prev) =>
-        prev && prev.updated_at === row.updated_at ? prev : { ...row, state: normalizeState(row.state) },
-      )
-      const list = await api.fetchTeams(row.id)
+      if (meta.updated_at !== lastUpdate.current) {
+        const row = await api.fetchGame(code)
+        if (row) {
+          lastUpdate.current = row.updated_at
+          setGame({ ...row, state: normalizeState(row.state) })
+        }
+      }
+      const list = await api.fetchTeams(meta.id)
       const key = JSON.stringify(list)
       if (key !== teamsKey.current) {
         teamsKey.current = key

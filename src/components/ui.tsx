@@ -3,14 +3,32 @@ import { Link } from 'react-router-dom'
 import type { GameStatus } from '../lib/api'
 import { pct, trend } from '../lib/format'
 
-export function Shell({ right, children, wide }: { right?: ReactNode; children: ReactNode; wide?: boolean }) {
+export function Shell({
+  right,
+  children,
+  wide,
+  hideHelp,
+}: {
+  right?: ReactNode
+  children: ReactNode
+  wide?: boolean
+  hideHelp?: boolean
+}) {
   return (
     <div className="app">
       <header className="topbar">
         <Link to="/" className="brand">
           KARL<span>MONEY</span>
         </Link>
-        <div className="topbar-right">{right}</div>
+        <div className="topbar-right">
+          {right}
+          {!hideHelp && (
+            // Abre em outra aba para não tirar ninguém da partida.
+            <a href="/manual" target="_blank" rel="noreferrer" className="help-link" title="Manual do jogo">
+              ?
+            </a>
+          )}
+        </div>
       </header>
       <main className={wide ? 'container wide' : 'container'}>{children}</main>
     </div>
