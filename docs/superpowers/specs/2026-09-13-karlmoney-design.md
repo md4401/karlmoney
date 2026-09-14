@@ -1,0 +1,334 @@
+# KarlMoney — Design
+
+Jogo web de educação empreendedora. 4 equipes gerenciam um negócio por 6 meses (6 rounds),
+cada uma em um celular. O organizador controla a partida pelo próprio celular. A cada mês,
+um ranking estilo painel de bolsa mostra valuation, lucro/prejuízo, caixa, reputação e pontuação.
+
+Uso previsto: 14/09/2026.
+
+## 1. Decisões do produto
+
+| Tema | Decisão |
+|---|---|
+| Plataforma | Site online (Vercel) + Supabase (banco e tempo real). Celulares precisam de internet (4G serve). |
+| Acesso | Organizador cria a partida → QR code / link com código. 1 celular por equipe. |
+| Equipes | Pensado para 4; aceita de 2 a 8. |
+| Rounds | 6 (1 round = 1 mês). Sem timer. Organizador abre e fecha cada mês. |
+| Capital inicial | R$ 50.000 para todas. |
+| Mercado | Compartilhado: equipes no mesmo local disputam clientes. |
+| Troca | Local pode mudar pagando taxa. Tipo de negócio é fixo. |
+| Reputação | 0 a 100, começa em 50. |
+| Caixa negativo | Empréstimo emergencial automático (8% ao mês) e −3 de reputação. |
+| Eventos | Organizador escolhe ou sorteia um evento ao abrir cada mês. |
+| Financiamento | Empréstimo bancário e investidor. |
+| Visibilidade | Equipe vê o próprio relatório e o ranking. Não vê decisões das outras. |
+| Resultados | Só números (sem textos explicativos). |
+| Pontuação | 50% valuation + 25% caixa líquido + 25% reputação. |
+| Relatório final | CSV para baixar + página imprimível (salvar como PDF). |
+| Visual | Sério, painel de bolsa: fundo escuro, verde/vermelho, números tabulares. |
+| Salvamento | Tudo no servidor. Fechar o navegador não perde nada. |
+
+Fora do escopo desta versão: cartas especiais, conquistas, pesquisa de mercado, textos explicativos,
+timer, contas de usuário.
+
+## 2. Telas
+
+Rotas (SPA):
+
+- `/` — Início: "Criar partida" e "Entrar com código".
+- `/host/:code` — Organizador. Acesso pelo token salvo no aparelho ou pelo link de recuperação
+  `/host/:code#<token>`.
+- `/j/:code` — Equipe. O QR code aponta para cá.
+- `/tv/:code` — Telão (opcional): só o ranking em tela cheia.
+
+### 2.1 Organizador
+1. **Lobby:** QR code, link, código, link de recuperação do organizador, lista de equipes entrando
+   (com botão remover). Botão "Começar mês 1" (mínimo 2 equipes).
+2. **Abrir mês:** escolhe o evento (padrão "Sortear"; opções: cada evento ou "Sem evento").
+3. **Mês aberto:** lista de equipes com ✓ quando enviaram. Botão "Fechar mês".
+   - Mês 1: só fecha com todas as equipes enviadas (ou remove a equipe).
+   - Meses 2–6: se faltar alguém, confirma "fechar mesmo assim" — quem não enviou repete a decisão
+     anterior (sem empréstimo, investimento ou troca de local).
+4. **Resultado do mês:** ranking completo. Botões "Abrir mês N+1" e "Reabrir mês" (desfaz o
+   fechamento e volta ao mês aberto com as decisões preservadas).
+5. **Fim (após mês 6):** ranking final, "Baixar CSV", "Imprimir relatório".
+
+### 2.2 Equipe
+1. **Entrar:** nome da equipe (único na partida). Só no lobby.
+2. **Aguardando:** "Aguardando o organizador".
+3. **Mês aberto:** banner do evento do mês + formulário de decisões + prévia de custos.
+   Enviar pode ser repetido até o mês fechar (sobrescreve).
+4. **Resultado:** relatório do mês da equipe + ranking.
+5. **Fim:** ranking final e relatório da equipe.
+
+Reentrada: token salvo no `localStorage` por código de partida. Reabrir o link volta ao estado atual.
+
+### 2.3 Formulário de decisões
+| Campo | Regra |
+|---|---|
+| Tipo de negócio | Só no mês 1. |
+| Local | Mês 1: escolha livre dentro dos permitidos para o tipo. Meses 2–6: "trocar de local" com taxa. |
+| Preço de venda (R$) | Entre 0,3× e 3× o preço de referência do tipo. |
+| Qualidade | Econômica, padrão ou premium. |
+| Funcionários | 1 até o máximo do tipo. |
+| Estoque a comprar (unidades) | Só tipos com estoque. Mostra estoque que sobrou do mês anterior. |
+| Marketing (R$) | ≥ 0. |
+| Empréstimo bancário (R$) | Meses 1–5. Dívida bancária total ≤ R$ 30.000. |
+| Investidor (R$) | Meses 1–5. Mostra a % que será entregue. Participação total do investidor ≤ 49%. |
+
+Prévia (atualiza ao digitar): capacidade de atendimento, gastos previstos do mês (aluguel, salários,
+estoque, marketing, parcelas e juros, taxa de troca, investimento inicial no mês 1), caixa atual e
+caixa após os gastos, antes das vendas.
+
+### 2.4 Relatório do mês (equipe)
+Clientes que procuraram · atendidos · não atendidos · receita · impostos · aluguel · salários ·
+mercadoria/custo variável · marketing · juros · taxa de troca · lucro/prejuízo · parcelas pagas ·
+empréstimo/investimento recebido · caixa · dívida · estoque que sobrou · reputação (Δ) ·
+valuation (Δ%) · participação da equipe · pontuação · posição.
+
+### 2.5 Ranking
+Posição · equipe (negócio, local) · valuation com ▲▼ % vs mês anterior · lucro/prejuízo do mês ·
+caixa · reputação · pontuação. Celular: tabela com rolagem horizontal. Telão: tabela grande.
+
+## 3. Motor do jogo
+
+Módulo TypeScript puro (`src/engine`), sem dependência de rede. Todas as constantes em
+`src/engine/config.ts`. Determinístico: o ruído aleatório usa semente `gameId + mês + teamId`,
+então recalcular um mês dá o mesmo resultado.
+
+### 3.1 Tipos de negócio (valores iniciais, ajustados pela simulação de balanceamento)
+
+| | Cafeteria | Food truck | Loja de roupas | Academia | E-commerce | Startup de app |
+|---|---|---|---|---|---|---|
+| Preço referência | 18 | 25 | 150 | 120 | 90 | 15 |
+| Demanda base (clientes/mês) | 2000 | 1600 | 220 | 260 | 600 | 2500 |
+| Custo unitário (padrão) | 6,30 | 8,75 | 60 | 15 | 40 | 2 |
+| Tem estoque | sim | sim | sim | não | sim | não |
+| Perda do estoque que sobra | 80% | 80% | 5% | — | 0% | — |
+| Salário c/ encargos | 3500 | 3200 | 3500 | 4000 | 3800 | 8000 |
+| Capacidade por funcionário | 600 | 450 | 120 | 80 | 250 | 2000 |
+| Máx. funcionários | 30 | 4 | 30 | 30 | 30 | 30 |
+| Investimento inicial | 15000 | 12000 | 12000 | 30000 | 8000 | 20000 |
+| Custo fixo do espaço | aluguel × 0,8 | aluguel × 0,3 | aluguel × 1,0 | aluguel × 1,5 | R$ 1.500 (plataforma) | R$ 2.500 (servidores) |
+| Taxa de troca de local | 6000 | 1000 | 6000 | 6000 | — | — |
+| Locais | físicos | físicos | físicos | físicos | online | online |
+| Múltiplo de receita (mR) | 0,1 | 0,05 | 0,1 | 0,2 | 0,3 | 0,6 |
+| Múltiplo de lucro (mL) | 2,5 | 2,0 | 2,5 | 3,0 | 2,5 | 0,5 |
+| Rampa (meses 1–6) | .85 1 1 1 1 1 | .85 1 1 1 1 1 | .85 1 1 1 1 1 | .55 .7 .85 1 1 1 | .85 1 1 1 1 1 | .3 .5 .7 .9 1.1 1.3 |
+| Volatilidade | 5% | 15% | 8% | 3% | 12% | 25% |
+
+Sem estoque, o custo unitário é custo variável por cliente atendido.
+
+### 3.2 Locais
+
+| | Shopping | Centro | Bairro residencial | Perto da universidade | Zona turística | Online |
+|---|---|---|---|---|---|---|
+| Movimento | 1,2 | 1,4 | 0,6 | 1,0 | 1,2 | 1,0 |
+| Aluguel base | 8000 | 5000 | 2000 | 3500 | 6500 | 0 |
+| Sensibilidade a preço (e) | 0,8 | 1,4 | 1,0 | 1,8 | 0,6 | 1,6 |
+| Sensibilidade a qualidade (sq) | 1,3 | 0,8 | 1,0 | 0,7 | 1,2 | 1,0 |
+| Fidelidade (f) | 1,0 | 0,7 | 1,6 | 1,0 | 0,4 | 1,0 |
+| Volatilidade extra | 5% | 5% | 3% | 5% | 15% | 5% |
+
+Afinidade tipo × local físico:
+
+| | Shopping | Centro | Bairro | Universidade | Turística |
+|---|---|---|---|---|---|
+| Cafeteria | 1,1 | 1,2 | 0,9 | 1,3 | 1,1 |
+| Food truck | 0,6 | 1,2 | 0,8 | 1,3 | 1,2 |
+| Loja de roupas | 1,4 | 1,1 | 0,6 | 0,7 | 1,0 |
+| Academia | 0,9 | 1,0 | 1,4 | 1,2 | 0,5 |
+
+E-commerce e startup: afinidade 1,0 no online.
+
+### 3.3 Demanda
+Para cada equipe *i* no mês *m*:
+
+- `r = clamp(preço / preçoRef, 0.3, 3)`
+- `atrPreço = r ^ (−e × multElasticidadeEvento)`
+- `atrQualidade = 1 + (qBase − 1) × sq` — qBase: econômica 0,85 · padrão 1 · premium 1,2
+- `mktEf = marketing + 0,5 × mktEf_anterior`
+- `atrMarketing` = físico: `1 + 0,35 × ln(1 + mktEf/2000)`; online: `0,3 + 0,6 × ln(1 + mktEf/1500)`
+- `atrReputação = max(0,3; 1 + (rep − 50)/100 × f)`
+- `A = atrPreço × atrQualidade × atrMarketing × atrReputação`
+- `ruído = uniforme[1 − v, 1 + v]`, com v = volatilidade do tipo + do local
+- `base = demandaBase × movimento × afinidade × rampa[m] × multDemandaEvento × ruído`
+
+Concorrência:
+- **Mesmo local e mesmo tipo** (grupo G, incluindo *i*):
+  `D = (1 + 0,35 × (|G| − 1)) × média_G(base × A) × A_i / Σ_G A`.
+  Sozinho, isso vira `D = base × A`.
+- **Mesmo local físico, tipo diferente:** `D ×= 0,92` para cada outra equipe
+  (0,80 entre cafeteria e food truck). No online não há essa penalidade.
+
+### 3.4 Atendimento e estoque
+- `capacidade = funcionários × capacidadePorFuncionário`
+- Com estoque: `disponível = estoqueAnterior + compra`;
+  `atendidos = floor(min(D, capacidade, disponível))`;
+  `estoqueFinal = (disponível − atendidos) × (1 − perda)`.
+- Sem estoque: `atendidos = floor(min(D, capacidade))`.
+- `naoAtendidos = max(0, round(D) − atendidos)`.
+
+### 3.5 Resultado financeiro (DRE do mês)
+- `receita = atendidos × preço`
+- `impostos = 6% × receita`
+- `aluguel` = custo fixo do espaço (tabela 3.1)
+- `salários = funcionários × salário × multSalárioEvento`
+- `mercadoria` = com estoque: `compra × custoUnit × multQ × multCustoEvento`;
+  sem estoque: `atendidos × custoUnit × multQ × multCustoEvento`.
+  multQ: econômica 0,7 · padrão 1 · premium 1,5
+- `juros = 3% × dívidaBancária + 8% × dívidaEmergencial` (saldos do início do mês)
+- `taxaTroca` = taxa se trocou de local neste mês
+- `lucro = receita − impostos − aluguel − salários − mercadoria − marketing − juros − taxaTroca`
+
+Caixa:
+- `amortização = dívidaInícioDoMês / (7 − m)`, calculado separado para a dívida bancária e a
+  emergencial. Empréstimo novo do mês só começa a ser pago no mês seguinte. No mês 6, quita tudo.
+- `caixa = caixaAnterior + empréstimoNovo + investimentoNovo − investimentoInicial(mês 1) + lucro − amortização`
+- Se `caixa < 0`: `dívidaEmergencial += −caixa`, `caixa = 0`, reputação −3.
+
+Equipamento: `investimentoInicial × 0,95^m` (só entra no valuation).
+
+### 3.6 Financiamento
+- **Banco:** meses 1–5, dívida bancária total ≤ R$ 30.000, 3% ao mês, pago em parcelas iguais
+  até o mês 6. A equipe continua dona de 100%.
+- **Investidor:** meses 1–5. `% entregue = valor / valuation do mês anterior` (mês 1: R$ 50.000).
+  Participação total do investidor ≤ 49%. O dinheiro não é devolvido. Valuation e caixa na
+  pontuação contam só a `participaçãoEquipe = 1 − participaçãoInvestidor`.
+
+### 3.7 Reputação (0–100, começa em 50)
+`Δ` é a soma de:
+- **Atendimento:** `s = atendidos / D`. Se s ≥ 99,9%, +4; senão, `−round(20 × (1 − s))`.
+  Se D = 0, conta 0.
+- **Qualidade:** econômica −2 · padrão 0 · premium +2.
+- **Preço abusivo:** −3 se r > limite (econômica 1,1 · padrão 1,4 · premium 1,9).
+- **Empréstimo emergencial:** −3.
+- **Evento:** efeito de reputação do evento, quando houver.
+
+### 3.8 Valuation
+- `ativos = equipamento + estoqueFinal × custoUnit`
+- `operacional = max(0, 12 × (mR × receitaMédia + mL × lucroMédio))`, médias dos últimos até 3 meses
+- `fatorRep = 0,5 + rep/100`
+- `valuation = max(0, caixa − dívidas + ativos + operacional × fatorRep × multValuationEvento)`
+
+### 3.9 Pontuação e ranking
+- `v = valuation × participaçãoEquipe`
+- `c = (caixa − dívidas) × participaçãoEquipe`
+- `r = reputação`
+- `norm(x) = 100 × max(0, x) / max(x de todas)`; se o máximo ≤ 0, todos 0.
+- `pontos = 0,5 × norm(v) + 0,25 × norm(c) + 0,25 × norm(r)` (1 casa decimal).
+- Ordem: pontos, desempate por valuation.
+
+### 3.10 Eventos
+Escolhidos ao abrir o mês e mostrados às equipes antes das decisões. "Sortear" usa sorteio uniforme
+entre os 10 eventos + "Sem evento".
+
+| Evento | Efeito |
+|---|---|
+| Semana de chuvas | Food truck ×0,6 · zona turística ×0,8 · online ×1,15 |
+| Feriado prolongado | Turística ×1,4 · shopping ×1,2 · centro ×0,8 · universidade ×0,7 |
+| Crise econômica | Toda demanda ×0,85 · sensibilidade a preço ×1,3 |
+| Inflação dos fornecedores | Mercadoria e custo variável ×1,25 |
+| Febre fitness | Academia ×1,35 |
+| Black Friday | E-commerce ×1,5 · loja de roupas ×1,2 · sensibilidade a preço ×1,2 |
+| Aumento do salário mínimo | Salários ×1,15 |
+| Volta às aulas | Universidade ×1,25 |
+| Hype de tecnologia | Startup: demanda ×1,2 e valuation ×1,3 |
+| Fiscalização sanitária | Cafeteria e food truck: econômica −6 de reputação, premium +2 |
+
+Multiplicadores de tipo e local se multiplicam quando os dois se aplicam.
+
+### 3.11 Balanceamento
+`scripts/balance.ts` roda estratégias-exemplo (conservadora, agressiva em marketing, preço alto,
+sub-dimensionada) em todos os tipos e locais por 6 meses e imprime caixa, lucro, valuation e
+reputação. Critérios:
+- Estratégia razoável em qualquer tipo termina com caixa positivo.
+- Nenhum tipo domina em todas as estratégias.
+- Decisão ruim (excesso de funcionários/estoque, falta de capacidade) gera prejuízo ou perda de
+  reputação visível.
+
+## 4. Arquitetura
+
+- **Front:** Vite + React + TypeScript, react-router-dom, @supabase/supabase-js, qrcode.react.
+  CSS próprio (sem framework). Deploy estático na Vercel com rewrite de SPA.
+- **Autoridade:** o celular do organizador roda o motor ao fechar o mês e grava o resultado.
+  As equipes só gravam decisões.
+- **Tempo real:** assinatura Supabase Realtime em `games` e `teams` + consulta a cada 4 s como
+  garantia em rede ruim.
+
+### 4.1 Banco (Supabase)
+```
+games(id uuid pk, code text unique, status text, round int, state jsonb, created_at, updated_at)
+  status: lobby | open | results | finished
+game_secrets(game_id pk fk, host_token uuid)
+teams(id uuid pk, game_id fk, name text, submitted_round int default 0, created_at, unique(game_id, name))
+team_secrets(team_id pk fk, token uuid)
+decisions(team_id fk, game_id fk, round int, data jsonb, updated_at, pk(team_id, round))
+```
+- RLS ligado em tudo. Leitura pública só em `games` e `teams`. Sem política em `*_secrets` e
+  `decisions`: acesso só por funções.
+- Funções `security definer`:
+  - `create_game() → (game_id, code, host_token)`
+  - `join_game(code, name) → (team_id, token, game_id)` — só no lobby, máximo 8 equipes
+  - `get_my_team(team_id, token) → (team, decisions)`
+  - `submit_decision(team_id, token, round, data)` — só com status `open` e round atual; faz upsert;
+    atualiza `teams.submitted_round`
+  - `host_get_decisions(game_id, host_token, round)`
+  - `host_update_game(game_id, host_token, status, round, state)`
+  - `host_remove_team(game_id, host_token, team_id)`
+- `games` e `teams` na publicação `supabase_realtime`.
+
+### 4.2 Estado do jogo (`games.state`)
+```ts
+{
+  version: 1,
+  events: Record<number, EventId | 'none'>,
+  teams: Record<TeamId, TeamState>,        // estado após o último mês fechado
+  history: Array<{
+    round: number,
+    before: Record<TeamId, TeamState>,     // para "Reabrir mês"
+    results: Record<TeamId, MonthResult>,
+    ranking: RankingRow[]
+  }>
+}
+```
+`TeamState`: nome, tipo, local, caixa, dívida bancária, dívida emergencial, equipamento,
+estoque, reputação, participação do investidor, mktEf, última decisão, histórico de receita e lucro,
+valuation.
+
+### 4.3 Estrutura de pastas
+```
+src/engine/   config.ts types.ts rng.ts demand.ts simulate.ts score.ts events.ts preview.ts (+ testes)
+src/lib/      supabase.ts api.ts useGame.ts format.ts storage.ts
+src/pages/    Home.tsx Host.tsx Team.tsx Tv.tsx
+src/components/ RankingTable DecisionForm MonthReport QrPanel EventBanner TeamList
+supabase/migrations/001_init.sql
+scripts/balance.ts
+vercel.json
+```
+
+## 5. Erros e casos-limite
+- **Sem rede ao enviar:** mostra erro e mantém o formulário. Tentar de novo não duplica (upsert).
+- **Organizador fecha o mês e o celular cai antes de gravar:** nada muda no banco. Fechar de novo
+  recalcula o mesmo resultado (determinístico).
+- **Fechamento errado:** "Reabrir mês" restaura `before`.
+- **Organizador troca de aparelho:** link de recuperação com token.
+- **Equipe entra duas vezes com o mesmo nome:** recusado. Organizador pode remover equipe no lobby
+  (e no mês 1, antes de fechar).
+- **Valores inválidos no formulário:** bloqueados no front e validados no motor (clamp).
+- **Status errado para a ação** (ex.: enviar com mês fechado): a função recusa com mensagem.
+
+## 6. Testes
+- **Vitest no motor:** demanda e concorrência, estoque e perda, capacidade, DRE, amortização,
+  empréstimo emergencial, investidor e limite de 49%, reputação, valuation, normalização da
+  pontuação, eventos, determinismo, decisão repetida para quem não enviou.
+- **Balanceamento:** `scripts/balance.ts` (seção 3.11).
+- **Ponta a ponta:** partida completa no navegador contra o Supabase real (1 aba de organizador +
+  4 abas de equipe), 6 meses, incluindo reabrir mês, troca de local, banco, investidor, CSV e
+  layout de celular.
+
+## 7. Entrega
+- Repositório GitHub privado `karlmoney` (conta md4401).
+- Projeto Supabase novo no plano grátis.
+- Projeto Vercel conectado ao repositório, com variáveis `VITE_SUPABASE_URL` e
+  `VITE_SUPABASE_ANON_KEY`.
