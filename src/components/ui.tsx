@@ -8,11 +8,17 @@ export function Shell({
   children,
   wide,
   hideHelp,
+  onHelp,
+  tape,
 }: {
   right?: ReactNode
   children: ReactNode
   wide?: boolean
   hideHelp?: boolean
+  /** Botão “?” abre a intro da tela em vez do manual. */
+  onHelp?: () => void
+  /** Letreiro de cotações abaixo do topo. */
+  tape?: ReactNode
 }) {
   return (
     <div className="app">
@@ -22,14 +28,21 @@ export function Shell({
         </Link>
         <div className="topbar-right">
           {right}
-          {!hideHelp && (
-            // Abre em outra aba para não tirar ninguém da partida.
-            <a href="/manual" target="_blank" rel="noreferrer" className="help-link" title="Manual do jogo">
+          {onHelp ? (
+            <button type="button" className="help-link" title="Como jogar" aria-label="Como jogar" onClick={onHelp}>
               ?
-            </a>
+            </button>
+          ) : (
+            !hideHelp && (
+              // Abre em outra aba para não tirar ninguém da partida.
+              <a href="/manual" target="_blank" rel="noreferrer" className="help-link" title="Manual do jogo">
+                ?
+              </a>
+            )
           )}
         </div>
       </header>
+      {tape}
       <main className={wide ? 'container wide' : 'container'}>{children}</main>
     </div>
   )
@@ -60,10 +73,10 @@ export function Panel({
 }
 
 const STATUS_LABEL: Record<GameStatus, string> = {
-  lobby: 'Aguardando equipes',
-  open: 'Mês aberto',
-  closing: 'Calculando',
-  results: 'Resultado',
+  lobby: 'Pré-abertura',
+  open: 'Pregão aberto',
+  closing: 'Fechando pregão',
+  results: 'Pregão fechado',
   finished: 'Encerrado',
 }
 

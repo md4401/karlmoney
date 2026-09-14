@@ -5,6 +5,7 @@ import { EVENTS, EVENT_IDS, activeEvents } from '../engine/events'
 import type { GameSettings, GameState, Intensity } from '../engine/types'
 import type { TeamRow } from '../lib/api'
 import type { DilemmaOption, EventOption } from '../lib/hostActions'
+import { TickerTag } from './Market'
 import { Segmented } from './ui'
 
 export function joinUrl(code: string): string {
@@ -24,43 +25,47 @@ export function QrPanel({ code, size = 200 }: { code: string; size?: number }) {
   )
 }
 
-/** Eventos em vigor no mês (com quantos meses faltam) e o dilema do mês. */
+/** Plantão de notícias: eventos em vigor no mês (com quantos meses faltam) e o dilema do mês. */
 export function MonthBanner({ state, round, hideDilemma }: { state: GameState; round: number; hideDilemma?: boolean }) {
   const active = activeEvents(state.events, round)
   const dilemma = state.settings.dilemmas ? state.dilemmas[round] : undefined
   const intensity = INTENSITY[state.settings.intensity]
   return (
-    <div className="stack-sm">
+    <section className="plantao">
+      <div className="plantao-head">
+        <span className="live-dot" />
+        <span className="grow">Plantão · notícias do mercado</span>
+        <span className="plantao-round">Mês {round}</span>
+      </div>
       {active.length === 0 ? (
-        <div className="event none">
-          <div className="event-kicker">Mês {round}</div>
-          <div className="event-title">Sem evento</div>
+        <div className="news calm">
+          <div className="news-title">Mercado calmo: nenhum evento neste mês</div>
         </div>
       ) : (
         active.map((a) => (
-          <div key={a.id} className="event">
-            <div className="event-kicker">
-              {a.start === round ? `Evento do mês ${round}` : 'Evento em andamento'}
+          <div key={a.id} className="news">
+            <div className="news-kicker">
+              {a.start === round ? 'Urgente' : 'Continua'}
               {a.event.duration > 1 ? ` · mês ${a.month} de ${a.event.duration}` : ''}
             </div>
-            <div className="event-title">{a.event.label}</div>
+            <div className="news-title">{a.event.label}</div>
             <div className="mono small-text">{a.event.effects}</div>
           </div>
         ))
       )}
       {active.length > 0 && intensity.factor !== 1 && (
-        <p className="hint">
+        <p className="hint plantao-note">
           Intensidade {intensity.label.toLowerCase()}: efeitos ×{String(intensity.factor).replace('.', ',')}.
         </p>
       )}
       {!hideDilemma && dilemma && dilemma !== 'none' && (
-        <div className="event dilemma">
-          <div className="event-kicker">Dilema do mês</div>
-          <div className="event-title">{DILEMMAS[dilemma].label}</div>
+        <div className="news dilemma">
+          <div className="news-kicker">Dilema do mês · cada equipe decide</div>
+          <div className="news-title">{DILEMMAS[dilemma].label}</div>
           <div className="small-text">{DILEMMAS[dilemma].summary}</div>
         </div>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -228,12 +233,14 @@ export function EventSettings({
 export function TeamList({
   teams,
   round,
+  tickers,
   onRemove,
   onRecover,
   busy,
 }: {
   teams: TeamRow[]
   round: number
+  tickers?: Record<string, string>
   onRemove?: (team: TeamRow) => void
   onRecover?: (team: TeamRow) => void
   busy?: boolean
@@ -250,7 +257,10 @@ export function TeamList({
         const sent = round > 0 && t.submitted_round === round
         return (
           <li key={t.id}>
-            <span className="team-name">{t.name}</span>
+            <span className="stock-name">
+              {tickers?.[t.id] && <TickerTag>{tickers[t.id]}</TickerTag>}
+              <span className="team-name">{t.name}</span>
+            </span>
             <span className="row">
               {round > 0 && (
                 <span className={`status-dot ${sent ? 'up' : 'muted'}`}>

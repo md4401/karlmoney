@@ -76,7 +76,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
       setBaseAt(saved.at)
       setFeedback({
         kind: 'ok',
-        text: `${saved.by ?? 'Outro celular'} enviou uma nova decisão às ${clock(saved.at)}. O formulário foi atualizado.`,
+        text: `${saved.by ?? 'Outro celular'} enviou uma nova boleta às ${clock(saved.at)}. O formulário foi atualizado.`,
       })
     } else {
       setIncoming(saved)
@@ -98,7 +98,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
       setBaseAt(at)
       setDirty(false)
       setIncoming(null)
-      setFeedback({ kind: 'ok', text: `Decisão do mês ${round} enviada. Dá para alterar até o mês fechar.` })
+      setFeedback({ kind: 'ok', text: `Boleta do mês ${round} enviada. Dá para alterar até o pregão fechar.` })
     } catch (e) {
       setFeedback({ kind: 'error', text: (e as Error).message })
     } finally {
@@ -108,10 +108,14 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
 
   return (
     <div className="stack">
+      <div className="boleta-head">
+        <span>Boleta · mês {round}</span>
+        <span className="hint">{saved ? '✓ enviada' : 'ainda não enviada'}</span>
+      </div>
       {incoming && (
         <div className="notice info stack-sm">
           <span>
-            {incoming.by ?? 'Outro celular'} enviou outra decisão às {clock(incoming.at)} enquanto você editava.
+            {incoming.by ?? 'Outro celular'} enviou outra boleta às {clock(incoming.at)} enquanto você editava.
           </span>
           <div className="row">
             <button
@@ -124,7 +128,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
                 setIncoming(null)
               }}
             >
-              Ver a decisão enviada
+              Ver a boleta enviada
             </button>
             <button
               type="button"
@@ -362,7 +366,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
       <div className="sticky-submit">
         {feedback && <Notice kind={feedback.kind}>{feedback.text}</Notice>}
         <button type="button" className="btn primary block" disabled={busy} onClick={submit}>
-          {busy ? 'Enviando…' : saved ? `Atualizar decisão do mês ${round}` : `Enviar decisão do mês ${round}`}
+          {busy ? 'Enviando…' : saved ? `Atualizar boleta do mês ${round}` : `Enviar boleta do mês ${round}`}
         </button>
       </div>
     </div>

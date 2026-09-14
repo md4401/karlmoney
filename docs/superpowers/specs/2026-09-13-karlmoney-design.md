@@ -420,3 +420,32 @@ Um por mês a partir do mês 2, igual para todos; cada equipe responde `accept`/
   seguro, dois celulares na mesma equipe, imprevistos, reabrir mês, CSV.
 - `npm run balance`: com 30 equipes bem geridas, sorte e azar normal ou forte mantém 3 a 5 equipes no
   prejuízo (sem imprevistos: 4 a 5).
+
+## 9. Versão 3 — intro e estilo bolsa de valores
+
+Pedido: explicar o básico quando a partida começa e deixar o jogo com cara de bolsa. Opções escolhidas
+(todas as recomendadas):
+
+### 9.1 Intro (como jogar)
+- Cartões passo a passo com Voltar, Próximo e Pular. Cada cartão desenha os botões ao lado da explicação.
+- **Equipes:** abre sozinha quando o pregão fica aberto (mês 1 ou quando um celular novo entra). 6 passos:
+  pregão, plantão, boleta, envio, cotação e pontos, botões do topo.
+- **Organizador:** abre sozinha na pré-abertura (ao criar a partida). 6 passos sobre os botões dele.
+- **Telão:** abre sozinha quando o mês 1 abre, letras grandes, avança a cada 16 s (setas e Esc também).
+- Aparece uma vez por aparelho (`localStorage` `km:intro:<tela>:<código>`). O botão `?` do topo reabre
+  (no telão, "Como jogar"); o manual fica no link "Manual completo".
+
+### 9.2 Estilo bolsa
+- **Código da ação:** 4 letras do nome (sem acento, ignorando artigos) + "3". Colisões usam outras letras do
+  nome; a ordem de desempate é o id da equipe, então o código é o mesmo em todas as telas.
+- **Cotação:** valuation ÷ 10.000 ações. IPO a R$ 5,00. A pontuação não muda.
+- **Índice KarlMoney (IKM):** 1.000 × média dos valuations ÷ R$ 50.000.
+- **Maiores altas e baixas:** 3 maiores variações positivas e negativas do mês.
+- **Letreiro** no topo das telas da partida (organizador, equipe, telão) com IKM e cotações.
+- **Plantão · notícias do mercado** no lugar do quadro de eventos; dilema como notícia.
+- **Termos:** Pré-abertura, Pregão aberto, Fechando pregão, Pregão fechado; botões "Abrir pregão · mês N",
+  "Fechar pregão · mês N", "Reabrir pregão do mês N". Continua mostrando "MÊS N/6".
+- **Equipe (home broker):** gráfico da própria ação no topo e o formulário como "Boleta · mês N".
+- Ranking com colunas Ação, Cotação (com variação) e minigráfico dos meses.
+- CSV ganha as colunas "Ação" e "Cotação (R$)".
+- Cores: mantidas (fundo escuro, verde e vermelho). Sem som.

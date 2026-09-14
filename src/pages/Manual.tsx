@@ -42,6 +42,7 @@ import { LUCK, LUCK_IDS } from '../engine/luck'
 import { insurancePremium } from '../engine/rules'
 import type { BusinessId, Intensity } from '../engine/types'
 import { int, money, money2 } from '../lib/format'
+import { INDEX_BASE, IPO_PRICE, SHARES } from '../lib/market'
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
 const num = (x: number) => String(Math.round(x * 100) / 100).replace('.', ',')
@@ -59,6 +60,7 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
 
 const TOC: [string, string][] = [
   ['visao', 'Visão geral'],
+  ['bolsa', 'Bolsa e cotações'],
   ['organizador', 'Organizador'],
   ['equipes', 'Equipes'],
   ['decisoes', 'Decisões do mês'],
@@ -116,7 +118,8 @@ export default function Manual() {
           <p>
             O KarlMoney é um simulador de negócios em equipes. Cada equipe abre uma empresa com{' '}
             <strong>{money(START_CASH)}</strong> e a administra por <strong>{ROUNDS} meses</strong> (1 rodada = 1 mês).
-            Todo mês as equipes decidem ao mesmo tempo, o organizador fecha o mês e o ranking é atualizado.
+            Cada mês é um <strong>pregão</strong>: as equipes enviam a boleta com as decisões ao mesmo tempo, o organizador
+            fecha o pregão e as cotações e o ranking são atualizados.
           </p>
           <p>
             Vence quem tiver mais <strong>pontos</strong> no fim do mês {ROUNDS}: {pct(SCORE_WEIGHTS.valuation)} valuation,{' '}
@@ -138,6 +141,87 @@ export default function Manual() {
               {ROUNDS}. Cerca de 1h30 no total.
             </li>
           </ul>
+        </Section>
+
+        <Section id="bolsa" title="Bolsa: termos, cotação e índice">
+          <p>
+            O jogo usa os termos de uma bolsa de valores. Nada disso muda as regras: é outra forma de mostrar os mesmos
+            números.
+          </p>
+          <div className="table-wrap">
+            <table className="text-table">
+              <thead>
+                <tr>
+                  <th className="left">Na tela</th>
+                  <th className="left">O que significa</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="left">Pregão</td>
+                  <td className="left">
+                    Um mês de jogo. <strong>Pregão aberto</strong>: as equipes podem enviar a boleta.{' '}
+                    <strong>Pregão fechado</strong>: resultado publicado.
+                  </td>
+                </tr>
+                <tr>
+                  <td className="left">Pré-abertura</td>
+                  <td className="left">Partida criada, esperando as equipes entrarem.</td>
+                </tr>
+                <tr>
+                  <td className="left">Boleta</td>
+                  <td className="left">O formulário de decisões do mês.</td>
+                </tr>
+                <tr>
+                  <td className="left">Código da ação</td>
+                  <td className="left">
+                    4 letras do nome da equipe + 3 (ex.: “Os Visionários” vira VISI3). Gerado sozinho, sem repetir.
+                  </td>
+                </tr>
+                <tr>
+                  <td className="left">Cotação</td>
+                  <td className="left">
+                    Valuation ÷ {int(SHARES)} ações. Toda empresa abre capital (IPO) a {money2(IPO_PRICE)}.
+                  </td>
+                </tr>
+                <tr>
+                  <td className="left">Variação</td>
+                  <td className="left">Quanto o valuation (e a cotação) subiu ou caiu em relação ao mês anterior.</td>
+                </tr>
+                <tr>
+                  <td className="left">Índice KarlMoney (IKM)</td>
+                  <td className="left">
+                    Média do valuation das empresas ÷ {money(START_CASH)} × {int(INDEX_BASE)}. Começa em{' '}
+                    {int(INDEX_BASE)} pontos.
+                  </td>
+                </tr>
+                <tr>
+                  <td className="left">Maiores altas e baixas</td>
+                  <td className="left">As 3 ações que mais subiram e as 3 que mais caíram no mês.</td>
+                </tr>
+                <tr>
+                  <td className="left">Plantão</td>
+                  <td className="left">As notícias do mês: eventos em vigor e o dilema.</td>
+                </tr>
+                <tr>
+                  <td className="left">Letreiro</td>
+                  <td className="left">A faixa que corre no topo com o índice e a cotação de cada ação.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A pontuação não muda (veja <a href="#pontos">Pontuação</a>): a cotação só mostra o valuation de outro jeito. Ex.:
+            valuation de R$ 124.000 = cotação de R$ 12,40.
+          </p>
+
+          <h3>Como jogar (explicação rápida)</h3>
+          <p>
+            Quando o pregão do mês 1 abre, cada celular de equipe mostra uma explicação curta, passo a passo, com os botões
+            principais. O organizador vê a explicação dos botões dele ao criar a partida, e o telão passa a explicação
+            sozinho (16 segundos por passo) quando o mês 1 abre. Ela aparece uma vez por aparelho. O botão{' '}
+            <strong>?</strong> no topo (no telão, <strong>Como jogar</strong>) mostra de novo, com o link para este manual.
+          </p>
         </Section>
 
         <Section id="organizador" title="Guia do organizador">
@@ -168,7 +252,8 @@ export default function Manual() {
             </li>
             <li>
               Opcional: abra o link do <strong>Telão</strong> num computador ligado à TV ou ao projetor. Ele mostra o QR
-              code, os eventos, quem já enviou e o ranking.
+              code, o plantão, quem já enviou a boleta, as cotações e o ranking, e passa a explicação do jogo quando o
+              mês 1 abre.
             </li>
             <li>Mostre o QR code ou dite o código de 5 letras. Uma pessoa de cada equipe cria a equipe.</li>
             <li>
@@ -179,22 +264,24 @@ export default function Manual() {
           <h3>Em cada mês</h3>
           <ol>
             <li>
-              No modo manual, escolha o evento e o dilema. Toque em <strong>Começar mês 1</strong> ou{' '}
-              <strong>Abrir mês N</strong>. Todos veem os eventos (e quantos meses faltam) antes de decidir.
+              No modo manual, escolha o evento e o dilema. Toque em <strong>Abrir pregão · mês N</strong>. Todos veem o
+              plantão com os eventos (e quantos meses faltam) antes de decidir.
             </li>
             <li>
-              Acompanhe a lista: quem ainda não enviou aparece primeiro; quem enviou mostra ✓ e o apelido de quem enviou.
+              Acompanhe a lista: quem ainda não enviou a boleta aparece primeiro; quem enviou mostra ✓ e o apelido de
+              quem enviou.
             </li>
             <li>
-              Toque em <strong>Fechar mês</strong>. No mês 1 todas as equipes precisam enviar. Nos outros meses, quem não
+              Toque em <strong>Fechar pregão</strong>. No mês 1 todas as equipes precisam enviar. Nos outros meses, quem não
               enviar repete a decisão anterior, sem empréstimo, investidor, troca de local ou dilema.
             </li>
             <li>
-              O resultado aparece para todos. Em <strong>Relatório por equipe</strong> você vê todos os números, os
+              As cotações, o índice, as maiores altas e baixas e o ranking aparecem para todos. Em{' '}
+              <strong>Relatório por equipe</strong> você vê todos os números, os
               imprevistos e a resposta ao dilema de cada equipe.
             </li>
             <li>
-              Fechou por engano? <strong>Reabrir mês</strong> desfaz o fechamento, as equipes podem corrigir e o mês é
+              Fechou por engano? <strong>Reabrir pregão</strong> desfaz o fechamento, as equipes podem corrigir e o mês é
               calculado de novo. Os imprevistos sorteados continuam os mesmos para as mesmas decisões.
             </li>
           </ol>
@@ -228,20 +315,22 @@ export default function Manual() {
               No mês 1, escolham o <strong>tipo de negócio</strong> (não muda depois) e o <strong>local</strong>.
             </li>
             <li>
-              Todo mês, leiam os eventos e o dilema, preencham as decisões e toquem em <strong>Enviar decisão</strong>.
-              Qualquer celular da equipe pode enviar e alterar até o organizador fechar o mês. Vale o último envio.
+              Todo mês, leiam o plantão (eventos e dilema), preencham a boleta e toquem em{' '}
+              <strong>Enviar boleta</strong>. Qualquer celular da equipe pode enviar e alterar até o organizador fechar o
+              pregão. Vale o último envio.
             </li>
             <li>
               Quando outro celular envia, todos os celulares da equipe recebem a decisão na hora. Se você estiver
               editando, aparece um aviso para ver a decisão enviada ou continuar editando.
             </li>
             <li>
-              Vejam o <strong>resultado do mês</strong> e o ranking. No mês seguinte, abram “Resultado do mês anterior”
+              Vejam a cotação da ação, o <strong>resultado do mês</strong> e o ranking. No mês seguinte, abram “Resultado do mês anterior”
               para decidir melhor.
             </li>
           </ol>
           <p>
-            O botão <strong>?</strong> no topo da tela abre este manual em outra aba, sem sair da partida.
+            O botão <strong>?</strong> no topo da tela mostra de novo a explicação rápida do jogo, com o link para este
+            manual (abre em outra aba, sem sair da partida).
           </p>
         </Section>
 
@@ -824,7 +913,7 @@ caixa líquido = caixa − dívidas`}
               <strong>“Conexão instável”.</strong> Espere a internet voltar; nada se perde, tudo fica salvo no servidor.
             </li>
             <li>
-              <strong>Organizador ficou em “Calculando”.</strong> Toque em <strong>Tentar fechar de novo</strong>. O
+              <strong>Organizador ficou em “Fechando pregão”.</strong> Toque em <strong>Tentar fechar de novo</strong>. O
               resultado é sempre o mesmo para as mesmas decisões.
             </li>
             <li>

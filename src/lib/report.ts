@@ -1,6 +1,7 @@
 import { BUSINESSES, LOCATIONS, QUALITY } from '../engine/config'
 import { EVENTS, eventLabel } from '../engine/events'
 import type { GameState } from '../engine/types'
+import { assignTickers, sharePrice } from './market'
 
 const HEADER = [
   'Mês',
@@ -9,6 +10,7 @@ const HEADER = [
   'Posição',
   'Pontos',
   'Equipe',
+  'Ação',
   'Negócio',
   'Local',
   'Enviou decisão',
@@ -40,6 +42,7 @@ const HEADER = [
   'Dívida',
   'Reputação',
   'Valuation',
+  'Cotação (R$)',
   'Variação valuation (%)',
   'Participação da equipe (%)',
   'Dilema',
@@ -55,6 +58,7 @@ function cell(value: string | number): string {
 
 export function buildCsv(state: GameState): string {
   const lines = [HEADER.join(';')]
+  const tickers = assignTickers(Object.values(state.teams))
   for (const record of state.history) {
     for (const row of record.ranking) {
       const r = record.results[row.teamId]
@@ -67,6 +71,7 @@ export function buildCsv(state: GameState): string {
           row.position,
           row.points,
           r.name,
+          tickers[row.teamId] ?? '',
           BUSINESSES[r.business].label,
           LOCATIONS[r.location].label,
           r.submitted ? 'sim' : 'não',
@@ -98,6 +103,7 @@ export function buildCsv(state: GameState): string {
           r.debt,
           r.reputation,
           r.valuation,
+          sharePrice(r.valuation),
           r.valuationChangePct,
           r.teamShare * 100,
           r.dilemma?.label ?? '',

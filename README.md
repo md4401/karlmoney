@@ -3,7 +3,8 @@
 Jogo web de educação empreendedora. De 2 a 30 equipes administram um negócio por 6 meses, cada uma com
 1 a 5 celulares; o organizador controla a partida pelo próprio celular e o ranking mostra valuation,
 lucro, caixa, reputação e pontos. Eventos com duração, sorte e azar por equipe, seguro e dilemas mensais,
-em modo automático ou manual.
+em modo automático ou manual. Visual de bolsa de valores (código da ação, cotação, Índice KarlMoney, letreiro,
+plantão de notícias e boleta) e explicação passo a passo para equipes, organizador e telão.
 
 - Site: https://karlmoney.vercel.app
 - Manual do jogo: https://karlmoney.vercel.app/manual
@@ -16,6 +17,9 @@ em modo automático ou manual.
   o token do organizador ou da equipe. Celulares conectados de cada equipe via Realtime Presence.
 - **Motor do jogo:** TypeScript puro em `src/engine`. Roda no celular do organizador ao fechar o mês.
   Números do jogo em `config.ts`; eventos em `events.ts`; sorte e azar em `luck.ts`; dilemas em `dilemmas.ts`.
+- **Bolsa:** `src/lib/market.ts` gera códigos das ações, cotações (valuation ÷ 10 mil ações) e o índice;
+  `src/components/Market.tsx` desenha letreiro, gráficos e altas/baixas; `src/components/Intro.tsx` é a
+  explicação passo a passo.
 
 ## Comandos
 

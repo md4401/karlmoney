@@ -3,6 +3,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { DecisionForm, type SavedDecision } from '../components/DecisionForm'
 import { MonthBanner, TeamList } from '../components/GameBits'
+import { Intro, teamSteps, useIntro } from '../components/Intro'
+import { GameTape, StockHeader } from '../components/Market'
 import { HistoryTable, MonthReport } from '../components/MonthReport'
 import { RankingTable } from '../components/RankingTable'
 import { CopyRow, Notice, Panel, Shell, StatusPill } from '../components/ui'
@@ -12,8 +14,9 @@ import { monthContext } from '../engine/game'
 import { defaultDecision, sanitizeDecision } from '../engine/rules'
 import type { Decision } from '../engine/types'
 import { api, type SubmitMeta } from '../lib/api'
-import { clock, points } from '../lib/format'
+import { clock } from '../lib/format'
 import { teamInviteUrl } from '../lib/hostActions'
+import { buildMarket } from '../lib/market'
 import { storage, type Device, type TeamSession } from '../lib/storage'
 import { useGame } from '../lib/useGame'
 import { useTeamPresence, type PresenceMember } from '../lib/usePresence'
@@ -204,6 +207,8 @@ export default function Team() {
   const lastSubmitAt = session ? (teams.find((t) => t.id === session.teamId)?.last_submit_at ?? null) : null
   const me = session && device.nickname ? { deviceId: device.id, nickname: device.nickname } : null
   const presence = useTeamPresence(session?.teamId ?? invite?.teamId ?? null, me)
+  // Explicação do jogo: aparece sozinha quando o pregão abre (uma vez por celular).
+  const intro = useIntro(`team:${code}`, status === 'open' && Boolean(session) && Boolean(device.nickname))
 
   function chooseNickname(nickname: string) {
     const clean = nickname.trim().slice(0, NICKNAME_MAX)
@@ -277,6 +282,16 @@ export default function Team() {
     )
   }
 
+  const market = buildMarket(game.state.history, Object.values(game.state.teams), teams)
+  const tape = <GameTape market={market} teams={teams} highlight={session?.teamId} />
+  const introEl = intro.open && (
+    <Intro
+      label="Como jogar"
+      steps={teamSteps({ dilemmas: game.state.settings.dilemmas, luck: game.state.settings.luck })}
+      onClose={intro.close}
+    />
+  )
+
   const header = (
     <>
       {session && (
@@ -292,7 +307,7 @@ export default function Team() {
 
   if (checkingInvite) {
     return (
-      <Shell right={header}>
+      <Shell right={header} tape={tape}>
         <p className="muted">Verificando o convite…</p>
       </Shell>
     )
@@ -300,7 +315,8 @@ export default function Team() {
 
   if (!session && invite) {
     return (
-      <Shell right={header}>
+      <Shell right={header} tape={tape} onHelp={intro.show}>
+        {introEl}
         <InviteForm
           invite={invite}
           device={device}
@@ -320,7 +336,8 @@ export default function Team() {
   if (!session) {
     const canJoin = game.status === 'lobby' || (game.status === 'open' && game.round === 1)
     return (
-      <Shell right={header}>
+      <Shell right={header} tape={tape} onHelp={intro.show}>
+        {introEl}
         {notice && <Notice kind="info">{notice}</Notice>}
         {canJoin ? (
           <JoinForm
@@ -348,13 +365,15 @@ export default function Team() {
 
   if (!device.nickname) {
     return (
-      <Shell right={header}>
+      <Shell right={header} tape={tape} onHelp={intro.show}>
+        {introEl}
         <NicknamePrompt teamName={session.name} onSave={chooseNickname} />
       </Shell>
     )
   }
 
   const { teamId, token } = session
+  const teamName = session.name
   const myTeam = game.state.teams[teamId] ?? null
   const history = game.state.history
   const record = history.find((h) => h.round === round)
@@ -395,11 +414,20 @@ export default function Team() {
         : defaultDecision())
     return (
       <>
+        <StockHeader
+          market={market}
+          teamId={teamId}
+          name={teamName}
+          business={myTeam?.business}
+          location={myTeam?.location}
+          row={previous?.ranking.find((r) => r.teamId === teamId)}
+          total={previous?.ranking.length}
+        />
         <MonthBanner state={game!.state} round={round} hideDilemma />
         {saved && (
           <Notice kind="ok">
-            Decisão do mês {round} enviada por {saved.by ?? 'um celular da equipe'} às {clock(saved.at)} ✓ Qualquer
-            celular da equipe pode alterar até o organizador fechar o mês.
+            Boleta do mês {round} enviada por {saved.by ?? 'um celular da equipe'} às {clock(saved.at)} ✓ Qualquer
+            celular da equipe pode alterar até o organizador fechar o pregão.
           </Notice>
         )}
         <DecisionForm
@@ -428,7 +456,7 @@ export default function Team() {
                   result={previous.results[teamId]}
                   row={previous.ranking.find((r) => r.teamId === teamId)}
                 />
-                <RankingTable rows={previous.ranking} highlight={teamId} />
+                <RankingTable rows={previous.ranking} highlight={teamId} market={market} round={previous.round} />
               </div>
             </details>
           </Panel>
@@ -440,22 +468,20 @@ export default function Team() {
   function renderResults(final: boolean) {
     return (
       <>
+        <StockHeader
+          market={market}
+          teamId={teamId}
+          name={teamName}
+          business={myResult?.business}
+          location={myResult?.location}
+          row={myRow}
+          total={record?.ranking.length}
+          upTo={round}
+        />
         <Panel
           title={final ? 'Resultado final' : `Resultado do mês ${round}`}
           right={<span className="hint">{eventLabel(record?.event)}</span>}
         >
-          {myRow && (
-            <div className="headline">
-              <div>
-                <div className="big-number">{myRow.position}º</div>
-                <div className="muted">lugar de {record?.ranking.length}</div>
-              </div>
-              <div>
-                <div className="big-number">{points(myRow.points)}</div>
-                <div className="muted">pontos</div>
-              </div>
-            </div>
-          )}
           {myResult ? (
             <MonthReport result={myResult} row={myRow} />
           ) : (
@@ -463,7 +489,7 @@ export default function Team() {
           )}
         </Panel>
         <Panel title="Ranking">
-          <RankingTable rows={record?.ranking ?? []} highlight={teamId} />
+          <RankingTable rows={record?.ranking ?? []} highlight={teamId} market={market} round={round} />
         </Panel>
         {final && (
           <Panel title="Sua evolução">
@@ -475,17 +501,23 @@ export default function Team() {
   }
 
   return (
-    <Shell right={header}>
+    <Shell right={header} tape={tape} onHelp={intro.show}>
+      {introEl}
       {error && <Notice kind="error">Conexão instável: {error}</Notice>}
 
       {game.status === 'lobby' && (
         <>
+          <StockHeader market={market} teamId={teamId} name={teamName} />
           <Panel title="Você está na partida">
-            <p>
-              Equipe <strong>{session.name}</strong>
-            </p>
-            <p className="muted">Aguardando o organizador começar o mês 1.</p>
-            <TeamList teams={teams} round={0} />
+            <div className="stack-sm">
+              <p className="muted">Aguardando o organizador abrir o pregão do mês 1.</p>
+              <button type="button" className="btn block" onClick={intro.show}>
+                Como jogar
+              </button>
+            </div>
+            <div className="top-gap">
+              <TeamList teams={teams} round={0} tickers={market.tickers} />
+            </div>
           </Panel>
           {devices}
         </>
@@ -494,8 +526,8 @@ export default function Team() {
       {game.status === 'open' && renderOpen()}
 
       {game.status === 'closing' && (
-        <Panel title={`Mês ${round}`}>
-          <p className="muted">Calculando os resultados…</p>
+        <Panel title={`Fechando o pregão do mês ${round}`}>
+          <p className="muted">Calculando as cotações…</p>
         </Panel>
       )}
 

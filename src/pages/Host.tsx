@@ -2,6 +2,8 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { EventSettings, MonthBanner, NextMonthControls, QrPanel, TeamList, joinUrl } from '../components/GameBits'
+import { Intro, hostSteps, useIntro } from '../components/Intro'
+import { GameTape, MarketSummary } from '../components/Market'
 import { ReportBrowser } from '../components/MonthReport'
 import { Podium, RankingTable } from '../components/RankingTable'
 import { CopyRow, Notice, Panel, Shell, StatusPill } from '../components/ui'
@@ -21,6 +23,7 @@ import {
   type DilemmaOption,
   type EventOption,
 } from '../lib/hostActions'
+import { buildMarket } from '../lib/market'
 import { downloadCsv } from '../lib/report'
 import { storage } from '../lib/storage'
 import { useGame } from '../lib/useGame'
@@ -36,6 +39,8 @@ export default function Host() {
   const [eventOption, setEventOption] = useState<EventOption>('random')
   const [dilemmaOption, setDilemmaOption] = useState<DilemmaOption>('random')
   const [recovery, setRecovery] = useState<{ name: string; url: string } | null>(null)
+  // A explicação dos botões aparece sozinha quando a partida é criada.
+  const intro = useIntro(`host:${code}`, Boolean(token) && game?.status === 'lobby')
 
   // Link de recuperação do organizador: /host/CODIGO#token
   useEffect(() => {
@@ -83,6 +88,7 @@ export default function Host() {
   const submitted = teams.filter((t) => t.submitted_round === round).length
   const missing = teams.length - submitted
   const origin = window.location.origin
+  const market = buildMarket(g.state.history, Object.values(g.state.teams), teams)
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true)
@@ -110,7 +116,7 @@ export default function Host() {
       round > 1 &&
       missing > 0 &&
       !window.confirm(
-        `${missing} equipe(s) não enviaram. Elas vão repetir a decisão do mês anterior. Fechar o mês ${round} mesmo assim?`,
+        `${missing} equipe(s) não enviaram a boleta. Elas vão repetir a decisão do mês anterior. Fechar o pregão do mês ${round} mesmo assim?`,
       )
     ) {
       return
@@ -119,7 +125,11 @@ export default function Host() {
   }
 
   function reopen() {
-    if (!window.confirm(`Desfazer o fechamento do mês ${round}? As equipes poderão mudar as decisões e o mês será calculado de novo.`)) {
+    if (
+      !window.confirm(
+        `Reabrir o pregão do mês ${round}? As equipes poderão mudar as boletas e o mês será calculado de novo.`,
+      )
+    ) {
       return
     }
     run(() => reopenRound(g, hostToken))
@@ -164,6 +174,8 @@ export default function Host() {
   return (
     <Shell
       wide
+      onHelp={intro.show}
+      tape={<GameTape market={market} teams={teams} />}
       right={
         <>
           <span>{g.code}</span>
@@ -172,6 +184,7 @@ export default function Host() {
         </>
       }
     >
+      {intro.open && <Intro label="Organizador" steps={hostSteps()} onClose={intro.close} finishLabel="Entendi" />}
       {actionError && <Notice kind="error">{actionError}</Notice>}
       {error && <Notice kind="error">Conexão instável: {error}</Notice>}
 
@@ -205,7 +218,14 @@ export default function Host() {
               <QrPanel code={g.code} />
             </Panel>
             <Panel title={`Equipes (${teams.length}/${MAX_TEAMS})`}>
-              <TeamList teams={teams} round={0} onRemove={remove} onRecover={recover} busy={busy} />
+              <TeamList
+                teams={teams}
+                round={0}
+                tickers={market.tickers}
+                onRemove={remove}
+                onRecover={recover}
+                busy={busy}
+              />
               <div className="stack-sm top-gap">
                 {nextControls(1)}
                 <button
@@ -214,7 +234,7 @@ export default function Host() {
                   disabled={busy || teams.length < MIN_TEAMS}
                   onClick={() => openMonth(1)}
                 >
-                  Começar mês 1
+                  Abrir pregão · mês 1
                 </button>
                 {teams.length < MIN_TEAMS && <p className="hint">Mínimo de {MIN_TEAMS} equipes para começar.</p>}
               </div>
@@ -231,7 +251,7 @@ export default function Host() {
         <>
           <MonthBanner state={g.state} round={round} />
           <Panel
-            title={`Mês ${round} · decisões`}
+            title={`Pregão do mês ${round} · boletas`}
             right={
               <span className="mono small-text">
                 {submitted}/{teams.length} enviaram
@@ -245,10 +265,10 @@ export default function Host() {
                 disabled={busy || teams.length === 0 || (round === 1 && missing > 0)}
                 onClick={close}
               >
-                {busy ? 'Calculando…' : `Fechar mês ${round}`}
+                {busy ? 'Fechando pregão…' : `Fechar pregão · mês ${round}`}
               </button>
               {round === 1 && missing > 0 && (
-                <p className="hint">No mês 1 todas as equipes precisam enviar (ou remova a equipe).</p>
+                <p className="hint">No mês 1 todas as equipes precisam enviar a boleta (ou remova a equipe).</p>
               )}
               {round > 1 && missing > 0 && <p className="hint">Quem não enviar repete a decisão do mês anterior.</p>}
             </div>
@@ -256,6 +276,7 @@ export default function Host() {
               <TeamList
                 teams={teams}
                 round={round}
+                tickers={market.tickers}
                 onRemove={round === 1 ? remove : undefined}
                 onRecover={recover}
                 busy={busy}
@@ -271,22 +292,22 @@ export default function Host() {
             </Panel>
           )}
           {previous && (
-            <Panel title={`Ranking após o mês ${previous.round}`}>
-              <RankingTable rows={previous.ranking} />
+            <Panel title={`Ranking após o pregão do mês ${previous.round}`}>
+              <RankingTable rows={previous.ranking} market={market} round={previous.round} />
             </Panel>
           )}
         </>
       )}
 
       {g.status === 'closing' && (
-        <Panel title={`Fechando o mês ${round}`}>
-          <p className="muted">O resultado está sendo calculado. Se a tela ficar parada aqui, tente de novo.</p>
+        <Panel title={`Fechando o pregão do mês ${round}`}>
+          <p className="muted">As cotações estão sendo calculadas. Se a tela ficar parada aqui, tente de novo.</p>
           <div className="actions">
             <button type="button" className="btn primary" disabled={busy} onClick={close}>
               Tentar fechar de novo
             </button>
             <button type="button" className="btn ghost" disabled={busy} onClick={() => run(() => backToOpen(g, hostToken))}>
-              Voltar a aceitar decisões
+              Voltar a aceitar boletas
             </button>
           </div>
         </Panel>
@@ -300,7 +321,7 @@ export default function Host() {
                 <>
                   {nextControls(round + 1)}
                   <button type="button" className="btn primary block" disabled={busy} onClick={() => openMonth(round + 1)}>
-                    Abrir mês {round + 1}
+                    Abrir pregão · mês {round + 1}
                   </button>
                 </>
               ) : (
@@ -314,12 +335,17 @@ export default function Host() {
                 </button>
               )}
               <button type="button" className="btn ghost block" disabled={busy} onClick={reopen}>
-                Reabrir mês {round}
+                Reabrir pregão do mês {round}
               </button>
             </div>
           </Panel>
-          <Panel title={`Resultado do mês ${round}`} right={<span className="hint">{eventLabel(record?.event)}</span>}>
-            {record ? <RankingTable rows={record.ranking} /> : <p className="muted">Sem resultado.</p>}
+          <MarketSummary market={market} round={round} />
+          <Panel title={`Fechamento do pregão · mês ${round}`} right={<span className="hint">{eventLabel(record?.event)}</span>}>
+            {record ? (
+              <RankingTable rows={record.ranking} market={market} round={round} />
+            ) : (
+              <p className="muted">Sem resultado.</p>
+            )}
           </Panel>
           <Panel title="Relatório por equipe">
             <ReportBrowser key={round} history={g.state.history} defaultRound={round} />
@@ -340,8 +366,8 @@ export default function Host() {
           <Panel title="Resultado final">
             {record && (
               <div className="stack">
-                <Podium rows={record.ranking} />
-                <RankingTable rows={record.ranking} />
+                <Podium rows={record.ranking} market={market} />
+                <RankingTable rows={record.ranking} market={market} round={round} />
               </div>
             )}
             <div className="actions no-print">
@@ -361,6 +387,7 @@ export default function Host() {
               </button>
             </div>
           </Panel>
+          <MarketSummary market={market} round={round} />
           <Panel title="Evolução mês a mês">
             <div className="stack">
               {[...g.state.history].reverse().map((h) => (
@@ -368,7 +395,7 @@ export default function Host() {
                   <h4 className="subhead">
                     Mês {h.round} · {eventLabel(h.event)}
                   </h4>
-                  <RankingTable rows={h.ranking} />
+                  <RankingTable rows={h.ranking} market={market} round={h.round} />
                 </div>
               ))}
             </div>
@@ -383,7 +410,7 @@ export default function Host() {
         <Panel className="no-print">
           <details>
             <summary>Equipes ({teams.length}) · links de recuperação</summary>
-            <TeamList teams={teams} round={0} onRecover={recover} busy={busy} />
+            <TeamList teams={teams} round={0} tickers={market.tickers} onRecover={recover} busy={busy} />
           </details>
         </Panel>
       )}

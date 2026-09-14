@@ -64,4 +64,8 @@ export const storage = {
     return { id, nickname: read(local, 'km:nickname') ?? '' }
   },
   setNickname: (nickname: string) => write(local, 'km:nickname', nickname),
+
+  /** A intro aparece sozinha uma vez por aparelho (por partida e por tela). */
+  introSeen: (key: string) => read(local, `km:intro:${key}`) === '1',
+  setIntroSeen: (key: string) => write(local, `km:intro:${key}`, '1'),
 }

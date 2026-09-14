@@ -28,5 +28,8 @@ describe('planilha CSV', () => {
     expect(lines[0].split(';')[0]).toBe('Mês')
     expect(csv).toContain('"Alfa; SA"')
     expect(lines[3]).toContain('Crise econômica')
+    expect(lines[0].split(';')).toContain('Ação')
+    expect(csv).toContain(';ALFA3;')
+    expect(csv).toContain(';BETA3;')
   })
 })
