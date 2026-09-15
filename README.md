@@ -2,7 +2,7 @@
 
 Jogo web de educação empreendedora. De 2 a 30 equipes administram um negócio por 2 a 48 meses (durações
 rápida, média, longa ou personalizada), cada uma com 1 a 5 celulares. O organizador escolhe o modo de jogo
-(Clássico, Alimentação ou Tecnologia, cada um com negócios, eventos e regras próprios), liga um timer opcional em cada mês
+(Clássico, Alimentação, Tecnologia ou Crime, cada um com negócios, eventos e regras próprios), liga um timer opcional em cada mês
 e controla a partida pelo próprio celular. O ritmo se ajusta à duração (rápidas mais fáceis, reta final das
 longas mais difícil) e o ranking mostra valuation, lucro, caixa, reputação e pontos. Eventos com duração, sorte e azar por equipe, seguro e dilemas mensais,
 em modo automático ou manual. Visual de bolsa de valores (código da ação, cotação, Índice KarlMoney, letreiro,
@@ -29,7 +29,7 @@ notícias do mês e formulário de decisões) e explicação passo a passo para 
 npm install
 npm run dev          # site local em http://localhost:5173
 npm test             # testes do motor e da planilha
-npm run balance      # simulação de balanceamento (outro modo: npm run balance -- tecnologia)
+npm run balance      # simulação de balanceamento (outro modo: npm run balance -- crime)
 npm run e2e -- 30    # partida completa com 30 equipes no Supabase real
 npm run build        # checagem de tipos + build de produção
 ```

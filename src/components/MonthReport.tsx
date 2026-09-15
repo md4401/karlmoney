@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BUSINESSES, LOCATIONS, QUALITY } from '../engine/config'
+import { BUSINESSES, CRIME, LOCATIONS, QUALITY } from '../engine/config'
 import { EVENTS, eventLabel } from '../engine/events'
 import type { MonthResult, RankingRow, RoundRecord } from '../engine/types'
 import { int, money, money2, pct, points, share, signedInt, signedMoney, trend } from '../lib/format'
@@ -7,6 +7,8 @@ import { useMode } from '../lib/modeContext'
 import { Line, type Tone } from './ui'
 
 type Row = [label: string, value: string, tone?: Tone]
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /** Reputação 0–100 em estrelas: 72 → "3,6". */
 const starText = (reputation: number) => String(Math.round(reputation / 2) / 10).replace('.', ',')
@@ -31,6 +33,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const food = result.food
   const tech = result.tech
   const subscriptions = tech !== undefined && tech.subscribers + tech.subscribersStart > 0
+  const crime = result.crime
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -99,7 +102,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
         rows={[
           ['Receita', money(result.revenue), 'up'],
           extraRevenue > 0 && ['Receita extra', money(extraRevenue), 'up'],
-          ['Impostos', money(-result.taxes)],
+          crime === undefined && ['Impostos', money(-result.taxes)],
           [biz.spaceLabel, money(-result.rent)],
           ['Salários', money(-result.salaries)],
           [biz.hasStock ? 'Mercadoria' : 'Custo variável', money(-result.goods)],
@@ -108,10 +111,57 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           result.relocationFee > 0 && ['Troca de local', money(-result.relocationFee)],
           insuranceCost > 0 && ['Seguro', money(-insuranceCost)],
           food !== undefined && food.appFee > 0 && ['Taxa dos apps', money(-food.appFee)],
+          crime !== undefined &&
+            crime.bribe + crime.security + (crime.attack?.cost ?? 0) > 0 && [
+              'Propina, seguranças e ataque',
+              money(-(crime.bribe + crime.security + (crime.attack?.cost ?? 0))),
+            ],
           eventCosts !== 0 && ['Imprevistos e dilema', money(-eventCosts), eventCosts > 0 ? 'down' : 'up'],
           ['Lucro / prejuízo', signedMoney(result.profit), result.profit >= 0 ? 'up' : 'down'],
         ]}
       />
+      {crime && (
+        <Section
+          title="Submundo"
+          rows={[
+            ['Dinheiro sujo no início', money(crime.dirtyStart)],
+            crime.coveredByClean > 0 && ['Prejuízo pago com caixa limpo', money(-crime.coveredByClean), 'down'],
+            crime.frontCost > 0 && [`Fachada: ${CRIME.fronts[crime.front].label}`, money(-crime.frontCost)],
+            crime.laundered > 0 && ['Lavado', `${money(crime.laundered)} (taxa ${money(crime.launderFee)})`, 'up'],
+            crime.raid && [
+              'Batida policial',
+              `apreenderam ${money(crime.confiscated)}${
+                crime.seizedStock > 0 ? ` e ${int(crime.seizedStock)} do estoque` : ''
+              } · advogado ${money(crime.raidFine)}`,
+              'down',
+            ],
+            crime.bribe > 0 && [
+              'Propina',
+              crime.bribeReported ? `${money(crime.bribe)} · denunciada` : money(crime.bribe),
+              crime.bribeReported ? 'down' : undefined,
+            ],
+            crime.security > 0 && ['Seguranças', money(crime.security)],
+            crime.attack !== null && [
+              'Ataque',
+              crime.attack.noRivals
+                ? 'sem rivais no local'
+                : `${plural(crime.attack.wins, 'vitória', 'vitórias')}, ${plural(crime.attack.losses, 'derrota', 'derrotas')}`,
+              crime.attack.wins > crime.attack.losses ? 'up' : crime.attack.losses > 0 ? 'down' : undefined,
+            ],
+            crime.defended + crime.lostDefense > 0 && [
+              'Ataques recebidos',
+              `defendeu ${crime.defended} · perdeu ${crime.lostDefense}`,
+              crime.lostDefense > 0 ? 'down' : 'up',
+            ],
+            ['Dinheiro sujo no fim', money(crime.dirty), 'strong'],
+            [
+              'Atenção da polícia',
+              `${crime.heatStart} → ${crime.heat}`,
+              crime.heat > crime.heatStart ? 'down' : crime.heat < crime.heatStart ? 'up' : undefined,
+            ],
+          ]}
+        />
+      )}
       <Section
         title="Caixa e dívida"
         rows={[

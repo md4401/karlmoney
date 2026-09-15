@@ -1,4 +1,4 @@
-import type { BusinessId, GameSettings, Intensity, LocationId, Quality, TimerSettings } from './types'
+import type { BusinessId, FrontId, GameSettings, Intensity, LocationId, Quality, TimerSettings } from './types'
 
 export const MIN_TEAMS = 2
 /** Precisa bater com o limite em `join_game` (supabase/migrations). */
@@ -101,6 +101,65 @@ export const TECH = {
   devCapitalized: 0.5,
 }
 
+/** Modo Crime: polícia, dinheiro sujo, propina e guerra de território. */
+export const CRIME = {
+  startHeat: 10,
+  /** Atenção que cai sozinha por mês. */
+  heatDecay: 5,
+  /** Divulgação chama atenção: +1 a cada R$ 2.500 de marketing. */
+  marketingHeatPer: 2500,
+  /** Chance de batida = (atenção − 20) ÷ 100 × intensidade × eventos, no máximo 60%. */
+  raidFrom: 20,
+  maxRaidChance: 0.6,
+  /** Batida: capacidade −30% no mês, apreensão do dinheiro sujo e do estoque, advogado e respeito −5. */
+  raidCapacity: 0.7,
+  raidSeize: 0.5,
+  raidSeizeMin: 0.2,
+  raidLawyer: 3000,
+  raidRespect: -5,
+  /** Depois da batida a polícia alivia. */
+  raidHeatDrop: 25,
+  /** Seguranças: cada R$ 2.000 no mês reduzem a apreensão em 5 p.p. (até 20%). */
+  securityStep: 2000,
+  securityStepSeize: 0.05,
+  maxSecurity: 100_000,
+  /** Propina: cada R$ 250 tiram 1 de atenção (até 30). Risco de denúncia: 5% + 1 p.p. a cada R$ 200 (até 40%). */
+  bribePerHeat: 250,
+  maxBribeHeat: 30,
+  bribeRiskBase: 0.05,
+  bribeRiskPer: 200,
+  maxBribeRisk: 0.4,
+  maxBribe: 50_000,
+  reportHeat: 15,
+  reportRespect: -3,
+  /** Ataque aos rivais do território. */
+  attackCost: 5000,
+  attackHeat: 12,
+  attackedHeat: 3,
+  winBase: 0.5,
+  winSecurityScale: 20_000,
+  winRespectScale: 200,
+  minWin: 0.2,
+  maxWin: 0.8,
+  /** Quem perde a defesa: procura −25% no mês. Quem vence: +12% por vitória (até +36%). */
+  loserDemand: 0.25,
+  winnerDemand: 0.12,
+  maxWinnerDemand: 0.36,
+  winRespect: 3,
+  lossRespect: -4,
+  defendRespect: 2,
+  lostDefenseRespect: -3,
+  /** Dinheiro sujo vale metade no valuation e não entra no caixa dos pontos. */
+  dirtyValue: 0.5,
+  fronts: {
+    nenhuma: { label: 'Sem fachada (doleiro)', cost: 0, capacity: 8000, fee: 0.35 },
+    lavajato: { label: 'Lava-jato', cost: 12_000, capacity: 15_000, fee: 0.15 },
+    bistro: { label: 'Restaurante de fachada', cost: 25_000, capacity: 35_000, fee: 0.12 },
+    cambio: { label: 'Casa de câmbio', cost: 45_000, capacity: 80_000, fee: 0.1 },
+  } as Record<FrontId, { label: string; cost: number; capacity: number; fee: number }>,
+  frontOrder: ['nenhuma', 'lavajato', 'bistro', 'cambio'] as FrontId[],
+}
+
 export const FIRST_DILEMMA_ROUND = 2
 /** Reformas somadas aumentam a procura em no máximo 25%. */
 export const MAX_BONUS_ATTRACTION = 1.25
@@ -189,6 +248,8 @@ export interface BusinessConfig {
   devEffort?: number
   /** Tecnologia: procura extra no primeiro mês de vendas. */
   launchBoost?: number
+  /** Crime: atenção da polícia que o negócio atrai por mês (× movimento em relação à procura base). */
+  heat?: number
 }
 
 const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
@@ -561,6 +622,144 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     ramp: [0.7, 0.85, 1, 1, 1, 1],
     volatility: 0.04,
   },
+  trafico: {
+    id: 'trafico',
+    label: 'Ponto de tráfico',
+    unitLabel: 'clientes',
+    spaceLabel: 'Ponto',
+    online: false,
+    refPrice: 70,
+    baseDemand: 500,
+    unitCost: 18,
+    hasStock: true,
+    stockLoss: 0.1,
+    salary: 2500,
+    capacityPerEmployee: 300,
+    maxEmployees: 30,
+    setupCost: 8000,
+    space: { kind: 'rent', mult: 0.4 },
+    relocationFee: 3000,
+    revenueMultiple: 0.05,
+    profitMultiple: 1.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.15,
+    heat: 9,
+  },
+  cassino: {
+    id: 'cassino',
+    label: 'Cassino clandestino',
+    unitLabel: 'apostadores',
+    spaceLabel: 'Aluguel do salão',
+    online: false,
+    refPrice: 180,
+    baseDemand: 260,
+    unitCost: 60,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 3500,
+    capacityPerEmployee: 70,
+    maxEmployees: 30,
+    setupCost: 35_000,
+    space: { kind: 'rent', mult: 1.3 },
+    relocationFee: 8000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2,
+    ramp: [0.7, 0.85, 1, 1, 1, 1],
+    volatility: 0.15,
+    heat: 6,
+  },
+  bar_clandestino: {
+    id: 'bar_clandestino',
+    label: 'Bar clandestino',
+    unitLabel: 'clientes',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 30,
+    baseDemand: 1100,
+    unitCost: 11,
+    hasStock: true,
+    stockLoss: 0.6,
+    salary: 2600,
+    capacityPerEmployee: 450,
+    maxEmployees: 30,
+    setupCost: 14_000,
+    space: { kind: 'rent', mult: 0.8 },
+    relocationFee: 5000,
+    revenueMultiple: 0.08,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.06,
+    heat: 4,
+  },
+  contrabando: {
+    id: 'contrabando',
+    label: 'Contrabando',
+    unitLabel: 'clientes',
+    spaceLabel: 'Galpão',
+    online: false,
+    refPrice: 110,
+    baseDemand: 330,
+    unitCost: 48,
+    hasStock: true,
+    stockLoss: 0.05,
+    salary: 3000,
+    capacityPerEmployee: 110,
+    maxEmployees: 30,
+    setupCost: 18_000,
+    space: { kind: 'rent', mult: 0.6 },
+    relocationFee: 4000,
+    revenueMultiple: 0.06,
+    profitMultiple: 2,
+    ramp: STANDARD_RAMP,
+    volatility: 0.12,
+    heat: 6,
+  },
+  agiotagem: {
+    id: 'agiotagem',
+    label: 'Agiotagem',
+    unitLabel: 'empréstimos',
+    spaceLabel: 'Escritório',
+    online: false,
+    refPrice: 250,
+    baseDemand: 160,
+    unitCost: 70,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 3800,
+    capacityPerEmployee: 45,
+    maxEmployees: 30,
+    setupCost: 25_000,
+    space: { kind: 'rent', mult: 0.4 },
+    relocationFee: 4000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.2,
+    ramp: [0.7, 0.85, 1, 1, 1, 1],
+    volatility: 0.08,
+    heat: 5,
+  },
+  desmanche: {
+    id: 'desmanche',
+    label: 'Desmanche de carros',
+    unitLabel: 'carros',
+    spaceLabel: 'Galpão',
+    online: false,
+    refPrice: 800,
+    baseDemand: 55,
+    unitCost: 300,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 3400,
+    capacityPerEmployee: 12,
+    maxEmployees: 30,
+    setupCost: 22_000,
+    space: { kind: 'rent', mult: 0.5 },
+    relocationFee: 5000,
+    revenueMultiple: 0.07,
+    profitMultiple: 2.2,
+    ramp: STANDARD_RAMP,
+    volatility: 0.1,
+    heat: 6,
+  },
 }
 
 export interface LocationConfig {
@@ -573,6 +772,8 @@ export interface LocationConfig {
   qualitySensitivity: number
   loyalty: number
   volatility: number
+  /** Crime: atenção da polícia que o local soma por mês. */
+  heat?: number
 }
 
 export const LOCATIONS: Record<LocationId, LocationConfig> = {
@@ -653,9 +854,95 @@ export const LOCATIONS: Record<LocationId, LocationConfig> = {
     loyalty: 1.2,
     volatility: 0.06,
   },
+  porto: {
+    id: 'porto',
+    label: 'Zona portuária',
+    online: false,
+    movement: 1,
+    rent: 3000,
+    priceSensitivity: 1.1,
+    qualitySensitivity: 0.8,
+    loyalty: 0.8,
+    volatility: 0.08,
+    heat: 1,
+  },
+  centro_velho: {
+    id: 'centro_velho',
+    label: 'Centro velho',
+    online: false,
+    movement: 1.3,
+    rent: 3500,
+    priceSensitivity: 1.4,
+    qualitySensitivity: 0.7,
+    loyalty: 0.8,
+    volatility: 0.05,
+    heat: 2,
+  },
+  vida_noturna: {
+    id: 'vida_noturna',
+    label: 'Rua da vida noturna',
+    online: false,
+    movement: 1.2,
+    rent: 5000,
+    priceSensitivity: 0.9,
+    qualitySensitivity: 1.1,
+    loyalty: 0.6,
+    volatility: 0.1,
+    heat: 2,
+  },
+  zona_nobre: {
+    id: 'zona_nobre',
+    label: 'Bairro nobre',
+    online: false,
+    movement: 0.8,
+    rent: 8000,
+    priceSensitivity: 0.6,
+    qualitySensitivity: 1.4,
+    loyalty: 1.2,
+    volatility: 0.05,
+    heat: 3,
+  },
+  industrial: {
+    id: 'industrial',
+    label: 'Zona industrial',
+    online: false,
+    movement: 0.7,
+    rent: 1500,
+    priceSensitivity: 1.2,
+    qualitySensitivity: 0.8,
+    loyalty: 1,
+    volatility: 0.04,
+    heat: 0,
+  },
+  fronteira: {
+    id: 'fronteira',
+    label: 'Estrada da fronteira',
+    online: false,
+    movement: 0.8,
+    rent: 1200,
+    priceSensitivity: 1.3,
+    qualitySensitivity: 0.7,
+    loyalty: 0.7,
+    volatility: 0.12,
+    heat: 1,
+  },
 }
 
-export const LOCATION_IDS: LocationId[] = ['shopping', 'centro', 'bairro', 'universidade', 'turistica', 'online', 'apps']
+export const LOCATION_IDS: LocationId[] = [
+  'shopping',
+  'centro',
+  'bairro',
+  'universidade',
+  'turistica',
+  'online',
+  'apps',
+  'porto',
+  'centro_velho',
+  'vida_noturna',
+  'zona_nobre',
+  'industrial',
+  'fronteira',
+]
 
 export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> = {
   cafeteria: { shopping: 1.1, centro: 1.2, bairro: 0.9, universidade: 1.3, turistica: 1.1 },
@@ -674,4 +961,10 @@ export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> =
   games: { online: 1 },
   eletronicos: { shopping: 1.4, centro: 1.2, bairro: 0.6, universidade: 0.9 },
   assistencia: { shopping: 0.8, centro: 1.2, bairro: 1.3, universidade: 1.1 },
+  trafico: { porto: 1, centro_velho: 1.3, vida_noturna: 1.4, zona_nobre: 1.1, industrial: 0.7, fronteira: 0.8 },
+  cassino: { porto: 0.7, centro_velho: 0.9, vida_noturna: 1.3, zona_nobre: 1.5 },
+  bar_clandestino: { porto: 1, centro_velho: 1.2, vida_noturna: 1.5, zona_nobre: 0.9, industrial: 0.8 },
+  contrabando: { porto: 1.5, centro_velho: 1.1, industrial: 1, fronteira: 1.4 },
+  agiotagem: { porto: 0.9, centro_velho: 1.4, vida_noturna: 0.9, industrial: 1.1, fronteira: 0.8 },
+  desmanche: { porto: 1.1, centro_velho: 0.8, industrial: 1.5, fronteira: 1.2 },
 }

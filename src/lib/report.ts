@@ -1,4 +1,4 @@
-import { BUSINESSES, LOCATIONS, QUALITY } from '../engine/config'
+import { BUSINESSES, CRIME, LOCATIONS, QUALITY } from '../engine/config'
 import { EVENTS, eventLabel } from '../engine/events'
 import { modeConfig } from '../engine/modes'
 import type { GameState } from '../engine/types'
@@ -60,6 +60,17 @@ const HEADER = [
   'Assinantes',
   'Cancelaram',
   'Novos assinantes',
+  'Dinheiro sujo',
+  'Lavado',
+  'Taxa da lavagem',
+  'Fachada',
+  'Atenção da polícia',
+  'Batida',
+  'Apreendido',
+  'Propina',
+  'Propina denunciada',
+  'Seguranças',
+  'Ataque (vitórias/derrotas)',
 ]
 
 function cell(value: string | number): string {
@@ -132,6 +143,17 @@ export function buildCsv(state: GameState): string {
           r.tech?.subscribers ?? '',
           r.tech?.cancelled ?? '',
           r.tech?.newSubscribers ?? '',
+          r.crime?.dirty ?? '',
+          r.crime?.laundered ?? '',
+          r.crime?.launderFee ?? '',
+          r.crime ? CRIME.fronts[r.crime.front].label : '',
+          r.crime?.heat ?? '',
+          r.crime ? (r.crime.raid ? 'sim' : 'não') : '',
+          r.crime?.confiscated ?? '',
+          r.crime?.bribe ?? '',
+          r.crime ? (r.crime.bribeReported ? 'sim' : 'não') : '',
+          r.crime?.security ?? '',
+          r.crime?.attack && !r.crime.attack.noRivals ? `${r.crime.attack.wins}/${r.crime.attack.losses}` : '',
         ]
           .map(cell)
           .join(';'),

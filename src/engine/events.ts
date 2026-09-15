@@ -34,6 +34,17 @@ export interface GameEvent {
   serverMult?: number
   /** Tecnologia: cancelamento das assinaturas. */
   churnMult?: number
+  /** Crime: soma na atenção da polícia no mês. */
+  heatAdd?: number
+  /** Crime: chance de batida. */
+  raidMult?: number
+  /** Crime: risco de a propina ser denunciada e quanto ela tira de atenção. */
+  bribeRiskMult?: number
+  bribeEffectMult?: number
+  /** Crime: soma na taxa da lavagem (0,1 = +10 p.p.). */
+  launderFeeAdd?: number
+  /** Crime: efeito dos ataques na procura. */
+  warMult?: number
 }
 
 export const EVENTS: Record<EventId, GameEvent> = {
@@ -375,6 +386,96 @@ export const EVENTS: Record<EventId, GameEvent> = {
     demandBusiness: { games: 0.8, app: 0.85, saas: 0.9, assistencia: 1.2 },
     churnMult: 1.2,
   },
+  // Crime
+  operacao_policial: {
+    id: 'operacao_policial',
+    label: 'Operação policial na cidade',
+    duration: 2,
+    effects: 'Chance de batida ×2',
+    raidMult: 2,
+  },
+  delegado_novo: {
+    id: 'delegado_novo',
+    label: 'Delegado novo e linha-dura',
+    duration: 3,
+    effects: 'Propina: risco de denúncia ×2 e metade do efeito',
+    bribeRiskMult: 2,
+    bribeEffectMult: 0.5,
+  },
+  eleicao: {
+    id: 'eleicao',
+    label: 'Ano de eleição',
+    duration: 2,
+    effects: 'Polícia ocupada: atenção −5 por mês para todos',
+    heatAdd: -5,
+  },
+  guerra_faccoes: {
+    id: 'guerra_faccoes',
+    label: 'Guerra entre facções',
+    duration: 2,
+    effects: 'Procura de todos −10% · ataques mudam 50% mais a procura',
+    demandAll: 0.9,
+    warMult: 1.5,
+  },
+  apreensao_porto: {
+    id: 'apreensao_porto',
+    label: 'Apreensão no porto',
+    duration: 1,
+    effects: 'Contrabando: mercadoria +40% · procura na zona portuária −20%',
+    costBusiness: { contrabando: 1.4 },
+    demandLocation: { porto: 0.8 },
+  },
+  carnaval: {
+    id: 'carnaval',
+    label: 'Carnaval',
+    duration: 1,
+    effects: 'Procura: bar clandestino +40% · cassino +30% · ponto de tráfico +30% · rua da vida noturna +20%',
+    demandBusiness: { bar_clandestino: 1.4, cassino: 1.3, trafico: 1.3 },
+    demandLocation: { vida_noturna: 1.2 },
+  },
+  receita_federal: {
+    id: 'receita_federal',
+    label: 'Receita Federal de olho',
+    duration: 2,
+    effects: 'Taxa da lavagem +10 p.p.',
+    launderFeeAdd: 0.1,
+  },
+  fronteira_fechada: {
+    id: 'fronteira_fechada',
+    label: 'Fronteira fechada',
+    duration: 2,
+    effects: 'Procura na estrada da fronteira −40% · contrabando: mercadoria +25%',
+    demandLocation: { fronteira: 0.6 },
+    costBusiness: { contrabando: 1.25 },
+  },
+  milicia: {
+    id: 'milicia',
+    label: 'Milícia cobra pedágio',
+    duration: 2,
+    effects: 'Aluguel dos pontos +30%',
+    rentMult: 1.3,
+  },
+  informante: {
+    id: 'informante',
+    label: 'Informante solto na cidade',
+    duration: 1,
+    effects: 'Atenção da polícia +8 para todos',
+    heatAdd: 8,
+  },
+  moda_carros: {
+    id: 'moda_carros',
+    label: 'Peças de carro em falta',
+    duration: 2,
+    effects: 'Procura: desmanche de carros +30%',
+    demandBusiness: { desmanche: 1.3 },
+  },
+  calote: {
+    id: 'calote',
+    label: 'Onda de calotes',
+    duration: 1,
+    effects: 'Agiotagem: custo por empréstimo (calotes) +40%',
+    costBusiness: { agiotagem: 1.4 },
+  },
 }
 
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[]
@@ -445,6 +546,13 @@ export interface Modifiers {
   appFeeAdd: number
   /** Tecnologia: multiplicador do cancelamento. */
   churn: number
+  /** Crime: soma na atenção, chance de batida, propina, lavagem e ataques. */
+  heat: number
+  raid: number
+  bribeRisk: number
+  bribeEffect: number
+  launderFeeAdd: number
+  war: number
 }
 
 /** Junta os efeitos dos eventos ativos para uma equipe, já com a intensidade da partida. */
@@ -471,6 +579,12 @@ export function modifiersFor(
     appDemand: 1,
     appFeeAdd: 0,
     churn: 1,
+    heat: 0,
+    raid: 1,
+    bribeRisk: 1,
+    bribeEffect: 1,
+    launderFeeAdd: 0,
+    war: 1,
   }
   for (const ev of events) {
     mods.demand *= scale(ev.demandAll) * scale(ev.demandBusiness?.[business]) * scale(ev.demandLocation?.[location])
@@ -485,6 +599,12 @@ export function modifiersFor(
     mods.appDemand *= scale(ev.appDemandMult)
     mods.appFeeAdd += (ev.appFeeAdd ?? 0) * k
     mods.churn *= scale(ev.churnMult)
+    mods.heat += (ev.heatAdd ?? 0) * k
+    mods.raid *= scale(ev.raidMult)
+    mods.bribeRisk *= scale(ev.bribeRiskMult)
+    mods.bribeEffect *= scale(ev.bribeEffectMult)
+    mods.launderFeeAdd += (ev.launderFeeAdd ?? 0) * k
+    mods.war *= scale(ev.warMult)
     if (ev.reputation && (!ev.reputation.businesses || ev.reputation.businesses.includes(business))) {
       mods.reputation += Math.round((ev.reputation.byQuality[quality] ?? 0) * k)
     }

@@ -6,6 +6,7 @@ import {
   BANK_RATE,
   BUSINESSES,
   CITY_BASE_TEAMS,
+  CRIME,
   CROSS_TYPE_FLOOR,
   CROSS_TYPE_PENALTY,
   DELIVERY_APPS,
@@ -68,6 +69,12 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   games: ['Lançamento com procura extra e margem boa', 'Mais tempo de desenvolvimento; vendas oscilam muito'],
   eletronicos: ['Venda de valor alto; estoque quase não perde valor', 'Mercadoria cara e margem apertada'],
   assistencia: ['Sem estoque e com cliente fiel no bairro', 'Cresce devagar no começo'],
+  trafico: ['Margem alta e muita procura na vida noturna', 'Chama muita atenção da polícia'],
+  cassino: ['Apostador gasta muito no bairro nobre', 'Investimento e aluguel altos'],
+  bar_clandestino: ['Chama pouca atenção da polícia', 'Margem menor; bebida que sobra estraga'],
+  contrabando: ['Mercadoria procurada no porto e na fronteira', 'Estoque caro e atenção alta'],
+  agiotagem: ['Sem estoque e com cliente que volta', 'Calotes custam caro'],
+  desmanche: ['Cada carro vale muito', 'Poucos carros por funcionário'],
 }
 
 const TOC: [string, string][] = [
@@ -107,6 +114,61 @@ function spaceText(id: BusinessId): string {
 }
 
 const intensities = Object.entries(INTENSITY) as [Intensity, { label: string; factor: number }][]
+
+/** Números das regras especiais do modo Crime. */
+function CrimeNumbers() {
+  return (
+    <>
+      <div className="formula">
+        {`atenção da polícia (0 a 100, começa em ${CRIME.startHeat}), a cada mês:
+  + atenção do negócio × (atendidos ÷ procura base, de 0,3 a 2) + atenção do local
+  + marketing ÷ ${int(CRIME.marketingHeatPer)} + ${CRIME.attackHeat} se atacou + ${CRIME.attackedHeat} por ataque recebido + eventos − ${CRIME.heatDecay}
+  − propina ÷ ${CRIME.bribePerHeat} (até ${CRIME.maxBribeHeat}) · denunciada: +${CRIME.reportHeat} e respeito ${CRIME.reportRespect}
+    risco de denúncia = ${pct(CRIME.bribeRiskBase)} + 1 ponto a cada R$ ${CRIME.bribeRiskPer} de propina (até ${pct(CRIME.maxBribeRisk)})
+  − ${CRIME.raidHeatDrop} depois de uma batida
+batida: chance = (atenção no começo do mês − ${CRIME.raidFrom}) ÷ 100 × intensidade × eventos (até ${pct(CRIME.maxRaidChance)})
+  capacidade −${pct(1 - CRIME.raidCapacity)} · apreende ${pct(CRIME.raidSeize)} do dinheiro sujo não lavado e do estoque
+  (−${pct(CRIME.securityStepSeize)} a cada ${money(CRIME.securityStep)} de seguranças, até ${pct(CRIME.raidSeizeMin)}) · advogado ${money(CRIME.raidLawyer)} · respeito ${CRIME.raidRespect}
+dinheiro sujo = sujo anterior + lucro do mês (prejuízo sai do caixa limpo; não há impostos nem seguro)
+lavagem = menor valor entre o pedido, o sujo e o limite da fachada; o caixa recebe o lavado − a taxa
+valuation: dinheiro sujo conta ${pct(CRIME.dirtyValue)}; nos pontos, o caixa é só o limpo
+ataque: ${money(CRIME.attackCost)}; contra cada rival do mesmo local, chance de vencer =
+  ${pct(CRIME.winBase)} + (seus seguranças − dele) ÷ ${int(CRIME.winSecurityScale)} + (seu respeito − dele) ÷ ${CRIME.winRespectScale} (de ${pct(CRIME.minWin)} a ${pct(CRIME.maxWin)})
+  vencer: procura +${pct(CRIME.winnerDemand)} por rival (até +${pct(CRIME.maxWinnerDemand)}) e respeito +${CRIME.winRespect}; o rival perde ${pct(CRIME.loserDemand)} da procura e ${Math.abs(CRIME.lostDefenseRespect)} de respeito
+  perder: respeito ${CRIME.lossRespect}; o rival ganha ${CRIME.defendRespect}`}
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Fachada</th>
+              <th>Preço</th>
+              <th>Lava por mês</th>
+              <th>Taxa</th>
+            </tr>
+          </thead>
+          <tbody>
+            {CRIME.frontOrder.map((id) => (
+              <tr key={id}>
+                <td className="left">
+                  <strong>{CRIME.fronts[id].label}</strong>
+                </td>
+                <td>{CRIME.fronts[id].cost ? money(CRIME.fronts[id].cost) : '—'}</td>
+                <td>{money(CRIME.fronts[id].capacity)}</td>
+                <td>{pct(CRIME.fronts[id].fee)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Atenção por mês de cada negócio:{' '}
+        {MODES.crime.businesses.map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].heat ?? 0}`).join(' · ')}
+        . Trocar de fachada vende a antiga pela metade do preço.
+      </p>
+    </>
+  )
+}
 
 /** Números das regras especiais do modo Tecnologia. */
 function TechNumbers() {
@@ -272,6 +334,7 @@ export default function Manual() {
                 </ul>
                 {id === 'alimentacao' && <FoodNumbers />}
                 {id === 'tecnologia' && <TechNumbers />}
+                {id === 'crime' && <CrimeNumbers />}
               </div>
             )
           })}
@@ -885,7 +948,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
 
           <h3>Seguro</h3>
           <p>
-            Todo mês a equipe pode contratar seguro. Ele custa 1,5% do investimento inicial por mês e cobre{' '}
+            Todo mês a equipe pode contratar seguro (menos no modo Crime). Ele custa 1,5% do investimento inicial por mês e cobre{' '}
             {pct(INSURANCE_COVERAGE)} do prejuízo com <strong>equipamento quebrado</strong> e{' '}
             <strong>furto no estoque</strong>. Multas, demissões e avaliações ruins não são cobertas. Costuma valer mais a
             pena na intensidade forte e em negócios com equipamento caro.

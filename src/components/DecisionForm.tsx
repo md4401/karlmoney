@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   AFFINITY,
   BUSINESSES,
+  CRIME,
   INSURANCE_COVERAGE,
   LOCATIONS,
   PRICE_RATIO_MAX,
@@ -14,7 +15,14 @@ import { dilemmaDef, dilemmaNumbers } from '../engine/dilemmas'
 import type { MonthContext } from '../engine/game'
 import { modeConfig } from '../engine/modes'
 import { previewMonth } from '../engine/preview'
-import { allowedLocations, defaultDecision, devEffortFor, lastFinancingRound, spaceCost } from '../engine/rules'
+import {
+  allowedLocations,
+  defaultDecision,
+  devEffortFor,
+  frontUpgradeCost,
+  lastFinancingRound,
+  spaceCost,
+} from '../engine/rules'
 import type { Decision, MonthResult, TeamState } from '../engine/types'
 import { clock, int, money, money2, share, signedMoney } from '../lib/format'
 import { Line, Notice, NumberField, Panel, Segmented } from './ui'
@@ -49,9 +57,22 @@ interface Props {
   onSubmit: (decision: Decision) => Promise<string>
   /** O tempo do mês acabou: não dá mais para enviar. */
   locked?: boolean
+  /** Crime: as outras empresas da partida (para contar os rivais do local). */
+  others?: TeamState[]
 }
 
-export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastResult, onSubmit, locked }: Props) {
+export function DecisionForm({
+  round,
+  team,
+  ctx,
+  initial,
+  saved,
+  deviceId,
+  lastResult,
+  onSubmit,
+  locked,
+  others = [],
+}: Props) {
   const [draft, setDraft] = useState<Decision>(initial)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
@@ -64,6 +85,9 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
   const decision = preview.decision
   const biz = BUSINESSES[decision.business]
   const mode = modeConfig(ctx.settings.mode)
+  const crime = mode.mechanics.crime === true
+  const currentFront = team?.front ?? 'nenhuma'
+  const rivals = others.filter((t) => t.location === decision.location).length
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
   const numbers = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
 
@@ -270,6 +294,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
             {lastResult.tech && lastResult.tech.subscribers > 0
               ? ` · assinantes ${int(lastResult.tech.subscribers)} (cancelaram ${int(lastResult.tech.cancelled)})`
               : ''}
+            {lastResult.crime ? ` · atenção ${lastResult.crime.heat}${lastResult.crime.raid ? ' · teve batida' : ''}` : ''}
           </p>
         )}
         <div className="fields">
@@ -327,6 +352,110 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
           />
         </div>
       </Panel>
+
+      {crime && (
+        <Panel title="Polícia" right={<span className="hint">Atenção {int(preview.heat)}/100</span>}>
+          <div
+            className={`heat-bar ${preview.heat >= 60 ? 'danger' : preview.heat >= 35 ? 'warn' : ''}`}
+            aria-hidden
+          >
+            <i style={{ width: `${preview.heat}%` }} />
+          </div>
+          <p className="hint">
+            Chance de batida neste mês: {percent(preview.raidChance)}. Na batida, a capacidade cai 30%, a polícia leva{' '}
+            {percent(preview.seizeShare)} do dinheiro sujo que não foi lavado e do estoque, o advogado custa{' '}
+            {money(CRIME.raidLawyer)} e o respeito cai 5. Negócio grande, divulgação e ataques aumentam a atenção.
+          </p>
+          <div className="fields">
+            <NumberField
+              label="Propina"
+              prefix="R$"
+              step={500}
+              value={draft.bribe}
+              onChange={(bribe) => update({ bribe })}
+              hint={
+                decision.bribe > 0
+                  ? `Tira ${int(preview.bribeHeat)} de atenção · risco de denúncia ${percent(preview.bribeRisk)} (atenção +${CRIME.reportHeat} e respeito −3)`
+                  : `Cada ${money(CRIME.bribePerHeat)} tira 1 de atenção; quanto maior a propina, maior o risco de denúncia.`
+              }
+            />
+            <NumberField
+              label="Seguranças"
+              prefix="R$"
+              step={1000}
+              value={draft.security}
+              onChange={(security) => update({ security })}
+              hint={`Cada ${money(CRIME.securityStep)} reduz a apreensão em 5 pontos (até 20%) e ajuda a vencer ataques e defesas.`}
+            />
+          </div>
+        </Panel>
+      )}
+
+      {crime && (
+        <Panel title="Dinheiro sujo" right={<span className="hint">{money(preview.dirtyCash)} sujos</span>}>
+          <p className="hint">
+            O lucro do crime vira dinheiro sujo: não entra no caixa nem nos pontos até ser lavado e vale metade no
+            valuation. Prejuízo sai do caixa limpo.
+          </p>
+          <div className="field">
+            <span className="field-label">Empresa de fachada</span>
+            <div className="cards">
+              {CRIME.frontOrder.map((id) => {
+                const f = CRIME.fronts[id]
+                const below = CRIME.frontOrder.indexOf(id) < CRIME.frontOrder.indexOf(currentFront)
+                return (
+                  <button
+                    type="button"
+                    key={id}
+                    className={`card-option ${decision.front === id ? 'active' : ''}`}
+                    disabled={below}
+                    onClick={() => update({ front: id })}
+                  >
+                    <strong>{f.label}</strong>
+                    <span className="kv">
+                      <span>Lava por mês</span>
+                      <b>até {money(f.capacity)}</b>
+                      <span>Taxa</span>
+                      <b>{percent(f.fee)}</b>
+                      <span>Custo</span>
+                      <b>{id === currentFront ? 'a sua' : below ? '—' : money(frontUpgradeCost(currentFront, id))}</b>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <span className="hint">Trocar vende a fachada antiga pela metade do preço. Não dá para voltar a uma menor.</span>
+          </div>
+          <NumberField
+            label="Lavar neste mês"
+            prefix="R$"
+            step={1000}
+            value={draft.launder}
+            onChange={(launder) => update({ launder })}
+            hint={`Até ${money(preview.launderCapacity)} por mês · taxa de ${percent(preview.launderFeeRate)}: R$ 10.000 lavados viram ${money(
+              Math.round(10_000 * (1 - preview.launderFeeRate)),
+            )} no caixa. Conta o dinheiro sujo depois do lucro do mês.`}
+          />
+        </Panel>
+      )}
+
+      {crime && (
+        <Panel title="Território">
+          <Segmented
+            value={decision.attack ? 'yes' : 'no'}
+            options={[
+              ['no', 'Ficar na paz'],
+              ['yes', 'Atacar os rivais'],
+            ]}
+            onChange={(v) => update({ attack: v === 'yes' })}
+            hint={
+              rivals === 0
+                ? 'Nenhuma empresa conhecida no local escolhido. Sem rivais, o ataque não acontece e não custa nada.'
+                : `${rivals} ${rivals === 1 ? 'empresa' : 'empresas'} no local escolhido. Ataque: ${money(CRIME.attackCost)} e atenção +${CRIME.attackHeat}. Contra cada rival, a chance de vencer começa em 50% e sobe com seguranças e respeito a mais que o dele (de 20% a 80%). Vencer: procura +12% por rival (até +36%) e respeito +3; o rival perde 25% da procura. Perder: respeito −4.`
+            }
+          />
+        </Panel>
+      )}
 
       {preview.devEffort > 0 && (
         <Panel
@@ -411,7 +540,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
         </Panel>
       )}
 
-      {ctx.settings.luck && (
+      {ctx.settings.luck && !crime && (
         <Panel title="Seguro contra imprevistos">
           <Segmented
             value={decision.insurance ? 'yes' : 'no'}
@@ -445,6 +574,8 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
           {preview.relocationFee > 0 && <Line label="Troca de local" value={money(-preview.relocationFee)} />}
           {preview.insuranceCost > 0 && <Line label="Seguro" value={money(-preview.insuranceCost)} />}
           {preview.dilemmaCost > 0 && <Line label={`Dilema: ${dilemma?.label}`} value={money(-preview.dilemmaCost)} />}
+          {preview.crimeCosts > 0 && <Line label="Propina, seguranças e ataque" value={money(-preview.crimeCosts)} />}
+          {preview.frontCost > 0 && <Line label="Empresa de fachada" value={money(-preview.frontCost)} />}
           <Line total label="Total de gastos" value={money(-preview.totalSpend)} />
           <Line label="Caixa atual" value={money(preview.cashNow)} />
           {preview.inflow > 0 && <Line label="Dinheiro que entra" value={signedMoney(preview.inflow)} tone="up" />}
@@ -455,11 +586,18 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
             tone={preview.cashAfterSpend < 0 ? 'down' : undefined}
           />
         </dl>
-        <p className="hint">
-          Os valores já consideram os eventos do mês. Sobre a receita: impostos de {percent(preview.taxRate)}
-          {biz.hasStock ? '' : ' + custo por cliente atendido'}
-          {preview.appShare > 0 ? ` + taxa de ${percent(preview.appFeeRate)} sobre as vendas feitas pelos apps` : ''}.
-        </p>
+        {crime ? (
+          <p className="hint">
+            Os valores já consideram os eventos do mês. No crime não há impostos: o lucro vira dinheiro sujo e o
+            prejuízo sai do caixa limpo{biz.hasStock ? '' : '; sobre as vendas ainda há o custo por cliente atendido'}.
+          </p>
+        ) : (
+          <p className="hint">
+            Os valores já consideram os eventos do mês. Sobre a receita: impostos de {percent(preview.taxRate)}
+            {biz.hasStock ? '' : ' + custo por cliente atendido'}
+            {preview.appShare > 0 ? ` + taxa de ${percent(preview.appFeeRate)} sobre as vendas feitas pelos apps` : ''}.
+          </p>
+        )}
         {preview.cashAfterSpend < 0 && (
           <p className="hint warn">Caixa negativo no fim do mês vira empréstimo emergencial com juros de 8% ao mês.</p>
         )}

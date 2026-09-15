@@ -18,8 +18,29 @@ export type BusinessId =
   | 'games'
   | 'eletronicos'
   | 'assistencia'
+  // Crime
+  | 'trafico'
+  | 'cassino'
+  | 'bar_clandestino'
+  | 'contrabando'
+  | 'agiotagem'
+  | 'desmanche'
 
-export type LocationId = 'shopping' | 'centro' | 'bairro' | 'universidade' | 'turistica' | 'online' | 'apps'
+export type LocationId =
+  | 'shopping'
+  | 'centro'
+  | 'bairro'
+  | 'universidade'
+  | 'turistica'
+  | 'online'
+  | 'apps'
+  // Crime
+  | 'porto'
+  | 'centro_velho'
+  | 'vida_noturna'
+  | 'zona_nobre'
+  | 'industrial'
+  | 'fronteira'
 
 export type Quality = 'economica' | 'padrao' | 'premium'
 
@@ -73,6 +94,19 @@ export type EventId =
   | 'dolar_tech'
   | 'loja_apps'
   | 'queda_internet'
+  // Crime
+  | 'operacao_policial'
+  | 'delegado_novo'
+  | 'eleicao'
+  | 'guerra_faccoes'
+  | 'apreensao_porto'
+  | 'carnaval'
+  | 'receita_federal'
+  | 'fronteira_fechada'
+  | 'milicia'
+  | 'informante'
+  | 'moda_carros'
+  | 'calote'
 
 export type EventChoice = EventId | 'none'
 
@@ -93,7 +127,10 @@ export type LuckId =
   | 'multa'
 
 /** Modo de jogo: muda os negócios, os locais, os eventos e algumas regras. */
-export type ModeId = 'classico' | 'alimentacao' | 'tecnologia'
+export type ModeId = 'classico' | 'alimentacao' | 'tecnologia' | 'crime'
+
+/** Crime: empresa de fachada que lava o dinheiro sujo. */
+export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
 
 export interface TimerSettings {
   enabled: boolean
@@ -135,6 +172,16 @@ export interface Decision {
   insurance: boolean
   /** Alimentação: vender também pelos apps de entrega (a cozinha só de delivery sempre vende). */
   apps: boolean
+  /** Crime: dinheiro sujo a lavar no mês. */
+  launder: number
+  /** Crime: propina para a polícia. */
+  bribe: number
+  /** Crime: gasto com seguranças no mês. */
+  security: number
+  /** Crime: atacar os rivais do mesmo território. */
+  attack: boolean
+  /** Crime: empresa de fachada (só dá para trocar por uma maior). */
+  front: FrontId
   /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
   dilemma: 'accept' | 'decline'
 }
@@ -169,6 +216,12 @@ export interface TeamState {
   devProgress?: number
   /** Tecnologia: primeiro mês de vendas do produto. */
   launchRound?: number
+  /** Crime: dinheiro sujo (fora do caixa). */
+  dirtyCash?: number
+  /** Crime: atenção da polícia, de 0 a 100. */
+  heat?: number
+  /** Crime: empresa de fachada. */
+  front?: FrontId
 }
 
 export interface LuckOutcome {
@@ -217,6 +270,36 @@ export interface TechResult {
   churnRate: number
 }
 
+/** Resultado do modo Crime. */
+export interface CrimeResult {
+  /** Dinheiro sujo no começo e no fim do mês. */
+  dirtyStart: number
+  dirty: number
+  /** Parte do prejuízo coberta com o caixa limpo. */
+  coveredByClean: number
+  /** Lavagem: quanto saiu do dinheiro sujo e quanto ficou na lavagem. */
+  laundered: number
+  launderFee: number
+  front: FrontId
+  frontCost: number
+  /** Atenção da polícia no começo e no fim do mês e a chance de batida do mês. */
+  heatStart: number
+  heat: number
+  raidChance: number
+  raid: boolean
+  confiscated: number
+  seizedStock: number
+  raidFine: number
+  bribe: number
+  bribeReported: boolean
+  security: number
+  /** Ataque feito pela equipe (null se não atacou). */
+  attack: { cost: number; wins: number; losses: number; noRivals: boolean } | null
+  /** Ataques recebidos: vencidos e perdidos. */
+  defended: number
+  lostDefense: number
+}
+
 export interface MonthResult {
   teamId: string
   name: string
@@ -262,6 +345,7 @@ export interface MonthResult {
   dilemma: DilemmaOutcome | null
   food?: FoodResult
   tech?: TechResult
+  crime?: CrimeResult
 }
 
 export interface RankingRow {

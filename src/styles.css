@@ -485,6 +485,39 @@ select option {
   border-bottom-color: rgba(61, 214, 245, 0.4);
 }
 
+.app[data-mode='crime'] {
+  --accent: #ffd400;
+  --accent-soft: rgba(255, 212, 0, 0.12);
+}
+
+/* Faixa de fita policial embaixo do topo. */
+.app[data-mode='crime'] .topbar {
+  border-bottom: 4px solid transparent;
+  border-image: repeating-linear-gradient(-45deg, #ffd400 0 14px, #14110a 14px 28px) 4;
+}
+
+.heat-bar {
+  height: 10px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.heat-bar i {
+  display: block;
+  height: 100%;
+  background: var(--up);
+}
+
+.heat-bar.warn i {
+  background: var(--warn);
+}
+
+.heat-bar.danger i {
+  background: var(--down);
+}
+
 .dev-progress {
   height: 8px;
   margin-bottom: 8px;

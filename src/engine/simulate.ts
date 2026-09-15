@@ -3,6 +3,7 @@ import {
   BANK_RATE,
   BUSINESSES,
   CITY_BASE_TEAMS,
+  CRIME,
   CROSS_TYPE_FLOOR,
   CROSS_TYPE_PENALTY,
   DELIVERY_APPS,
@@ -51,24 +52,31 @@ import {
 } from './luck'
 import { seededRandom } from './rng'
 import {
+  bribeHeat,
+  bribeRisk,
   churnRate,
   clamp,
   defaultBusiness,
   defaultDecision,
   deliveryApps,
   devEffortFor,
+  frontUpgradeCost,
   insurancePremium,
   isDeveloping,
   monthsUntilEnd,
+  raidChance,
   rampAt,
   relocationFee,
   sanitizeDecision,
+  seizeShare,
   spaceCost,
   stakeFor,
+  winChance,
 } from './rules'
 import { buildRanking } from './score'
 import type {
   BusinessId,
+  CrimeResult,
   Decision,
   DilemmaChoice,
   DilemmaId,
@@ -128,6 +136,36 @@ interface Prepared {
   appShare: number
   /** Tecnologia: o produto ainda não está pronto (não vende). */
   developing: boolean
+  /** Crime: batida policial neste mês. */
+  raid: boolean
+}
+
+/** Crime: resultado dos ataques do mês para uma equipe. */
+interface War {
+  /** Multiplicador da procura. */
+  demand: number
+  respect: number
+  heat: number
+  cost: number
+  attacked: boolean
+  noRivals: boolean
+  wins: number
+  losses: number
+  defended: number
+  lostDefense: number
+}
+
+const PEACE: War = {
+  demand: 1,
+  respect: 0,
+  heat: 0,
+  cost: 0,
+  attacked: false,
+  noRivals: false,
+  wins: 0,
+  losses: 0,
+  defended: 0,
+  lostDefense: 0,
 }
 
 const FOOD = new Set<BusinessId>(['cafeteria', 'food_truck'])
@@ -225,6 +263,10 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
   // Assinaturas: quanto mais perto do tamanho do mercado, menos assinantes novos.
   const saturation =
     month.mechanics.subscriptions && biz.marketSize ? Math.max(0, 1 - (prev?.subscribers ?? 0) / biz.marketSize) : 1
+  // Crime: batida policial conforme a atenção da polícia no começo do mês.
+  const raid =
+    month.mechanics.crime === true &&
+    rng(input, `${ref.id}:batida`)() < raidChance(prev?.heat ?? CRIME.startHeat, month.k, mods.raid)
 
   const volatility = biz.volatility + loc.volatility
   const noise = input.randomness === false ? 1 : 1 + (rng(input, ref.id)() * 2 - 1) * volatility
@@ -260,7 +302,48 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
     dilemmaRoll,
     appShare: apps.share,
     developing,
+    raid,
   }
+}
+
+/**
+ * Crime: ataques entre equipes do mesmo local. Cada rival é disputado separadamente: seguranças e respeito
+ * decidem a chance. Quem vence ganha procura e respeito; quem perde a defesa perde procura.
+ */
+function resolveWar(prepared: Prepared[], month: Month): Record<string, War> {
+  const war: Record<string, War> = Object.fromEntries(prepared.map((p) => [p.ref.id, { ...PEACE }]))
+  const strength = (p: Prepared) => ({ security: p.decision.security, respect: p.prev?.reputation ?? START_REPUTATION })
+  for (const attacker of prepared) {
+    if (!attacker.decision.attack) continue
+    const a = war[attacker.ref.id]
+    a.attacked = true
+    const rivals = prepared.filter((q) => q !== attacker && q.decision.location === attacker.decision.location)
+    if (!rivals.length) {
+      a.noRivals = true
+      continue
+    }
+    a.cost = CRIME.attackCost
+    a.heat += CRIME.attackHeat
+    for (const rival of rivals) {
+      const r = war[rival.ref.id]
+      r.heat += CRIME.attackedHeat
+      const roll = rng(month.input, `${attacker.ref.id}:ataque:${rival.ref.id}`)()
+      if (roll < winChance(strength(attacker), strength(rival))) {
+        a.wins++
+        a.respect += CRIME.winRespect
+        r.lostDefense++
+        r.respect += CRIME.lostDefenseRespect
+        r.demand *= 1 - CRIME.loserDemand * attacker.mods.war
+      } else {
+        a.losses++
+        a.respect += CRIME.lossRespect
+        r.defended++
+        r.respect += CRIME.defendRespect
+      }
+    }
+    a.demand *= 1 + Math.min(CRIME.maxWinnerDemand, CRIME.winnerDemand * a.wins) * attacker.mods.war
+  }
+  return war
 }
 
 function demandFor(p: Prepared, all: Prepared[]): number {
@@ -287,7 +370,12 @@ function demandFor(p: Prepared, all: Prepared[]): number {
   return demand
 }
 
-function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState; result: MonthResult } {
+function settle(
+  p: Prepared,
+  rawDemand: number,
+  month: Month,
+  war: War = PEACE,
+): { team: TeamState; result: MonthResult } {
   const { input, state, round, k, pace } = month
   const d = p.decision
   const biz = BUSINESSES[d.business]
@@ -308,12 +396,13 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
   const capacityMult =
     QUALITY[d.quality].capacityMult *
     (accepted('aumento') ? RAISE.capacityMult : 1) *
-    (strike ? RAISE.strikeCapacity : 1)
+    (strike ? RAISE.strikeCapacity : 1) *
+    (p.raid ? CRIME.raidCapacity : 1)
   const capacity = Math.floor(staff * biz.capacityPerEmployee * capacityMult)
   const demand = Math.round(rawDemand) + retained
   const costMult = QUALITY[d.quality].costMult * p.mods.cost * (accepted('sustentavel') ? GREEN.costMult : 1)
   const available = biz.hasStock ? start.stockUnits + d.stock : Infinity
-  const served = Math.floor(Math.min(rawDemand + retained, capacity, available))
+  const served = Math.floor(Math.min(demand, capacity, available))
   const unserved = Math.max(0, demand - served)
 
   // Pedido grande: entrega com o que sobrou de capacidade e estoque
@@ -366,9 +455,14 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
   goods -= luck.goodsDiscount
   extraRevenue += luck.extraRevenue
   stockLeft = Math.max(0, stockLeft - luck.stockLostUnits)
+  // Crime: a batida leva parte do estoque (menos com seguranças).
+  const crime = month.mechanics.crime === true
+  const seize = p.raid ? seizeShare(d.security) : 0
+  const seizedStock = Math.floor(stockLeft * seize)
+  stockLeft -= seizedStock
 
   // DRE
-  const taxes = Math.round((revenue + extraRevenue) * Math.max(0, TAX_RATE + p.mods.taxAdd))
+  const taxes = crime ? 0 : Math.round((revenue + extraRevenue) * Math.max(0, TAX_RATE + p.mods.taxAdd))
   const rent = Math.round(spaceCost(biz, loc) * p.mods.rent * pace.cost)
   const salaries = Math.round(
     d.employees * biz.salary * p.mods.salary * pace.cost * (accepted('aumento') ? RAISE.salaryMult : 1),
@@ -383,6 +477,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     (accepted('influenciador') ? numbers.influencerFee : 0) +
     (accepted('pedido') ? Math.round((numbers.lote - delivered) * numbers.pedidoPenalty) : 0)
   const eventCosts = luck.cost - luck.covered + dilemmaCost
+  const crimeCosts = crime ? d.bribe + d.security + war.cost : 0
   const profit =
     revenue +
     extraRevenue -
@@ -395,7 +490,8 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     fee -
     insuranceCost -
     eventCosts -
-    appFee
+    appFee -
+    crimeCosts
 
   // Financiamento, fundo e reforma
   const investorStakeAdded = stakeFor(d.investment, p.prev)
@@ -410,6 +506,22 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
   const emergencyAmortization = Math.round(start.emergencyDebt / monthsLeft)
   const setupCost = p.prev ? 0 : biz.setupCost
 
+  // Crime: o resultado do mês é dinheiro sujo. Prejuízo sai do caixa limpo; o sujo só entra no caixa lavado.
+  const dirtyStart = start.dirtyCash ?? 0
+  let dirty = crime ? dirtyStart + profit : 0
+  const coveredByClean = crime && dirty < 0 ? -dirty : 0
+  dirty += coveredByClean
+  const front = CRIME.fronts[d.front]
+  const frontCost = crime ? frontUpgradeCost(start.front ?? 'nenhuma', d.front) : 0
+  const laundered = crime ? Math.min(d.launder, dirty, front.capacity) : 0
+  const launderFee = Math.round(laundered * clamp(front.fee + p.mods.launderFeeAdd, 0, 0.9))
+  dirty -= laundered
+  // Batida: apreensão do dinheiro sujo que não foi lavado e advogado pago com o caixa limpo.
+  const confiscated = Math.round(dirty * seize)
+  dirty -= confiscated
+  const raidFine = p.raid ? Math.round(CRIME.raidLawyer * k) : 0
+  const cashFlow = crime ? laundered - launderFee - coveredByClean - frontCost - raidFine : profit
+
   let cash =
     start.cash +
     d.loan +
@@ -417,7 +529,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     fundCash -
     setupCost -
     reformCost +
-    profit -
+    cashFlow -
     bankAmortization -
     emergencyAmortization
   const bankDebt = start.bankDebt - bankAmortization + d.loan
@@ -435,7 +547,28 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
   const launchedNow = p.developing && devProgress >= effort
   const devAsset = Math.round(devWork * biz.salary * TECH.devCapitalized)
   const equipment =
-    Math.round((p.prev ? start.equipment : biz.setupCost) * (1 - DEPRECIATION)) + reformCost + devAsset
+    Math.round((p.prev ? start.equipment : biz.setupCost) * (1 - DEPRECIATION)) + reformCost + devAsset + frontCost
+
+  // Crime: atenção da polícia para o próximo mês.
+  const heatStart = start.heat ?? CRIME.startHeat
+  let heat = heatStart
+  let bribeReported = false
+  if (crime) {
+    const activity = clamp(served / Math.max(1, biz.baseDemand), 0.3, 2)
+    let delta =
+      (biz.heat ?? 0) * activity +
+      (loc.heat ?? 0) +
+      d.marketing / CRIME.marketingHeatPer +
+      war.heat +
+      p.mods.heat -
+      CRIME.heatDecay
+    if (d.bribe > 0) {
+      bribeReported = rng(input, `${p.ref.id}:propina`)() < bribeRisk(d.bribe, p.mods.bribeRisk)
+      delta += bribeReported ? CRIME.reportHeat : -bribeHeat(d.bribe, p.mods.bribeEffect)
+    }
+    if (p.raid) delta -= CRIME.raidHeatDrop
+    heat = Math.round(clamp(heatStart + delta, 0, 100))
+  }
 
   // Reputação
   let reputationDelta = 0
@@ -453,6 +586,9 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
   if (accepted('sustentavel')) reputationDelta += GREEN.reputation
   if (accepted('promocao')) reputationDelta += PROMO.reputation
   if (accepted('pedido') && delivered < numbers.lote) reputationDelta += PEDIDO.failReputation
+  reputationDelta += war.respect
+  if (p.raid) reputationDelta += CRIME.raidRespect
+  if (bribeReported) reputationDelta += CRIME.reportRespect
   const reputation = clamp(start.reputation + reputationDelta, 0, 100)
 
   // Valuation
@@ -469,7 +605,14 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
   const debt = bankDebt + emergencyDebt
   const valuation = Math.max(
     0,
-    Math.round(cash - debt + equipment + stockValue + operating * (0.5 + reputation / 100) * p.mods.valuation),
+    Math.round(
+      cash -
+        debt +
+        equipment +
+        stockValue +
+        dirty * CRIME.dirtyValue +
+        operating * (0.5 + reputation / 100) * p.mods.valuation,
+    ),
   )
   const investorStake =
     Math.round((start.investorStake + investorStakeAdded + (fundAvailable ? FUND.stake : 0)) * 10_000) / 10_000
@@ -496,6 +639,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     valuation,
     ...(subscription && { subscribers: served }),
     ...(effort > 0 && { devProgress, launchRound: launchedNow ? round + 1 : start.launchRound }),
+    ...(crime && { dirtyCash: dirty, heat, front: d.front }),
   }
 
   const keptOld = Math.min(retained, served)
@@ -513,6 +657,31 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
           churnRate: churn,
         }
       : null
+
+  const crimeResult: CrimeResult | null = crime
+    ? {
+        dirtyStart,
+        dirty,
+        coveredByClean,
+        laundered,
+        launderFee,
+        front: d.front,
+        frontCost,
+        heatStart,
+        heat,
+        raidChance: raidChance(heatStart, k, p.mods.raid),
+        raid: p.raid,
+        confiscated,
+        seizedStock,
+        raidFine,
+        bribe: d.bribe,
+        bribeReported,
+        security: d.security,
+        attack: war.attacked ? { cost: war.cost, wins: war.wins, losses: war.losses, noRivals: war.noRivals } : null,
+        defended: war.defended,
+        lostDefense: war.lostDefense,
+      }
+    : null
 
   const food: FoodResult | null =
     month.mechanics.deliveryApps || month.mechanics.spoilage
@@ -579,6 +748,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
       : null,
     ...(food && { food }),
     ...(tech && { tech }),
+    ...(crimeResult && { crime: crimeResult }),
   }
 
   return { team, result }
@@ -603,10 +773,13 @@ export function closeMonth(input: CloseMonthInput): GameState {
   }
 
   const prepared = input.teams.map((ref) => prepare(month, ref)).filter((p): p is Prepared => p !== null)
+  // Crime: os ataques mudam a procura antes de dividir os clientes.
+  const war = month.mechanics.crime ? resolveWar(prepared, month) : {}
+  for (const p of prepared) p.base *= war[p.ref.id]?.demand ?? 1
   const teams: Record<string, TeamState> = {}
   const results: Record<string, MonthResult> = {}
   for (const p of prepared) {
-    const { team, result } = settle(p, demandFor(p, prepared), month)
+    const { team, result } = settle(p, demandFor(p, prepared), month, war[p.ref.id])
     teams[team.id] = team
     results[team.id] = result
   }

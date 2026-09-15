@@ -1,8 +1,10 @@
 import {
   BANK_RATE,
   BUSINESSES,
+  CRIME,
   DELIVERY_APPS,
   EMERGENCY_RATE,
+  INTENSITY,
   LOCATIONS,
   MAX_INVESTOR_STAKE,
   MIN_INTEREST_RATE,
@@ -16,18 +18,24 @@ import {
 import { FUND, GREEN, RAISE, dilemmaNumbers } from './dilemmas'
 import { activeEvents, modifiersFor } from './events'
 import type { MonthContext } from './game'
+import { MODES } from './modes'
 import { paceFor } from './pace'
 import {
+  bribeHeat,
+  bribeRisk,
   churnRate,
   clamp,
   deliveryApps,
   devEffortFor,
+  frontUpgradeCost,
   insurancePremium,
   maxInvestment,
   maxLoan,
   monthsUntilEnd,
+  raidChance,
   relocationFee,
   sanitizeDecision,
+  seizeShare,
   spaceCost,
   stakeFor,
 } from './rules'
@@ -77,6 +85,20 @@ export interface MonthPreview {
   /** Tecnologia: assinantes no começo do mês e parte que deve cancelar. */
   subscribers: number
   churnRate: number
+  /** Crime: atenção da polícia, chance de batida e parte apreendida numa batida. */
+  heat: number
+  raidChance: number
+  seizeShare: number
+  /** Crime: dinheiro sujo, fachada (custo da troca), limite e taxa da lavagem. */
+  dirtyCash: number
+  frontCost: number
+  launderCapacity: number
+  launderFeeRate: number
+  /** Crime: risco de denúncia e atenção que a propina tira. */
+  bribeRisk: number
+  bribeHeat: number
+  /** Crime: propina, seguranças e ataque. */
+  crimeCosts: number
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -124,8 +146,23 @@ export function previewMonth(
   const stakeAdded = stakeFor(decision.investment, team)
   const fundRoom = (team?.investorStake ?? 0) + stakeAdded + FUND.stake <= MAX_INVESTOR_STAKE + 1e-9
   const dilemmaInflow = accepted('fundo') && fundRoom ? numbers.fundOffer : 0
+  const crime = MODES[ctx.settings.mode].mechanics.crime === true
+  const frontCost = crime ? frontUpgradeCost(team?.front ?? 'nenhuma', decision.front) : 0
+  const crimeCosts = crime ? decision.bribe + decision.security + (decision.attack ? CRIME.attackCost : 0) : 0
+  const heat = team?.heat ?? CRIME.startHeat
   const totalSpend =
-    rent + salaries + goods + decision.marketing + interest + amortization + fee + setupCost + insuranceCost + dilemmaCost
+    rent +
+    salaries +
+    goods +
+    decision.marketing +
+    interest +
+    amortization +
+    fee +
+    setupCost +
+    insuranceCost +
+    dilemmaCost +
+    crimeCosts +
+    frontCost
   const cashNow = team?.cash ?? START_CASH
   const inflow = decision.loan + decision.investment + dilemmaInflow
   const appsOn = deliveryApps(ctx.settings.mode, biz, { apps: true }, team?.reputation ?? START_REPUTATION, mods.appDemand)
@@ -163,7 +200,7 @@ export function previewMonth(
     maxLoan: maxLoan(team, round, rounds),
     maxInvestment: maxInvestment(team, round, rounds),
     debtNow: bankDebt + emergencyDebt,
-    taxRate: Math.max(0, TAX_RATE + mods.taxAdd),
+    taxRate: crime ? 0 : Math.max(0, TAX_RATE + mods.taxAdd),
     bankRate,
     appBoost: appsOn.boost,
     appShare: decision.apps ? appsOn.share : 0,
@@ -180,5 +217,15 @@ export function previewMonth(
       team?.reputation ?? START_REPUTATION,
       mods.churn,
     ),
+    heat,
+    raidChance: crime ? raidChance(heat, INTENSITY[ctx.settings.intensity].factor, mods.raid) : 0,
+    seizeShare: seizeShare(decision.security),
+    dirtyCash: team?.dirtyCash ?? 0,
+    frontCost,
+    launderCapacity: CRIME.fronts[decision.front].capacity,
+    launderFeeRate: clamp(CRIME.fronts[decision.front].fee + mods.launderFeeAdd, 0, 0.9),
+    bribeRisk: bribeRisk(decision.bribe, mods.bribeRisk),
+    bribeHeat: bribeHeat(decision.bribe, mods.bribeEffect),
+    crimeCosts,
   }
 }

@@ -1,6 +1,7 @@
 import {
   AFFINITY,
   BUSINESSES,
+  CRIME,
   DELIVERY_APPS,
   INSURANCE_MIN,
   INSURANCE_RATE,
@@ -19,7 +20,7 @@ import {
   type LocationConfig,
 } from './config'
 import { MODES } from './modes'
-import type { BusinessId, Decision, LocationId, ModeId, Quality, TeamState } from './types'
+import type { BusinessId, Decision, FrontId, LocationId, ModeId, Quality, TeamState } from './types'
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -78,6 +79,48 @@ export function isDeveloping(
 ): boolean {
   const effort = devEffortFor(biz, rounds, mode)
   return effort > 0 && (team?.devProgress ?? 0) < effort
+}
+
+/** Crime: custo para trocar de empresa de fachada (a antiga é vendida pela metade do preço). */
+export function frontUpgradeCost(current: FrontId, next: FrontId): number {
+  if (next === current) return 0
+  return Math.max(0, CRIME.fronts[next].cost - Math.round(CRIME.fronts[current].cost / 2))
+}
+
+/** Crime: chance de batida no mês, pela atenção da polícia no começo do mês. */
+export function raidChance(heat: number, k = 1, raidMod = 1): number {
+  return clamp(((heat - CRIME.raidFrom) / 100) * k * raidMod, 0, CRIME.maxRaidChance)
+}
+
+/** Crime: parte do dinheiro sujo e do estoque apreendida numa batida (seguranças diminuem). */
+export function seizeShare(security: number): number {
+  const reduction = Math.floor(security / CRIME.securityStep) * CRIME.securityStepSeize
+  return clamp(CRIME.raidSeize - reduction, CRIME.raidSeizeMin, CRIME.raidSeize)
+}
+
+/** Crime: risco de a propina ser denunciada. */
+export function bribeRisk(bribe: number, riskMod = 1): number {
+  if (bribe <= 0) return 0
+  return clamp((CRIME.bribeRiskBase + bribe / CRIME.bribeRiskPer / 100) * riskMod, 0, CRIME.maxBribeRisk)
+}
+
+/** Crime: atenção que a propina tira (se não for denunciada). */
+export function bribeHeat(bribe: number, effectMod = 1): number {
+  return Math.min(CRIME.maxBribeHeat, (bribe / CRIME.bribePerHeat) * effectMod)
+}
+
+/** Crime: chance de vencer o ataque a um rival (seguranças e respeito dos dois). */
+export function winChance(
+  attacker: { security: number; respect: number },
+  rival: { security: number; respect: number },
+): number {
+  return clamp(
+    CRIME.winBase +
+      (attacker.security - rival.security) / CRIME.winSecurityScale +
+      (attacker.respect - rival.respect) / CRIME.winRespectScale,
+    CRIME.minWin,
+    CRIME.maxWin,
+  )
 }
 
 /** Tecnologia: parte dos assinantes que cancela no mês (preço, qualidade, reputação e eventos). */
@@ -165,6 +208,11 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     investment: 0,
     insurance: false,
     apps: Boolean(biz.deliveryOnly),
+    launder: 0,
+    bribe: 0,
+    security: 0,
+    attack: false,
+    front: 'nenhuma',
     dilemma: 'decline',
   }
 }
@@ -186,6 +234,10 @@ export function sanitizeDecision(
   const location = raw.location && allowed.includes(raw.location) ? raw.location : fallbackLocation
   const quality = raw.quality && raw.quality in QUALITY ? raw.quality : 'padrao'
   const price = clamp(finite(raw.price, biz.refPrice), biz.refPrice * PRICE_RATIO_MIN, biz.refPrice * PRICE_RATIO_MAX)
+  const crime = MODES[mode].mechanics.crime === true
+  const currentFront = team?.front ?? 'nenhuma'
+  const nextFront =
+    raw.front && CRIME.frontOrder.indexOf(raw.front) > CRIME.frontOrder.indexOf(currentFront) ? raw.front : currentFront
 
   return {
     business,
@@ -197,8 +249,13 @@ export function sanitizeDecision(
     marketing: Math.round(clamp(finite(raw.marketing, 0), 0, MAX_MARKETING)),
     loan: Math.round(clamp(finite(raw.loan, 0), 0, maxLoan(team, round, rounds))),
     investment: Math.round(clamp(finite(raw.investment, 0), 0, maxInvestment(team, round, rounds))),
-    insurance: raw.insurance === true,
+    insurance: !crime && raw.insurance === true,
     apps: MODES[mode].mechanics.deliveryApps === true && (biz.deliveryOnly === true || raw.apps === true),
+    launder: crime ? Math.round(clamp(finite(raw.launder, 0), 0, MAX_MARKETING)) : 0,
+    bribe: crime ? Math.round(clamp(finite(raw.bribe, 0), 0, CRIME.maxBribe)) : 0,
+    security: crime ? Math.round(clamp(finite(raw.security, 0), 0, CRIME.maxSecurity)) : 0,
+    attack: crime && raw.attack === true,
+    front: crime ? nextFront : 'nenhuma',
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }
 }

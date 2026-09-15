@@ -25,6 +25,8 @@ export interface ModeMechanics {
   subscriptions?: boolean
   /** Produto novo só vende depois de pronto. */
   development?: boolean
+  /** Polícia, dinheiro sujo, propina e guerra de território (sem seguro e sem impostos). */
+  crime?: boolean
 }
 
 export interface ModeConfig {
@@ -286,6 +288,91 @@ export const MODES: Record<ModeId, ModeConfig> = {
         summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
         text: (n) =>
           `Invista ${money(n.reformCost)} agora (vira equipamento: versão nova do produto e da loja). ` +
+          'A partir do próximo mês a procura fica 8% maior (até +25% somando reformas).',
+      },
+    },
+  },
+  crime: {
+    id: 'crime',
+    label: 'Crime',
+    icon: '🕶️',
+    tagline: 'Negócios ilegais na cidade: dinheiro fácil, polícia de olho e rivais disputando território.',
+    teaches: 'Risco, lavagem de dinheiro e por que o crime não compensa no longo prazo.',
+    rules: [
+      'A polícia presta atenção: negócio grande, divulgação e ataques chamam atenção, e com atenção alta vêm as batidas.',
+      'O dinheiro do crime é sujo: só entra no caixa (e nos pontos) depois de lavado por uma empresa de fachada.',
+      'Propina baixa a atenção da polícia, mas pode ser denunciada.',
+      'Guerra de território: dá para atacar os rivais do mesmo local; seguranças e respeito decidem quem vence.',
+      'Não há impostos nem seguro.',
+    ],
+    mechanics: { crime: true },
+    businesses: ['trafico', 'cassino', 'bar_clandestino', 'contrabando', 'agiotagem', 'desmanche'],
+    events: [
+      'operacao_policial',
+      'crise',
+      'delegado_novo',
+      'eleicao',
+      'guerra_faccoes',
+      'apreensao_porto',
+      'carnaval',
+      'receita_federal',
+      'fronteira_fechada',
+      'salario',
+      'juros_altos',
+      'aluguel',
+      'inflacao',
+      'milicia',
+      'informante',
+      'moda_carros',
+      'calote',
+    ],
+    dilemmas: ['pedido', 'aumento', 'fundo', 'promocao', 'reforma'],
+    exchange: { name: 'Bolsa do Submundo', index: 'Índice do Submundo', indexShort: 'ISM' },
+    reputationLabel: 'Respeito',
+    luckText: {
+      viral: { label: 'Fama no submundo' },
+      cliente_vip: { label: 'Cliente grande apareceu' },
+      elogio: { label: 'Respeito na rua' },
+      desconto: { label: 'Fornecedor baratinho' },
+      doente: { label: 'Capanga sumiu' },
+      quebra: {
+        label: 'Equipamento apreendido',
+        description: 'Custo de 20% do investimento inicial (mínimo R$ 1.500). Chance de 6%.',
+      },
+      furto: { label: 'Rival roubou o estoque', description: 'Perde 40% do estoque que sobrou e R$ 800. Chance de 5%.' },
+      avaliacao: { label: 'Cliente espalhou fofoca' },
+      demissao: { label: 'Capanga traiu e saiu' },
+      multa: { label: 'Achaque de policial corrupto' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Encomenda grande',
+        summary: 'Um cliente de fora quer um lote extra com 20% de desconto. Quem aceitar e não entregar tudo paga multa.',
+        acceptLabel: 'Aceitar a encomenda',
+      },
+      aumento: {
+        label: 'Capangas pedem aumento',
+        summary: 'Os capangas pedem 10% de aumento. Recusar pode causar greve.',
+        text: () =>
+          'Aceitar: salários +10% neste mês, capacidade +5% e respeito +2. Recusar: 35% de chance de greve, com capacidade −30% neste mês.',
+      },
+      fundo: {
+        label: 'Sócio oculto quer entrar',
+        summary: 'Um figurão oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      promocao: {
+        label: 'Queima de estoque',
+        summary: 'Preço −30% no mês com procura +60%. Cuidado com a capacidade.',
+        text: (_n, biz) =>
+          `Neste mês seu preço cai 30% e a procura sobe 60%; respeito +2. Garanta capangas${
+            biz.hasStock ? ' e estoque' : ''
+          } para atender, senão o respeito cai.`,
+      },
+      reforma: {
+        label: 'Reforçar o esconderijo',
+        summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
+        text: (n) =>
+          `Invista ${money(n.reformCost)} agora (vira equipamento). ` +
           'A partir do próximo mês a procura fica 8% maior (até +25% somando reformas).',
       },
     },

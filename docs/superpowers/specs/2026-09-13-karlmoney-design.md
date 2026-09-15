@@ -637,3 +637,56 @@ imprevistos, nomes e cores próprios.
   - Como a startup no Clássico, os negócios de assinatura dominam as partidas longas: a receita recorrente
     acumula. O tamanho do mercado limita esse crescimento, mas não elimina a vantagem.
   - Software para empresas sofre em partidas curtas: paga salários altos antes de vender.
+
+### 12.5 Crime
+- **Negócios:** ponto de tráfico, cassino clandestino, bar clandestino, contrabando, agiotagem e desmanche de
+  carros.
+  - Locais próprios: zona portuária, centro velho, rua da vida noturna, bairro nobre, zona industrial e estrada
+    da fronteira.
+  - Bolsa do Submundo, Índice do Submundo (ISM); a reputação se chama respeito.
+  - Cor amarela com faixa de fita policial no topo.
+  - Sem impostos e sem seguro.
+- **Atenção da polícia** (0 a 100, começa em 10), a cada mês:
+  - soma a atenção do negócio × (atendidos ÷ procura base, de 0,3 a 2), a atenção do local, marketing ÷ 2.500,
+    +12 se atacou, +3 por ataque recebido e eventos;
+  - cai 5 sozinha;
+  - cai 25 depois de uma batida.
+- **Batida:** chance = (atenção no começo do mês − 20) ÷ 100 × intensidade × eventos, até 60%.
+  - Capacidade −30% no mês.
+  - Apreende 50% do dinheiro sujo não lavado e do estoque. Cada R$ 2.000 de seguranças tira 5 pontos, até 20%.
+  - Advogado de R$ 3.000 e respeito −5.
+- **Dinheiro sujo:** o lucro do mês vai para o dinheiro sujo; prejuízo sai do caixa limpo.
+  - Lavagem = menor valor entre o pedido, o sujo e o limite da fachada; o caixa recebe o lavado menos a taxa.
+  - Fachadas (só dá para trocar por uma maior; a antiga é vendida pela metade):
+    - sem fachada (doleiro): até R$ 8.000 por mês, taxa de 35%;
+    - lava-jato: R$ 12.000, lava até R$ 15.000, taxa de 15%;
+    - restaurante: R$ 25.000, lava até R$ 35.000, taxa de 12%;
+    - casa de câmbio: R$ 45.000, lava até R$ 80.000, taxa de 10%.
+  - O dinheiro sujo vale metade no valuation e fica fora do caixa dos pontos.
+- **Propina:** cada R$ 250 tiram 1 de atenção, até 30.
+  - Risco de denúncia: 5% + 1 ponto a cada R$ 200, até 40%.
+  - Denunciada: atenção +15 e respeito −3.
+- **Guerra de território:** "Atacar os rivais" custa R$ 5.000 e disputa cada empresa do mesmo local.
+  - Chance de vencer = 50% + (seguranças − do rival) ÷ 20.000 + (respeito − do rival) ÷ 200, de 20% a 80%.
+  - Vencer: procura +12% por rival (até +36%) e respeito +3; o rival perde 25% da procura e 3 de respeito.
+  - Perder: respeito −4; o rival ganha 2.
+  - Sem rivais no local, o ataque não acontece e não custa nada.
+- **Telas:** painéis Polícia (barra de atenção, chance de batida, propina e seguranças), Dinheiro sujo (fachadas e
+  lavagem) e Território; seção "Submundo" no relatório; colunas do crime na planilha.
+- **Eventos:** 12 novos (operação policial, delegado linha-dura, eleição, guerra entre facções, apreensão no porto,
+  Carnaval, Receita Federal, fronteira fechada, milícia, informante, peças de carro em falta, onda de calotes) e 5
+  do Clássico. Dilemas sem influenciador e sem embalagem sustentável.
+- **Balanceamento** (30 equipes, 6 sorteios, gestão equilibrada com lavagem, lava-jato no mês 2 e R$ 2.000 de
+  seguranças):
+  - sem sorte e azar, 6 meses: bar clandestino 74 pontos médios, tráfico 73, agiotagem 65, cassino 63,
+    desmanche 60, contrabando 59;
+  - com sorte, azar e batidas, 6 meses: bar 64, agiotagem 64, tráfico 60, cassino 56, desmanche 53,
+    contrabando 50;
+  - em 48 meses com batidas, agiotagem (68 a 76) e bar (67 a 68) lideram; contrabando (33 a 38) e desmanche
+    (34 a 42) ficam para trás. Negócio que chama atenção sofre mais batidas ao longo do tempo.
+
+### 12.6 Correção: atender todos os clientes
+A procura era arredondada e os atendidos, arredondados para baixo. Mesmo com capacidade e estoque sobrando, às
+vezes sobrava 1 cliente "sem atendimento", e a equipe perdia o bônus de reputação por atender todos. Agora os
+atendidos são calculados sobre a procura já arredondada. Isso vale para todos os modos: as reputações das tabelas
+de balanceamento anteriores podem ficar alguns pontos acima.

@@ -460,6 +460,7 @@ export default function Team() {
           saved={saved}
           deviceId={device.id}
           lastResult={previous?.results[teamId]}
+          others={Object.values(game!.state.teams).filter((t) => t.id !== teamId)}
           locked={timerView.phase === 'expired'}
           onSubmit={async (d) => {
             const at = await api.submitDecision(teamId, token, round, d, device.nickname, device.id)

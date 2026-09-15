@@ -402,6 +402,11 @@ async function modeGame(mode: ModeId) {
           ),
           stock: biz.hasStock ? Math.ceil(biz.baseDemand * (0.8 + rand() * 0.6)) : 0,
           apps: i % 2 === 0,
+          launder: 20_000,
+          security: i % 2 === 0 ? 3000 : 0,
+          bribe: i === 0 ? 2000 : 0,
+          attack: i === 1,
+          front: round >= 2 ? 'lavajato' : 'nenhuma',
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
         })
       }),
@@ -437,6 +442,18 @@ async function modeGame(mode: ModeId) {
     check(
       products.length > 0 && products.every((r) => r.revenue === 0 && r.tech?.launchedNow),
       `${products.length} produtos ficaram prontos no mês 1 sem vender`,
+    )
+  }
+  if (info.mechanics.crime) {
+    check(
+      results.every((r) => r.crime !== undefined && r.taxes === 0 && !r.decision.insurance),
+      'todas as empresas têm dinheiro sujo e atenção da polícia, sem impostos nem seguro',
+    )
+    const laundered = results.filter((r) => (r.crime?.laundered ?? 0) > 0)
+    check(laundered.length > 0, `${laundered.length} lavagens de dinheiro`)
+    check(
+      Object.values(game.state.teams).every((t) => t.front === 'lavajato'),
+      'fachada comprada no mês 2 continua no mês 3',
     )
   }
   if (info.mechanics.subscriptions) {
