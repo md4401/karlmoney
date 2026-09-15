@@ -1,6 +1,7 @@
 import {
   AFFINITY,
   BUSINESSES,
+  DELIVERY_APPS,
   INSURANCE_MIN,
   INSURANCE_RATE,
   LOCATION_IDS,
@@ -37,6 +38,24 @@ export function allowedLocations(business: BusinessId): LocationId[] {
 /** Negócio de quem não envia as decisões no mês 1. */
 export function defaultBusiness(mode: ModeId = 'classico'): BusinessId {
   return MODES[mode].businesses[0]
+}
+
+/**
+ * Alimentação: quanto os apps de entrega multiplicam a procura e que parte dos atendidos vem por eles.
+ * O extra cresce com a avaliação (reputação) da equipe e com a afinidade do negócio com delivery.
+ */
+export function deliveryApps(
+  mode: ModeId,
+  biz: BusinessConfig,
+  decision: Pick<Decision, 'apps'>,
+  reputation: number,
+  appDemand = 1,
+): { boost: number; share: number } {
+  if (!MODES[mode].mechanics.deliveryApps || !decision.apps) return { boost: 1, share: 0 }
+  const rating = DELIVERY_APPS.ratingMin + ((DELIVERY_APPS.ratingMax - DELIVERY_APPS.ratingMin) * reputation) / 100
+  if (biz.deliveryOnly) return { boost: rating * appDemand, share: 1 }
+  const extra = DELIVERY_APPS.demand * (biz.appAffinity ?? 1) * rating * appDemand
+  return { boost: 1 + extra, share: extra / (1 + extra) }
 }
 
 export function spaceCost(biz: BusinessConfig, loc: LocationConfig): number {
@@ -108,6 +127,7 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     loan: 0,
     investment: 0,
     insurance: false,
+    apps: Boolean(biz.deliveryOnly),
     dilemma: 'decline',
   }
 }
@@ -141,6 +161,7 @@ export function sanitizeDecision(
     loan: Math.round(clamp(finite(raw.loan, 0), 0, maxLoan(team, round, rounds))),
     investment: Math.round(clamp(finite(raw.investment, 0), 0, maxInvestment(team, round, rounds))),
     insurance: raw.insurance === true,
+    apps: MODES[mode].mechanics.deliveryApps === true && (biz.deliveryOnly === true || raw.apps === true),
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }
 }

@@ -1,4 +1,4 @@
-import { INTENSITY } from './config'
+import { INTENSITY, LOCATIONS } from './config'
 import { MODES } from './modes'
 import type { BusinessId, EventChoice, EventId, Intensity, LocationId, ModeId, Quality } from './types'
 
@@ -24,6 +24,10 @@ export interface GameEvent {
   /** Soma na alíquota de impostos. */
   taxAdd?: number
   reputation?: { businesses?: BusinessId[]; byQuality: Partial<Record<Quality, number>> }
+  /** Alimentação: procura que vem dos apps de entrega. */
+  appDemandMult?: number
+  /** Alimentação: soma na taxa dos apps (0,1 = +10 p.p.). */
+  appFeeAdd?: number
 }
 
 export const EVENTS: Record<EventId, GameEvent> = {
@@ -189,6 +193,88 @@ export const EVENTS: Record<EventId, GameEvent> = {
     effects: 'Procura: zona turística +35% · shopping +10%',
     demandLocation: { turistica: 1.35, shopping: 1.1 },
   },
+  // Alimentação
+  chuva_delivery: {
+    id: 'chuva_delivery',
+    label: 'Semana de chuvas',
+    duration: 1,
+    effects: 'Procura: food truck −40% · zona turística −20% · pedidos pelos apps +30%',
+    demandBusiness: { food_truck: 0.6 },
+    demandLocation: { turistica: 0.8 },
+    appDemandMult: 1.3,
+  },
+  preco_alimentos: {
+    id: 'preco_alimentos',
+    label: 'Alta no preço dos alimentos',
+    duration: 2,
+    effects: 'Custo da comida +20%',
+    costMult: 1.2,
+  },
+  vigilancia: {
+    id: 'vigilancia',
+    label: 'Vigilância sanitária na cidade',
+    duration: 1,
+    effects: 'Avaliação: −6 com qualidade econômica · +2 com premium',
+    reputation: { byQuality: { economica: -6, premium: 2 } },
+  },
+  taxa_apps: {
+    id: 'taxa_apps',
+    label: 'Apps de entrega sobem a taxa',
+    duration: 2,
+    effects: 'Taxa dos apps: de 25% para 35% das vendas feitas por eles',
+    appFeeAdd: 0.1,
+  },
+  frete_gratis: {
+    id: 'frete_gratis',
+    label: 'Frete grátis nos apps',
+    duration: 1,
+    effects: 'Pedidos pelos apps +50%',
+    appDemandMult: 1.5,
+  },
+  jogo_selecao: {
+    id: 'jogo_selecao',
+    label: 'Jogo da seleção',
+    duration: 1,
+    effects:
+      'Procura: pizzaria +40% · lanchonete +30% · food truck +20% · restaurante sofisticado −20% · pedidos pelos apps +20%',
+    demandBusiness: { pizzaria: 1.4, lanchonete: 1.3, food_truck: 1.2, restaurante: 0.8 },
+    appDemandMult: 1.2,
+  },
+  dia_namorados: {
+    id: 'dia_namorados',
+    label: 'Dia dos Namorados',
+    duration: 1,
+    effects: 'Procura: restaurante sofisticado +50% · pizzaria +20%',
+    demandBusiness: { restaurante: 1.5, pizzaria: 1.2 },
+  },
+  dieta: {
+    id: 'dieta',
+    label: 'Moda da alimentação saudável',
+    duration: 2,
+    effects: 'Procura: lanchonete −20% · pizzaria −15% · restaurante sofisticado +10%',
+    demandBusiness: { lanchonete: 0.8, pizzaria: 0.85, restaurante: 1.1 },
+  },
+  cafe_manha: {
+    id: 'cafe_manha',
+    label: 'Onda do café da manhã',
+    duration: 2,
+    effects: 'Procura: padaria +30%',
+    demandBusiness: { padaria: 1.3 },
+  },
+  critico: {
+    id: 'critico',
+    label: 'Crítico gastronômico na cidade',
+    duration: 1,
+    effects: 'Avaliação: +4 com qualidade premium · −3 com econômica',
+    reputation: { byQuality: { premium: 4, economica: -3 } },
+  },
+  gas: {
+    id: 'gas',
+    label: 'Gás de cozinha mais caro',
+    duration: 2,
+    effects: 'Custo da comida +12%',
+    costMult: 1.12,
+  },
 }
 
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[]
@@ -254,6 +340,9 @@ export interface Modifiers {
   bankRateAdd: number
   taxAdd: number
   reputation: number
+  /** Alimentação: multiplicador da procura dos apps e soma na taxa deles. */
+  appDemand: number
+  appFeeAdd: number
 }
 
 /** Junta os efeitos dos eventos ativos para uma equipe, já com a intensidade da partida. */
@@ -277,6 +366,8 @@ export function modifiersFor(
     bankRateAdd: 0,
     taxAdd: 0,
     reputation: 0,
+    appDemand: 1,
+    appFeeAdd: 0,
   }
   for (const ev of events) {
     mods.demand *= scale(ev.demandAll) * scale(ev.demandBusiness?.[business]) * scale(ev.demandLocation?.[location])
@@ -285,9 +376,11 @@ export function modifiersFor(
     mods.salary *= scale(ev.salaryMult)
     mods.valuation *= scale(ev.valuationMult?.[business])
     mods.marketing *= scale(ev.marketingMult)
-    if (location !== 'online') mods.rent *= scale(ev.rentMult)
+    if (!LOCATIONS[location].online) mods.rent *= scale(ev.rentMult)
     mods.bankRateAdd += (ev.bankRateAdd ?? 0) * k
     mods.taxAdd += (ev.taxAdd ?? 0) * k
+    mods.appDemand *= scale(ev.appDemandMult)
+    mods.appFeeAdd += (ev.appFeeAdd ?? 0) * k
     if (ev.reputation && (!ev.reputation.businesses || ev.reputation.businesses.includes(business))) {
       mods.reputation += Math.round((ev.reputation.byQuality[quality] ?? 0) * k)
     }

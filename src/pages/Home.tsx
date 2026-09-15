@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Notice, Panel, Shell } from '../components/ui'
+import { MODES, MODE_IDS } from '../engine/modes'
 import { api } from '../lib/api'
 import { storage } from '../lib/storage'
 
@@ -36,7 +37,10 @@ export default function Home() {
         <h1>
           KARL<span>MONEY</span>
         </h1>
-        <p className="muted">A bolsa de valores das empresas da turma · de 2 a 48 meses · valuation, caixa e reputação</p>
+        <p className="muted">
+          A bolsa de valores das empresas da turma · modos {MODE_IDS.map((id) => MODES[id].label).join(', ')} · de 2 a 48
+          meses
+        </p>
       </div>
 
       <Panel title="Entrar como equipe">

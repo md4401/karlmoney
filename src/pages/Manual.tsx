@@ -1,14 +1,14 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Panel, Shell } from '../components/ui'
+import { Panel, Segmented, Shell } from '../components/ui'
 import {
   AFFINITY,
   BANK_RATE,
   BUSINESSES,
-  BUSINESS_IDS,
   CITY_BASE_TEAMS,
   CROSS_TYPE_FLOOR,
   CROSS_TYPE_PENALTY,
+  DELIVERY_APPS,
   DEPRECIATION,
   EMERGENCY_RATE,
   FIRST_DILEMMA_ROUND,
@@ -39,20 +39,17 @@ import {
   START_REPUTATION,
   TAX_RATE,
 } from '../engine/config'
-import { DILEMMAS, DILEMMA_IDS } from '../engine/dilemmas'
-import { EVENTS, EVENT_IDS } from '../engine/events'
-import { LUCK, LUCK_IDS } from '../engine/luck'
+import { dilemmaDef } from '../engine/dilemmas'
+import { EVENTS } from '../engine/events'
+import { LUCK_IDS, luckInfo } from '../engine/luck'
 import { MODES, MODE_IDS } from '../engine/modes'
 import { insurancePremium } from '../engine/rules'
-import type { BusinessId, Intensity } from '../engine/types'
+import type { BusinessId, Intensity, ModeId } from '../engine/types'
 import { int, money, money2 } from '../lib/format'
 import { INDEX_BASE, IPO_PRICE, SHARES } from '../lib/market'
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
 const num = (x: number) => String(Math.round(x * 100) / 100).replace('.', ',')
-const physicalLocations = LOCATION_IDS.filter((id) => !LOCATIONS[id].online)
-const physicalBusinesses = BUSINESS_IDS.filter((id) => !BUSINESSES[id].online)
-
 const PROS_CONS: Record<BusinessId, [string, string]> = {
   cafeteria: ['Margem boa e cliente que volta sempre', 'Depende muito do local; estoque estraga'],
   food_truck: ['Abrir e trocar de local custa pouco', 'No máximo 4 funcionários; sofre com chuva'],
@@ -60,6 +57,11 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   academia: ['Mensalidade estável, sem estoque', 'Investimento alto e demora a encher'],
   ecommerce: ['Sem aluguel, vende para todo lugar', 'Depende muito de marketing'],
   startup: ['Receita cresce muito com o tempo', 'Começa pequena e oscila bastante'],
+  lanchonete: ['Muito movimento perto da universidade e do centro', 'Margem apertada; comida que sobra estraga'],
+  pizzaria: ['A que mais ganha com os apps de entrega', 'A taxa dos apps come a margem'],
+  restaurante: ['Preço alto e cliente que paga pela qualidade', 'Investimento e aluguel altos; demora a encher'],
+  padaria: ['Cliente do bairro volta todo dia', 'Preço baixo: precisa vender muito'],
+  dark_kitchen: ['Sem salão e sem aluguel de ponto', 'Depende da avaliação e paga a taxa dos apps em tudo'],
 }
 
 const TOC: [string, string][] = [
@@ -100,8 +102,40 @@ function spaceText(id: BusinessId): string {
 
 const intensities = Object.entries(INTENSITY) as [Intensity, { label: string; factor: number }][]
 
+/** Números das regras especiais do modo Alimentação. */
+function FoodNumbers() {
+  const food = MODES.alimentacao
+  return (
+    <>
+      <div className="formula">
+        {`quem vende pelos apps: procura × (1 + ${pct(DELIVERY_APPS.demand)} × força nos apps × nota dos apps × eventos)
+nota dos apps = ${num(DELIVERY_APPS.ratingMin)} + ${num(DELIVERY_APPS.ratingMax - DELIVERY_APPS.ratingMin)} × avaliação ÷ 100   (avaliação 50 = 1)
+taxa dos apps = ${pct(DELIVERY_APPS.fee)} das vendas que vieram pelos apps (eventos podem mudar)
+cozinha só de delivery: procura × nota dos apps × eventos; paga a taxa sobre todas as vendas
+avaliação na procura = 1 + (avaliação − 50) ÷ 100 × fidelidade do local × ${num(food.mechanics.reputationWeight ?? 1)}
+comida que estragou = toda a sobra do mês (o custo já foi pago na compra)`}
+      </div>
+      <p>
+        Força nos apps:{' '}
+        {food.businesses
+          .filter((b) => !BUSINESSES[b].deliveryOnly)
+          .map((b) => `${BUSINESSES[b].label.toLowerCase()} ×${num(BUSINESSES[b].appAffinity ?? 1)}`)
+          .join(' · ')}
+        .
+      </p>
+    </>
+  )
+}
+
 export default function Manual() {
   const cafe = BUSINESSES.cafeteria
+  const [modeId, setModeId] = useState<ModeId>('classico')
+  const mode = MODES[modeId]
+  const businesses = mode.businesses
+  const locations = LOCATION_IDS.filter((l) => businesses.some((b) => AFFINITY[b][l] !== undefined))
+  const physicalLocations = locations.filter((id) => !LOCATIONS[id].online)
+  const physicalBusinesses = businesses.filter((id) => !BUSINESSES[id].online)
+  const onlineBusinesses = businesses.filter((id) => BUSINESSES[id].online)
   return (
     <Shell hideHelp>
       <article className="manual">
@@ -119,6 +153,15 @@ export default function Manual() {
             </a>
           ))}
         </nav>
+
+        <Panel className="no-print">
+          <Segmented
+            label="Tabelas de negócios, locais, eventos, imprevistos e dilemas do modo"
+            value={modeId}
+            options={MODE_IDS.map((id): [ModeId, string] => [id, `${MODES[id].icon} ${MODES[id].label}`])}
+            onChange={setModeId}
+          />
+        </Panel>
 
         <Section id="visao" title="Visão geral">
           <p>
@@ -184,6 +227,7 @@ export default function Manual() {
                     <strong>Ensina:</strong> {m.teaches}
                   </li>
                 </ul>
+                {id === 'alimentacao' && <FoodNumbers />}
               </div>
             )
           })}
@@ -434,7 +478,7 @@ export default function Manual() {
             </li>
             <li>
               <strong>Estoque.</strong> Só nos negócios que vendem produto: você só vende o que tem. A sobra passa para o
-              mês seguinte, com perda (veja a tabela de negócios).
+              mês seguinte, com perda (veja a tabela de negócios). No modo Alimentação, toda a sobra estraga.
             </li>
             <li>
               <strong>Marketing.</strong> Aumenta a procura, com retorno cada vez menor. {pct(MKT_CARRYOVER)} do efeito
@@ -521,7 +565,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                 </tr>
               </thead>
               <tbody>
-                {BUSINESS_IDS.map((id) => (
+                {businesses.map((id) => (
                   <tr key={id}>
                     <td className="left">
                       <strong>{BUSINESSES[id].label}</strong>
@@ -572,13 +616,13 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                 </tr>
               </thead>
               <tbody>
-                {BUSINESS_IDS.map((id) => {
+                {businesses.map((id) => {
                   const b = BUSINESSES[id]
                   return (
                     <tr key={id}>
                       <td className="left">
                         <strong>{b.label}</strong>
-                        <div className="sub">{b.online ? 'online' : 'ponto físico'}</div>
+                        <div className="sub">{b.deliveryOnly ? 'só delivery' : b.online ? 'online' : 'ponto físico'}</div>
                       </td>
                       <td>{money2(b.refPrice)}</td>
                       <td>{money(b.setupCost)}</td>
@@ -592,7 +636,13 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                         {money2(b.unitCost)}
                         <div className="sub">{b.hasStock ? 'por unidade comprada' : 'por cliente atendido'}</div>
                       </td>
-                      <td>{b.hasStock ? `perde ${pct(b.stockLoss)} da sobra` : 'não tem'}</td>
+                      <td>
+                        {!b.hasStock
+                          ? 'não tem'
+                          : mode.mechanics.spoilage
+                            ? 'estraga toda a sobra'
+                            : `perde ${pct(b.stockLoss)} da sobra`}
+                      </td>
                     </tr>
                   )
                 })}
@@ -619,7 +669,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                 </tr>
               </thead>
               <tbody>
-                {BUSINESS_IDS.map((id) => (
+                {businesses.map((id) => (
                   <tr key={id}>
                     <td className="left">
                       <strong>{BUSINESSES[id].label}</strong>
@@ -638,8 +688,13 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
 
         <Section id="locais" title="Locais">
           <p>
-            Negócios físicos escolhem entre os locais abaixo; e-commerce e startup ficam sempre no online. O aluguel pago é
-            o aluguel base vezes o fator do negócio (tabela de negócios, coluna Espaço).
+            Negócios físicos escolhem entre os locais abaixo
+            {onlineBusinesses.length > 0 &&
+              `; ${onlineBusinesses.map((b) => BUSINESSES[b].label.toLowerCase()).join(' e ')} ficam sempre em ${locations
+                .filter((l) => LOCATIONS[l].online)
+                .map((l) => LOCATIONS[l].label)
+                .join(' e ')}`}
+            . O aluguel pago é o aluguel base vezes o fator do negócio (tabela de negócios, coluna Espaço).
           </p>
           <div className="table-wrap">
             <table className="text-table">
@@ -655,7 +710,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                 </tr>
               </thead>
               <tbody>
-                {LOCATION_IDS.map((id) => {
+                {locations.map((id) => {
                   const l = LOCATIONS[id]
                   return (
                     <tr key={id}>
@@ -735,7 +790,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                 </tr>
               </thead>
               <tbody>
-                {EVENT_IDS.map((id) => (
+                {mode.events.map((id) => (
                   <tr key={id}>
                     <td className="left">
                       <strong>{EVENTS[id].label}</strong>
@@ -768,15 +823,18 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                 </tr>
               </thead>
               <tbody>
-                {LUCK_IDS.map((id) => (
-                  <tr key={id}>
-                    <td className="left">
-                      <strong>{LUCK[id].label}</strong>
-                    </td>
-                    <td className={`left ${LUCK[id].good ? 'up' : 'down'}`}>{LUCK[id].good ? 'Boa sorte' : 'Azar'}</td>
-                    <td className="left">{LUCK[id].description}</td>
-                  </tr>
-                ))}
+                {LUCK_IDS.map((id) => {
+                  const luck = luckInfo(id, modeId)
+                  return (
+                    <tr key={id}>
+                      <td className="left">
+                        <strong>{luck.label}</strong>
+                      </td>
+                      <td className={`left ${luck.good ? 'up' : 'down'}`}>{luck.good ? 'Boa sorte' : 'Azar'}</td>
+                      <td className="left">{luck.description}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -798,7 +856,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                 </tr>
               </thead>
               <tbody>
-                {BUSINESS_IDS.map((id) => (
+                {businesses.map((id) => (
                   <tr key={id}>
                     <td className="left">
                       <strong>{BUSINESSES[id].label}</strong>
@@ -828,13 +886,13 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                 </tr>
               </thead>
               <tbody>
-                {DILEMMA_IDS.map((id) => (
+                {mode.dilemmas.map((id) => (
                   <tr key={id}>
                     <td className="left">
-                      <strong>{DILEMMAS[id].label}</strong>
+                      <strong>{dilemmaDef(id, modeId).label}</strong>
                     </td>
                     <td className="left">
-                      {DILEMMAS[id].summary}
+                      {dilemmaDef(id, modeId).summary}
                       {id === 'pedido' && ' O lote é 25% da procura base do negócio, a 80% do preço de referência; a multa é 30% do preço por unidade não entregue.'}
                       {id === 'reforma' && ' Não aparece no último mês.'}
                     </td>
@@ -906,7 +964,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
           <h3>1. Procura</h3>
           <div className="formula">
             {`base = procura base do negócio × movimento × afinidade × fase do mês × eventos × ritmo × oscilação
-       × reformas × post viral × dilema (influenciador, promoção)
+       × reformas × post viral × dilema (influenciador, promoção) × apps de entrega (Alimentação)
 atratividade = preço × qualidade × marketing × reputação
 
 preço       = (preço ÷ referência) ^ (−sensibilidade a preço do local × eventos × ritmo)
@@ -914,7 +972,7 @@ qualidade   = 1 + (atração − 1) × exigência de qualidade do local
 marketing   = físico: 1 + 0,35 × ln(1 + marketing efetivo ÷ 2.000) × eventos
               online: 0,3 + 0,6 × ln(1 + marketing efetivo ÷ 1.500) × eventos
               marketing efetivo = marketing do mês + ${pct(MKT_CARRYOVER)} do efetivo do mês anterior
-reputação   = 1 + (reputação − 50) ÷ 100 × fidelidade do local   (mínimo 0,3)`}
+reputação   = 1 + (reputação − 50) ÷ 100 × fidelidade do local × peso do modo (Alimentação ×2)   (mínimo 0,3)`}
           </div>
 
           <h3>2. Concorrência</h3>
@@ -948,7 +1006,7 @@ atendidos  = menor valor entre procura, capacidade e estoque disponível`}
           <div className="formula">
             {`receita = atendidos × preço (−30% na promoção)
 lucro   = receita + receita extra − impostos (${pct(TAX_RATE)} ± eventos) − espaço − salários − mercadoria
-          − marketing − juros − troca de local − seguro − imprevistos e dilema`}
+          − marketing − juros − troca de local − seguro − imprevistos e dilema − taxa dos apps (Alimentação)`}
           </div>
           <p>
             Receita extra vem do pedido grande entregue e de clientes corporativos. Mercadoria: negócios com estoque pagam

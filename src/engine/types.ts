@@ -1,6 +1,19 @@
-export type BusinessId = 'cafeteria' | 'food_truck' | 'loja' | 'academia' | 'ecommerce' | 'startup'
+export type BusinessId =
+  // Clássico
+  | 'cafeteria'
+  | 'food_truck'
+  | 'loja'
+  | 'academia'
+  | 'ecommerce'
+  | 'startup'
+  // Alimentação
+  | 'lanchonete'
+  | 'pizzaria'
+  | 'restaurante'
+  | 'padaria'
+  | 'dark_kitchen'
 
-export type LocationId = 'shopping' | 'centro' | 'bairro' | 'universidade' | 'turistica' | 'online'
+export type LocationId = 'shopping' | 'centro' | 'bairro' | 'universidade' | 'turistica' | 'online' | 'apps'
 
 export type Quality = 'economica' | 'padrao' | 'premium'
 
@@ -29,6 +42,18 @@ export type EventId =
   | 'consciente'
   | 'dolar'
   | 'turismo'
+  // Alimentação
+  | 'chuva_delivery'
+  | 'preco_alimentos'
+  | 'vigilancia'
+  | 'taxa_apps'
+  | 'frete_gratis'
+  | 'jogo_selecao'
+  | 'dia_namorados'
+  | 'dieta'
+  | 'cafe_manha'
+  | 'critico'
+  | 'gas'
 
 export type EventChoice = EventId | 'none'
 
@@ -49,7 +74,7 @@ export type LuckId =
   | 'multa'
 
 /** Modo de jogo: muda os negócios, os locais, os eventos e algumas regras. */
-export type ModeId = 'classico'
+export type ModeId = 'classico' | 'alimentacao'
 
 export interface TimerSettings {
   enabled: boolean
@@ -89,6 +114,8 @@ export interface Decision {
   loan: number
   investment: number
   insurance: boolean
+  /** Alimentação: vender também pelos apps de entrega (a cozinha só de delivery sempre vende). */
+  apps: boolean
   /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
   dilemma: 'accept' | 'decline'
 }
@@ -131,6 +158,20 @@ export interface DilemmaOutcome {
   label: string
   accepted: boolean
   detail: string
+}
+
+/** Resultado do modo Alimentação. */
+export interface FoodResult {
+  /** Vendeu pelos apps de entrega. */
+  apps: boolean
+  /** Atendidos que vieram pelos apps. */
+  appOrders: number
+  /** Taxa paga aos apps. */
+  appFee: number
+  /** Unidades de comida que estragaram no fim do mês. */
+  wasted: number
+  /** Quanto custou a comida que estragou. */
+  wasteCost: number
 }
 
 export interface MonthResult {
@@ -176,6 +217,7 @@ export interface MonthResult {
   activeEvents: EventId[]
   luck: LuckOutcome[]
   dilemma: DilemmaOutcome | null
+  food?: FoodResult
 }
 
 export interface RankingRow {

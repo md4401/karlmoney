@@ -31,6 +31,7 @@ function level(value: number, low: number, high: number): string {
 }
 
 const percent = (fraction: number) => `${String(Math.round(fraction * 1000) / 10).replace('.', ',')}%`
+const decimal = (value: number) => String(Math.round(value * 100) / 100).replace('.', ',')
 
 const sameTime = (a: string | null | undefined, b: string | null | undefined) =>
   Boolean(a && b && Date.parse(a) === Date.parse(b))
@@ -62,6 +63,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
   const preview = useMemo(() => previewMonth(team, draft, round, ctx), [team, draft, round, ctx])
   const decision = preview.decision
   const biz = BUSINESSES[decision.business]
+  const mode = modeConfig(ctx.settings.mode)
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
   const numbers = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
 
@@ -147,7 +149,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
       {!team && (
         <Panel title="Tipo de negócio">
           <div className="cards">
-            {modeConfig(ctx.settings.mode).businesses.map((id) => {
+            {mode.businesses.map((id) => {
               const b = BUSINESSES[id]
               return (
                 <button
@@ -169,9 +171,23 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
                     <span>Máx. funcionários</span>
                     <b>{b.maxEmployees}</b>
                     <span>Estoque</span>
-                    <b>{b.hasStock ? (b.stockLoss >= 0.5 ? 'perecível' : 'durável') : 'não tem'}</b>
+                    <b>
+                      {!b.hasStock
+                        ? 'não tem'
+                        : mode.mechanics.spoilage
+                          ? 'estraga no fim do mês'
+                          : b.stockLoss >= 0.5
+                            ? 'perecível'
+                            : 'durável'}
+                    </b>
                     <span>Onde</span>
-                    <b>{b.online ? 'online' : 'ponto físico'}</b>
+                    <b>{b.deliveryOnly ? 'só delivery' : b.online ? 'online' : 'ponto físico'}</b>
+                    {mode.mechanics.deliveryApps && !b.deliveryOnly && (
+                      <>
+                        <span>Força nos apps</span>
+                        <b>×{decimal(b.appAffinity ?? 1)}</b>
+                      </>
+                    )}
                   </span>
                 </button>
               )
@@ -238,6 +254,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
           <p className="hint mono last-month">
             Mês {lastResult.round}: procuraram {int(lastResult.demand)} · atendidos {int(lastResult.served)} · não
             atendidos {int(lastResult.unserved)}
+            {lastResult.food?.wasted ? ` · estragaram ${int(lastResult.food.wasted)}` : ''}
           </p>
         )}
         <div className="fields">
@@ -269,13 +286,19 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
           />
           {biz.hasStock && (
             <NumberField
-              label="Comprar estoque (unidades)"
+              label={mode.mechanics.spoilage ? 'Comprar comida (porções)' : 'Comprar estoque (unidades)'}
               step={50}
               value={draft.stock}
               onChange={(stock) => update({ stock })}
-              hint={`Sobrou: ${int(team?.stockUnits ?? 0)} · disponível: ${int(preview.stockAvailable)} · ${money2(
-                biz.unitCost * QUALITY[decision.quality].costMult,
-              )} cada`}
+              hint={
+                mode.mechanics.spoilage
+                  ? `Estraga no fim do mês: compre perto da procura · ${money2(
+                      biz.unitCost * QUALITY[decision.quality].costMult,
+                    )} cada`
+                  : `Sobrou: ${int(team?.stockUnits ?? 0)} · disponível: ${int(preview.stockAvailable)} · ${money2(
+                      biz.unitCost * QUALITY[decision.quality].costMult,
+                    )} cada`
+              }
             />
           )}
           <NumberField
@@ -287,6 +310,29 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
           />
         </div>
       </Panel>
+
+      {mode.mechanics.deliveryApps && (
+        <Panel title="Apps de entrega">
+          {biz.deliveryOnly ? (
+            <p className="hint">
+              A cozinha vende só pelos apps: eles ficam com {percent(preview.appFeeRate)} de todas as vendas. Com a sua
+              avaliação atual, a procura fica ×{decimal(preview.appBoost)}.
+            </p>
+          ) : (
+            <Segmented
+              value={decision.apps ? 'yes' : 'no'}
+              options={[
+                ['yes', 'Vender pelos apps'],
+                ['no', 'Só no balcão'],
+              ]}
+              onChange={(v) => update({ apps: v === 'yes' })}
+              hint={`Com a sua avaliação atual: procura +${percent(preview.appBoost - 1)}. Os apps ficam com ${percent(
+                preview.appFeeRate,
+              )} das vendas feitas por eles (cerca de ${percent((preview.appBoost - 1) / preview.appBoost)} das suas vendas).`}
+            />
+          )}
+        </Panel>
+      )}
 
       {round <= lastFinancingRound(ctx.settings.rounds) && (
         <Panel title="Financiamento (opcional)">
@@ -333,7 +379,10 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
           <Line label={biz.spaceLabel} value={money(-preview.rent)} />
           <Line label="Salários" value={money(-preview.salaries)} />
           {biz.hasStock ? (
-            <Line label="Compra de estoque" value={money(-preview.goods)} />
+            <Line
+              label={mode.mechanics.spoilage ? 'Compra de comida' : 'Compra de estoque'}
+              value={money(-preview.goods)}
+            />
           ) : (
             <Line label="Custo por cliente atendido" value={money2(preview.variableCostPerUnit)} />
           )}
@@ -356,7 +405,8 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
         </dl>
         <p className="hint">
           Os valores já consideram os eventos do mês. Sobre a receita: impostos de {percent(preview.taxRate)}
-          {biz.hasStock ? '' : ' + custo por cliente atendido'}.
+          {biz.hasStock ? '' : ' + custo por cliente atendido'}
+          {preview.appShare > 0 ? ` + taxa de ${percent(preview.appFeeRate)} sobre as vendas feitas pelos apps` : ''}.
         </p>
         {preview.cashAfterSpend < 0 && (
           <p className="hint warn">Caixa negativo no fim do mês vira empréstimo emergencial com juros de 8% ao mês.</p>

@@ -1,15 +1,16 @@
 /**
  * Teste ponta a ponta contra o Supabase real: partida completa de 6 meses com muitas equipes e timer,
- * mais uma partida rápida de 3 meses,
+ * mais uma partida rápida de 3 meses e uma partida curta em cada modo especial,
  * usando as mesmas funções que o site usa (api + ações do organizador + motor).
  * Uso: npm run e2e -- 30
  */
-import { BUSINESSES, BUSINESS_IDS, DEFAULT_ROUNDS, MAX_TEAMS } from '../src/engine/config'
+import { BUSINESSES, DEFAULT_ROUNDS, MAX_TEAMS } from '../src/engine/config'
 import { EVENTS } from '../src/engine/events'
 import { normalizeState } from '../src/engine/game'
+import { MODES, MODE_IDS } from '../src/engine/modes'
 import { seededRandom } from '../src/engine/rng'
 import { allowedLocations, defaultDecision } from '../src/engine/rules'
-import type { BusinessId, Decision, LocationId, Quality } from '../src/engine/types'
+import type { BusinessId, Decision, LocationId, ModeId, Quality } from '../src/engine/types'
 import { api, type GameRow } from '../src/lib/api'
 import {
   closeRound,
@@ -63,7 +64,7 @@ async function main() {
   console.log(`  código ${code}`)
 
   const rand = seededRandom(code)
-  const combos = BUSINESS_IDS.flatMap((b) => allowedLocations(b).map((l) => [b, l] as const))
+  const combos = MODES.classico.businesses.flatMap((b) => allowedLocations(b).map((l) => [b, l] as const))
 
   console.log('\nEntrada')
   const teams: TestTeam[] = []
@@ -321,6 +322,7 @@ async function main() {
   check(sizeKb < 1024, `estado final com ${sizeKb} KB`)
 
   await quickGame()
+  for (const mode of MODE_IDS) if (mode !== 'classico') await modeGame(mode)
 
   const ranking = game.state.history[game.state.history.length - 1].ranking
   const losers = Object.values(game.state.teams).filter((t) => t.profitHistory.reduce((a, b) => a + b, 0) < 0).length
@@ -363,6 +365,72 @@ async function quickGame() {
   check(
     game.state.history[0].results[b.team_id]?.business === 'cafeteria',
     'equipe sem decisão no mês 1 jogou com a cafeteria padrão',
+  )
+}
+
+/** Partida curta num modo especial: 3 meses e uma equipe para cada negócio do modo. */
+async function modeGame(mode: ModeId) {
+  const info = MODES[mode]
+  console.log(`\nModo ${info.label} (3 meses)`)
+  const { code, host_token: host } = await api.createGame()
+  const joined: { team_id: string; token: string; business: BusinessId }[] = []
+  for (const [i, business] of info.businesses.entries()) {
+    const t = await api.joinGame(code, `Equipe ${i + 1}`)
+    joined.push({ team_id: t.team_id, token: t.token, business })
+  }
+  let game = await load(code)
+  await updateSettings(game, host, { ...game.state.settings, mode, rounds: 3, luck: true, dilemmas: true })
+  game = await load(code)
+  check(game.state.settings.mode === mode, `modo salvo: ${info.label}`)
+  const rand = seededRandom(code)
+  for (let round = 1; round <= 3; round++) {
+    const opened = await openRound(game, host, round)
+    game = await load(code)
+    const events: string[] = info.events
+    const dilemmas: string[] = info.dilemmas
+    check(opened.event === 'none' || events.includes(opened.event), `mês ${round}: evento do modo (${opened.event})`)
+    if (round > 1) check(dilemmas.includes(opened.dilemma), `mês ${round}: dilema do modo (${opened.dilemma})`)
+    await Promise.all(
+      joined.map((t, i) => {
+        const biz = BUSINESSES[t.business]
+        return api.submitDecision(t.team_id, t.token, round, {
+          ...defaultDecision(t.business),
+          employees: Math.max(1, Math.ceil((biz.baseDemand * (0.8 + rand() * 0.4)) / biz.capacityPerEmployee)),
+          stock: biz.hasStock ? Math.ceil(biz.baseDemand * (0.8 + rand() * 0.6)) : 0,
+          apps: i % 2 === 0,
+          dilemma: i % 2 === 0 ? 'accept' : 'decline',
+        })
+      }),
+    )
+    await closeRound(game, host)
+    game = await load(code)
+  }
+  const results = game.state.history.flatMap((h) => Object.values(h.results))
+  check(results.length === 3 * info.businesses.length, `${results.length} resultados em 3 meses`)
+  check(
+    results.every((r) => info.businesses.includes(r.business)),
+    'todas as empresas são negócios do modo',
+  )
+  if (info.mechanics.spoilage) {
+    check(
+      results.every((r) => r.stockLeft === 0 && r.food !== undefined && r.food.wasted >= 0),
+      'a comida que sobra estraga no fim do mês',
+    )
+  }
+  if (info.mechanics.deliveryApps) {
+    const withApps = results.filter((r) => r.food?.apps)
+    check(
+      withApps.length > 0 && withApps.every((r) => (r.food?.appFee ?? 0) > 0 || r.served === 0),
+      `${withApps.length} resultados pagaram a taxa dos apps`,
+    )
+    check(
+      results.filter((r) => !r.decision.apps).every((r) => r.food?.appFee === 0),
+      'quem não vende pelos apps não paga taxa',
+    )
+  }
+  check(
+    results.every((r) => Number.isFinite(r.valuation) && r.cash >= 0),
+    'números válidos',
   )
 }
 

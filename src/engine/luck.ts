@@ -177,6 +177,7 @@ export function rollLuckPhase2(
   const economy = ctx.quality === 'economica'
   const push = (id: LuckId, detail: string) =>
     fx.outcomes.push({ id, label: luckInfo(id, mode).label, good: LUCK[id].good, detail })
+  const repLabel = MODES[mode].reputationLabel
 
   if (!skipGood) {
     const spare = ctx.capacity - ctx.served >= 0.1 * ctx.capacity
@@ -192,7 +193,7 @@ export function rollLuckPhase2(
     } else if (good === 'elogio') {
       const rep = Math.round(5 * k)
       fx.reputation += rep
-      push(good, `Reputação +${rep}`)
+      push(good, `${repLabel} +${rep}`)
     } else if (good === 'desconto') {
       const discount = Math.round(Math.min(0.5, 0.2 * k) * ctx.goods)
       fx.goodsDiscount += discount
@@ -239,13 +240,13 @@ export function rollLuckPhase2(
     } else if (bad === 'avaliacao') {
       const rep = Math.round(6 * k)
       fx.reputation -= rep
-      push(bad, `Reputação −${rep}`)
+      push(bad, `${repLabel} −${rep}`)
     } else if (bad === 'demissao') {
       const cost = Math.round(2000 * loss)
       const rep = Math.round(2 * k)
       fx.cost += cost
       fx.reputation -= rep
-      push(bad, `−${money(cost)} e reputação −${rep}`)
+      push(bad, `−${money(cost)} e ${repLabel.toLowerCase()} −${rep}`)
     } else if (bad === 'multa') {
       const cost = Math.round(2500 * loss)
       fx.cost += cost

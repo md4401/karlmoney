@@ -1,13 +1,22 @@
 /**
  * Simula estratégias em todos os negócios e locais para checar o balanceamento.
- * Uso: npm run balance
+ * Uso: npm run balance [-- modo]   (classico, alimentacao, ...)
  */
-import { BUSINESSES, BUSINESS_IDS, DEFAULT_ROUNDS, DEFAULT_SETTINGS } from '../src/engine/config'
+import { BUSINESSES, DEFAULT_ROUNDS, DEFAULT_SETTINGS } from '../src/engine/config'
 import { emptyGameState } from '../src/engine/game'
+import { MODES, MODE_IDS } from '../src/engine/modes'
 import { seededRandom } from '../src/engine/rng'
 import { allowedLocations, defaultDecision } from '../src/engine/rules'
 import { closeMonth } from '../src/engine/simulate'
-import type { BusinessId, Decision, GameSettings, GameState, Intensity, LocationId } from '../src/engine/types'
+import type { BusinessId, Decision, GameSettings, GameState, Intensity, LocationId, ModeId } from '../src/engine/types'
+
+const MODE = (process.argv[2] ?? 'classico') as ModeId
+if (!MODE_IDS.includes(MODE)) throw new Error(`Modo desconhecido: ${MODE}. Use um destes: ${MODE_IDS.join(', ')}`)
+const BUSINESS_IDS = MODES[MODE].businesses
+const SETTINGS: GameSettings = { ...DEFAULT_SETTINGS, mode: MODE }
+/** Alimentação: as estratégias vendem pelos apps (há uma estratégia só no balcão). */
+const APPS = MODES[MODE].mechanics.deliveryApps === true
+console.log(`\nModo: ${MODES[MODE].label}`)
 
 interface Strategy {
   name: string
@@ -29,6 +38,15 @@ const STRATEGIES: Strategy[] = [
     sizing: 1.05,
     loan: 30000,
   },
+  ...(APPS
+    ? [
+        {
+          name: 'só balcão',
+          base: (b: BusinessId) => ({ price: BUSINESSES[b].refPrice, quality: 'padrao' as const, marketing: 3000, apps: false }),
+          sizing: 1.05,
+        },
+      ]
+    : []),
 ]
 
 function probeDemand(state: GameState, round: number, decision: Decision): number {
@@ -47,10 +65,11 @@ function probeDemand(state: GameState, round: number, decision: Decision): numbe
 
 function play(business: BusinessId, location: LocationId, strategy: Strategy, rounds = DEFAULT_ROUNDS) {
   const biz = BUSINESSES[business]
-  let state = emptyGameState({ ...DEFAULT_SETTINGS, rounds })
+  let state = emptyGameState({ ...SETTINGS, rounds })
   for (let round = 1; round <= rounds; round++) {
     const base: Decision = {
       ...defaultDecision(business, location),
+      apps: APPS,
       ...strategy.base(business),
       loan: round === 1 ? (strategy.loan ?? 0) : 0,
     }
@@ -114,7 +133,7 @@ interface CrowdOptions {
 /** Muitas equipes com negócio e local sorteados, todas com gestão equilibrada. */
 function crowdState(n: number, seed: string, sizing = 1.05, options: CrowdOptions = {}) {
   const rounds = options.rounds ?? DEFAULT_ROUNDS
-  const settings = { ...(options.settings ?? { ...DEFAULT_SETTINGS, luck: false, dilemmas: false }), rounds }
+  const settings = { ...(options.settings ?? { ...SETTINGS, luck: false, dilemmas: false }), rounds }
   const rand = seededRandom(seed)
   const combos = BUSINESS_IDS.flatMap((b) => allowedLocations(b).map((l) => [b, l] as const))
   const teams = Array.from({ length: n }, (_, i) => {
@@ -128,7 +147,12 @@ function crowdState(n: number, seed: string, sizing = 1.05, options: CrowdOption
     const base: Record<string, Decision> = {}
     const probeDecisions: Record<string, Decision> = {}
     for (const t of teams) {
-      base[t.id] = { ...defaultDecision(t.business, t.location), marketing: 3000, insurance: options.insurance ?? false }
+      base[t.id] = {
+        ...defaultDecision(t.business, t.location),
+        marketing: 3000,
+        insurance: options.insurance ?? false,
+        apps: APPS,
+      }
       probeDecisions[t.id] = { ...base[t.id], employees: BUSINESSES[t.business].maxEmployees, stock: 1_000_000 }
     }
     // Todos com capacidade infinita revelam a procura real com concorrência.
@@ -186,7 +210,7 @@ console.table([0.8, 1.25, 1.5].flatMap((sizing) => ['a', 'b'].map((seed) => crow
 
 console.log('\n== 30 equipes com sorte e azar (oscilação ligada) ==')
 const luckSettings = (intensity: Intensity | null): GameSettings =>
-  intensity ? { ...DEFAULT_SETTINGS, luck: true, dilemmas: false, intensity } : { ...DEFAULT_SETTINGS, luck: false, dilemmas: false }
+  intensity ? { ...SETTINGS, luck: true, dilemmas: false, intensity } : { ...SETTINGS, luck: false, dilemmas: false }
 console.table(
   ([null, 'normal', 'forte'] as const).flatMap((intensity) =>
     [false, true].flatMap((insurance) =>
@@ -268,7 +292,7 @@ function paceRows(sizing: number) {
         const { state } = crowdState(30, seed, sizing, {
           rounds,
           randomness: true,
-          settings: { ...DEFAULT_SETTINGS, luck: true, dilemmas: false, pace },
+          settings: { ...SETTINGS, luck: true, dilemmas: false, pace },
         })
         const final = Object.values(state.teams)
         losers += final.filter((t) => t.profitHistory.reduce((a, b) => a + b, 0) < 0).length

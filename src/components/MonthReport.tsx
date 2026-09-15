@@ -8,6 +8,9 @@ import { Line, type Tone } from './ui'
 
 type Row = [label: string, value: string, tone?: Tone]
 
+/** Reputação 0–100 em estrelas: 72 → "3,6". */
+const starText = (reputation: number) => String(Math.round(reputation / 2) / 10).replace('.', ',')
+
 function Section({ title, rows }: { title: string; rows: (Row | false)[] }) {
   return (
     <section className="report-section">
@@ -24,7 +27,8 @@ function Section({ title, rows }: { title: string; rows: (Row | false)[] }) {
 }
 
 export function MonthReport({ result, row }: { result: MonthResult; row?: RankingRow }) {
-  const { reputationLabel } = useMode()
+  const { reputationLabel, stars } = useMode()
+  const food = result.food
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -52,6 +56,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           biz.hasStock && ['Estoque comprado', int(d.stock)],
           ['Marketing', money(d.marketing)],
           d.insurance && ['Seguro', 'contratado'],
+          food !== undefined && !biz.deliveryOnly && ['Apps de entrega', d.apps ? 'sim' : 'não'],
           !result.submitted && [
             'Envio',
             result.round === 1 ? 'não enviou (empresa padrão)' : 'não enviou (repetida)',
@@ -66,7 +71,10 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           ['Atendidos', int(result.served)],
           ['Não atendidos', int(result.unserved), result.unserved > 0 ? 'down' : undefined],
           ['Capacidade', int(result.capacity)],
-          biz.hasStock && ['Estoque que sobrou', int(result.stockLeft)],
+          biz.hasStock && food === undefined && ['Estoque que sobrou', int(result.stockLeft)],
+          food?.apps === true && ['Pelos apps', int(food.appOrders)],
+          food !== undefined &&
+            food.wasted > 0 && ['Comida que estragou', `${int(food.wasted)} (${money(food.wasteCost)})`, 'down'],
         ]}
       />
       <Section
@@ -86,6 +94,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           result.interest > 0 && ['Juros', money(-result.interest)],
           result.relocationFee > 0 && ['Troca de local', money(-result.relocationFee)],
           insuranceCost > 0 && ['Seguro', money(-insuranceCost)],
+          food !== undefined && food.appFee > 0 && ['Taxa dos apps', money(-food.appFee)],
           eventCosts !== 0 && ['Imprevistos e dilema', money(-eventCosts), eventCosts > 0 ? 'down' : 'up'],
           ['Lucro / prejuízo', signedMoney(result.profit), result.profit >= 0 ? 'up' : 'down'],
         ]}
@@ -110,7 +119,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
         rows={[
           [
             reputationLabel,
-            `${result.reputation} (${signedInt(result.reputationDelta)})`,
+            `${result.reputation} (${signedInt(result.reputationDelta)})${stars ? ` · ★ ${starText(result.reputation)}` : ''}`,
             result.reputationDelta > 0 ? 'up' : result.reputationDelta < 0 ? 'down' : undefined,
           ],
           ['Valuation', money(result.valuation), 'strong'],

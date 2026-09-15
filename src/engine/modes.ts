@@ -1,3 +1,5 @@
+import { int, money, money2 } from '../lib/format'
+import { DELIVERY_APPS } from './config'
 import type { DilemmaDef } from './dilemmas'
 import type { BusinessId, DilemmaId, EventId, LuckId, ModeId } from './types'
 
@@ -11,6 +13,16 @@ export interface ExchangeTheme {
 
 export type DilemmaText = Partial<Pick<DilemmaDef, 'label' | 'summary' | 'acceptLabel' | 'declineLabel' | 'text'>>
 
+/** Regras especiais que o motor aplica no modo. */
+export interface ModeMechanics {
+  /** Toda sobra de estoque estraga no fim do mês. */
+  spoilage?: boolean
+  /** As equipes podem vender pelos apps de entrega. */
+  deliveryApps?: boolean
+  /** Peso da reputação na procura (1 = normal). */
+  reputationWeight?: number
+}
+
 export interface ModeConfig {
   id: ModeId
   label: string
@@ -21,6 +33,7 @@ export interface ModeConfig {
   teaches: string
   /** Regras especiais em frases curtas (configuração, explicação e manual). */
   rules: string[]
+  mechanics: ModeMechanics
   /** Negócios do modo; o primeiro é o de quem não envia as decisões no mês 1. */
   businesses: BusinessId[]
   /** Eventos que podem ser sorteados (a ordem importa para o sorteio). */
@@ -29,10 +42,14 @@ export interface ModeConfig {
   exchange: ExchangeTheme
   /** Como a reputação se chama neste modo. */
   reputationLabel: string
+  /** Mostra a reputação também em estrelas (0 a 5). */
+  stars?: boolean
   /** Nomes dos imprevistos e textos dos dilemas adaptados ao modo. */
   luckText?: Partial<Record<LuckId, { label: string; description?: string }>>
   dilemmaText?: Partial<Record<DilemmaId, DilemmaText>>
 }
+
+const ALL_DILEMMAS: DilemmaId[] = ['pedido', 'influenciador', 'aumento', 'sustentavel', 'fundo', 'promocao', 'reforma']
 
 export const MODES: Record<ModeId, ModeConfig> = {
   classico: {
@@ -42,6 +59,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
     tagline: 'Negócios de vários setores disputando a mesma cidade.',
     teaches: 'Preço, capacidade, estoque, marketing e financiamento.',
     rules: [],
+    mechanics: {},
     businesses: ['cafeteria', 'food_truck', 'loja', 'academia', 'ecommerce', 'startup'],
     events: [
       'chuva',
@@ -67,9 +85,112 @@ export const MODES: Record<ModeId, ModeConfig> = {
       'dolar',
       'turismo',
     ],
-    dilemmas: ['pedido', 'influenciador', 'aumento', 'sustentavel', 'fundo', 'promocao', 'reforma'],
+    dilemmas: ALL_DILEMMAS,
     exchange: { name: 'Bolsa KarlMoney', index: 'Índice KarlMoney', indexShort: 'IKM' },
     reputationLabel: 'Reputação',
+  },
+  alimentacao: {
+    id: 'alimentacao',
+    label: 'Alimentação',
+    icon: '🍔',
+    tagline: 'Lanchonetes, pizzarias, restaurantes e padarias disputando a fome da cidade.',
+    teaches: 'Desperdício, margem e ponto comercial.',
+    rules: [
+      'A comida estraga no fim do mês: toda sobra do estoque vai para o lixo.',
+      `Apps de entrega trazem mais clientes (mais ainda com avaliação alta), mas ficam com ${Math.round(
+        DELIVERY_APPS.fee * 100,
+      )}% do que é vendido por eles.`,
+      'A avaliação dos clientes pesa o dobro na procura.',
+    ],
+    mechanics: { spoilage: true, deliveryApps: true, reputationWeight: 2 },
+    businesses: ['lanchonete', 'pizzaria', 'restaurante', 'padaria', 'food_truck', 'dark_kitchen'],
+    events: [
+      'chuva_delivery',
+      'feriado',
+      'crise',
+      'preco_alimentos',
+      'salario',
+      'aulas',
+      'vigilancia',
+      'juros_altos',
+      'juros_baixos',
+      'aluguel',
+      'impostos',
+      'festival',
+      'obras',
+      'taxa_apps',
+      'frete_gratis',
+      'jogo_selecao',
+      'dia_namorados',
+      'dieta',
+      'cafe_manha',
+      'critico',
+      'gas',
+      'turismo',
+      'algoritmo',
+    ],
+    dilemmas: ALL_DILEMMAS,
+    exchange: { name: 'Bolsa do Sabor', index: 'Índice do Sabor', indexShort: 'ISB' },
+    reputationLabel: 'Avaliação',
+    stars: true,
+    luckText: {
+      viral: { label: 'Prato viralizou' },
+      cliente_vip: { label: 'Encomenda de empresa' },
+      elogio: { label: 'Crítico elogiou a comida' },
+      desconto: { label: 'Feira com preço bom' },
+      doente: { label: 'Cozinheiro doente' },
+      quebra: { label: 'Forno quebrou' },
+      furto: { label: 'Furto na despensa' },
+      avaliacao: { label: 'Avaliação ruim no app' },
+      demissao: { label: 'Cozinheiro pediu demissão' },
+      multa: { label: 'Multa da vigilância sanitária' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Encomenda para festa',
+        summary:
+          'Uma festa encomenda um lote extra de comida com 20% de desconto. Quem aceitar e não entregar tudo paga multa.',
+        acceptLabel: 'Aceitar a encomenda',
+        text: (n, biz) =>
+          `Uma festa encomendou ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada, além dos clientes normais. ` +
+          'Você precisa de capacidade e comida sobrando (o que sobrar no fim do mês estraga). ' +
+          `O que não entregar custa ${money2(n.pedidoPenalty)} de multa por unidade e avaliação −5.`,
+      },
+      influenciador: {
+        label: 'Perfil de comida famoso',
+        summary: 'Um perfil de comida cobra R$ 4.000 para visitar: 60% de chance de a procura subir 30% no mês.',
+        text: (n) =>
+          `Pague ${money(n.influencerFee)} agora. Com 60% de chance a procura sobe 30% neste mês; se o vídeo não repercutir, o dinheiro é perdido.`,
+      },
+      aumento: {
+        label: 'Cozinha pede aumento',
+        summary: 'A equipe da cozinha pede 10% de aumento. Recusar pode causar greve.',
+        text: () =>
+          'Aceitar: salários +10% neste mês, capacidade +5% e avaliação +2. Recusar: 35% de chance de greve, com capacidade −30% neste mês.',
+      },
+      sustentavel: {
+        label: 'Embalagem sem plástico',
+        summary: 'Custo da comida +10% no mês em troca de avaliação +4.',
+        text: () => 'Trocar as embalagens por papel: custo da comida +10% neste mês e avaliação +4.',
+      },
+      fundo: {
+        label: 'Rede quer virar sócia',
+        summary: 'Uma rede de restaurantes oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      promocao: {
+        label: 'Cupom nos apps',
+        summary: 'Um app de entrega propõe preço −30% no mês com procura +60%. Cuidado com a capacidade.',
+        text: () =>
+          'Neste mês seu preço cai 30% e a procura sobe 60%; avaliação +2. Garanta funcionários e comida para atender, senão a avaliação cai.',
+      },
+      reforma: {
+        label: 'Reforma da cozinha',
+        summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
+        text: (n) =>
+          `Invista ${money(n.reformCost)} agora (vira equipamento: cozinha e salão novos). ` +
+          'A partir do próximo mês a procura fica 8% maior (até +25% somando reformas).',
+      },
+    },
   },
 }
 

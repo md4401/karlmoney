@@ -1,12 +1,14 @@
 import {
   BANK_RATE,
   BUSINESSES,
+  DELIVERY_APPS,
   EMERGENCY_RATE,
   LOCATIONS,
   MAX_INVESTOR_STAKE,
   MIN_INTEREST_RATE,
   QUALITY,
   START_CASH,
+  START_REPUTATION,
   TAX_RATE,
 } from './config'
 import { FUND, GREEN, RAISE, dilemmaNumbers } from './dilemmas'
@@ -14,6 +16,7 @@ import { activeEvents, modifiersFor } from './events'
 import type { MonthContext } from './game'
 import { paceFor } from './pace'
 import {
+  deliveryApps,
   insurancePremium,
   maxInvestment,
   maxLoan,
@@ -57,6 +60,10 @@ export interface MonthPreview {
   debtNow: number
   taxRate: number
   bankRate: number
+  /** Alimentação: procura com apps ÷ sem apps, parte das vendas que vem pelos apps e a taxa deles. */
+  appBoost: number
+  appShare: number
+  appFeeRate: number
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -108,6 +115,7 @@ export function previewMonth(
     rent + salaries + goods + decision.marketing + interest + amortization + fee + setupCost + insuranceCost + dilemmaCost
   const cashNow = team?.cash ?? START_CASH
   const inflow = decision.loan + decision.investment + dilemmaInflow
+  const appsOn = deliveryApps(ctx.settings.mode, biz, { apps: true }, team?.reputation ?? START_REPUTATION, mods.appDemand)
 
   return {
     decision,
@@ -141,5 +149,8 @@ export function previewMonth(
     debtNow: bankDebt + emergencyDebt,
     taxRate: Math.max(0, TAX_RATE + mods.taxAdd),
     bankRate,
+    appBoost: appsOn.boost,
+    appShare: decision.apps ? appsOn.share : 0,
+    appFeeRate: Math.max(0, DELIVERY_APPS.fee + mods.appFeeAdd),
   }
 }

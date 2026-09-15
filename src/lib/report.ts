@@ -1,5 +1,6 @@
 import { BUSINESSES, LOCATIONS, QUALITY } from '../engine/config'
 import { EVENTS, eventLabel } from '../engine/events'
+import { modeConfig } from '../engine/modes'
 import type { GameState } from '../engine/types'
 import { assignTickers, historyTeams, sharePrice } from './market'
 
@@ -49,6 +50,12 @@ const HEADER = [
   'Resposta ao dilema',
   'Resultado do dilema',
   'Imprevistos',
+  'Modo',
+  'Apps de entrega',
+  'Pedidos pelos apps',
+  'Taxa dos apps',
+  'Comida que estragou',
+  'Custo da comida que estragou',
 ]
 
 function cell(value: string | number): string {
@@ -58,6 +65,7 @@ function cell(value: string | number): string {
 
 export function buildCsv(state: GameState): string {
   const lines = [HEADER.join(';')]
+  const mode = modeConfig(state.settings?.mode).label
   const tickers = assignTickers([...historyTeams(state.history), ...Object.values(state.teams)])
   for (const record of state.history) {
     for (const row of record.ranking) {
@@ -110,6 +118,12 @@ export function buildCsv(state: GameState): string {
           r.dilemma ? (r.dilemma.accepted ? 'aceitou' : 'recusou') : '',
           r.dilemma?.detail ?? '',
           (r.luck ?? []).map((l) => `${l.label}: ${l.detail}`).join(' | '),
+          mode,
+          r.food ? (r.decision.apps ? 'sim' : 'não') : '',
+          r.food?.appOrders ?? '',
+          r.food?.appFee ?? '',
+          r.food?.wasted ?? '',
+          r.food?.wasteCost ?? '',
         ]
           .map(cell)
           .join(';'),

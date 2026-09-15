@@ -79,6 +79,18 @@ export const INSURANCE_RATE = 0.015
 export const INSURANCE_MIN = 150
 export const INSURANCE_COVERAGE = 0.8
 
+/**
+ * Modo Alimentação: apps de entrega. Com avaliação 50, quem vende pelos apps tem +35% de procura
+ * (× afinidade do negócio com delivery). Esse extra vai de 30% a 170% conforme a avaliação vai de 0 a 100.
+ */
+export const DELIVERY_APPS = {
+  demand: 0.35,
+  ratingMin: 0.3,
+  ratingMax: 1.7,
+  /** Parte da venda feita pelo app que fica com ele. */
+  fee: 0.25,
+}
+
 export const FIRST_DILEMMA_ROUND = 2
 /** Reformas somadas aumentam a procura em no máximo 25%. */
 export const MAX_BONUS_ATTRACTION = 1.25
@@ -155,6 +167,10 @@ export interface BusinessConfig {
   profitMultiple: number
   ramp: number[]
   volatility: number
+  /** Alimentação: quanto os apps de entrega aumentam a procura deste negócio (1 = normal). */
+  appAffinity?: number
+  /** Alimentação: vende só pelos apps, sem salão. */
+  deliveryOnly?: boolean
 }
 
 const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
@@ -203,6 +219,7 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     profitMultiple: 2,
     ramp: STANDARD_RAMP,
     volatility: 0.15,
+    appAffinity: 0.3,
   },
   loja: {
     id: 'loja',
@@ -292,9 +309,122 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     ramp: [0.3, 0.5, 0.7, 0.9, 1.1, 1.3],
     volatility: 0.25,
   },
+  lanchonete: {
+    id: 'lanchonete',
+    label: 'Lanchonete',
+    unitLabel: 'clientes',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 25,
+    baseDemand: 1400,
+    unitCost: 9,
+    hasStock: true,
+    stockLoss: 1,
+    salary: 3200,
+    capacityPerEmployee: 550,
+    maxEmployees: 30,
+    setupCost: 18_000,
+    space: { kind: 'rent', mult: 0.8 },
+    relocationFee: 6000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.06,
+    appAffinity: 1.2,
+  },
+  pizzaria: {
+    id: 'pizzaria',
+    label: 'Pizzaria',
+    unitLabel: 'pizzas',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 50,
+    baseDemand: 760,
+    unitCost: 17,
+    hasStock: true,
+    stockLoss: 1,
+    salary: 3300,
+    capacityPerEmployee: 260,
+    maxEmployees: 30,
+    setupCost: 22_000,
+    space: { kind: 'rent', mult: 0.9 },
+    relocationFee: 6000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: [0.8, 0.95, 1, 1, 1, 1],
+    volatility: 0.06,
+    appAffinity: 1.6,
+  },
+  restaurante: {
+    id: 'restaurante',
+    label: 'Restaurante sofisticado',
+    unitLabel: 'clientes',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 150,
+    baseDemand: 300,
+    unitCost: 50,
+    hasStock: true,
+    stockLoss: 1,
+    salary: 4200,
+    capacityPerEmployee: 100,
+    maxEmployees: 30,
+    setupCost: 40_000,
+    space: { kind: 'rent', mult: 1.3 },
+    relocationFee: 8000,
+    revenueMultiple: 0.15,
+    profitMultiple: 3,
+    ramp: [0.6, 0.75, 0.9, 1, 1, 1],
+    volatility: 0.04,
+    appAffinity: 0.4,
+  },
+  padaria: {
+    id: 'padaria',
+    label: 'Padaria',
+    unitLabel: 'clientes',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 10,
+    baseDemand: 3800,
+    unitCost: 3.4,
+    hasStock: true,
+    stockLoss: 1,
+    salary: 2800,
+    capacityPerEmployee: 1200,
+    maxEmployees: 30,
+    setupCost: 20_000,
+    space: { kind: 'rent', mult: 0.7 },
+    relocationFee: 6000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.8,
+    ramp: [0.8, 0.9, 1, 1, 1, 1],
+    volatility: 0.03,
+    appAffinity: 0.5,
+  },
+  dark_kitchen: {
+    id: 'dark_kitchen',
+    label: 'Cozinha só de delivery',
+    unitLabel: 'pedidos',
+    spaceLabel: 'Cozinha alugada',
+    online: true,
+    refPrice: 36,
+    baseDemand: 1300,
+    unitCost: 11,
+    hasStock: true,
+    stockLoss: 1,
+    salary: 3000,
+    capacityPerEmployee: 500,
+    maxEmployees: 30,
+    setupCost: 10_000,
+    space: { kind: 'fixed', amount: 2000 },
+    relocationFee: 0,
+    revenueMultiple: 0.12,
+    profitMultiple: 2.2,
+    ramp: [0.7, 0.9, 1, 1, 1, 1],
+    volatility: 0.1,
+    deliveryOnly: true,
+  },
 }
-
-export const BUSINESS_IDS: BusinessId[] = ['cafeteria', 'food_truck', 'loja', 'academia', 'ecommerce', 'startup']
 
 export interface LocationConfig {
   id: LocationId
@@ -375,9 +505,20 @@ export const LOCATIONS: Record<LocationId, LocationConfig> = {
     loyalty: 1,
     volatility: 0.05,
   },
+  apps: {
+    id: 'apps',
+    label: 'Só delivery (apps)',
+    online: true,
+    movement: 1,
+    rent: 0,
+    priceSensitivity: 1.5,
+    qualitySensitivity: 1.1,
+    loyalty: 1.2,
+    volatility: 0.06,
+  },
 }
 
-export const LOCATION_IDS: LocationId[] = ['shopping', 'centro', 'bairro', 'universidade', 'turistica', 'online']
+export const LOCATION_IDS: LocationId[] = ['shopping', 'centro', 'bairro', 'universidade', 'turistica', 'online', 'apps']
 
 export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> = {
   cafeteria: { shopping: 1.1, centro: 1.2, bairro: 0.9, universidade: 1.3, turistica: 1.1 },
@@ -386,4 +527,9 @@ export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> =
   academia: { shopping: 0.9, centro: 1, bairro: 1.4, universidade: 1.2, turistica: 0.5 },
   ecommerce: { online: 1 },
   startup: { online: 1 },
+  lanchonete: { shopping: 1.2, centro: 1.2, bairro: 0.9, universidade: 1.4, turistica: 1 },
+  pizzaria: { shopping: 0.9, centro: 1, bairro: 1.4, universidade: 1.2, turistica: 1 },
+  restaurante: { shopping: 1.2, centro: 1, bairro: 0.7, universidade: 0.5, turistica: 1.4 },
+  padaria: { shopping: 0.6, centro: 1.1, bairro: 1.5, universidade: 0.9, turistica: 0.8 },
+  dark_kitchen: { apps: 1 },
 }

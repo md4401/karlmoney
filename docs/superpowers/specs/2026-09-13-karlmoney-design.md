@@ -557,3 +557,51 @@ Os termos de bolsa da seção 9.2 ficaram difíceis para quem joga. Trocas:
 - **Boleta** → **decisões**: "Decisões · mês N" e "Enviar decisões do mês N".
 - **Plantão** → **Notícias do mês**.
 - O resto do visual de bolsa continua (código da ação, cotação, índice, letreiro).
+
+### 12.2 Modos de jogo
+Pedido: vários modos de jogo escolhidos pelo organizador. Respostas: Clássico, Alimentação, Tecnologia e
+Crime moderno com todos os negócios (tráfico, cassino, bar clandestino, contrabando, agiotagem e desmanche),
+com atenção da polícia e batidas, dinheiro sujo lavado por empresa de fachada, propina com risco de denúncia
+e guerra de território. Nas perguntas sem resposta valeu a recomendação: o organizador escolhe o modo antes do
+mês 1, todas as equipes jogam no mesmo modo, e cada modo tem negócios, locais, eventos, dilemas,
+imprevistos, nomes e cores próprios.
+- `settings.mode` (padrão `classico`); `normalizeSettings` coloca partidas antigas no Clássico.
+- `src/engine/modes.ts` define, para cada modo:
+  - negócios (o primeiro é o de quem não envia as decisões no mês 1);
+  - eventos que podem ser sorteados e dilemas;
+  - nomes de imprevistos e textos de dilemas;
+  - nome da bolsa, do índice e da reputação;
+  - `mechanics`, as regras especiais que o motor aplica.
+- Um negócio só abre nos locais com afinidade em `AFFINITY`.
+- Telas:
+  - seletor de modo na configuração (só antes do mês 1);
+  - cor de destaque do modo (`data-mode` no topo da página);
+  - sigla do índice no letreiro e nome do índice no resumo;
+  - nome da reputação no ranking e nos relatórios;
+  - passo "Modo X" na explicação das equipes;
+  - no manual, tabelas de negócios, locais, eventos, imprevistos e dilemas do modo escolhido.
+- Planilha: colunas Modo, Apps de entrega, Pedidos pelos apps, Taxa dos apps e Comida que estragou.
+- `npm run balance -- <modo>` simula qualquer modo; o teste ponta a ponta joga 3 meses em cada modo especial.
+
+### 12.3 Alimentação
+- **Negócios:** lanchonete, pizzaria, restaurante sofisticado, padaria, food truck e cozinha só de delivery (local
+  "Só delivery (apps)"). Bolsa do Sabor, Índice do Sabor (ISB); a reputação se chama avaliação e aparece também em
+  estrelas.
+- **Comida estraga:** toda sobra do estoque é jogada fora no fim do mês. O relatório mostra "Comida que estragou".
+- **Apps de entrega:** decisão de cada mês ("Vender pelos apps" ou "Só no balcão").
+  - procura × (1 + 35% × força do negócio nos apps × nota dos apps × eventos);
+  - nota dos apps = 0,3 + 1,4 × avaliação ÷ 100 (avaliação 50 = 1);
+  - taxa de 25% sobre as vendas que vieram pelos apps;
+  - a cozinha só de delivery tem procura × nota dos apps e paga a taxa sobre tudo.
+- **Avaliação pesa o dobro** na procura: 1 + (avaliação − 50) ÷ 100 × fidelidade × 2.
+- **Eventos:** 11 novos (chuva com mais delivery, alta dos alimentos, vigilância sanitária, taxa dos apps, frete
+  grátis, jogo da seleção, Dia dos Namorados, alimentação saudável, café da manhã, crítico gastronômico, gás) e 12
+  do Clássico que fazem sentido no modo.
+- **Balanceamento** (30 equipes, 6 sorteios, gestão equilibrada, 6 meses): lanchonete 62 pontos médios,
+  restaurante 65, pizzaria e padaria 57, cozinha só de delivery 51, food truck 28.
+  - Os apps valem a pena para lanchonete, pizzaria e restaurante; a padaria rende mais só no balcão; para o
+    food truck dá quase o mesmo.
+  - Comprar 50% a mais todo mês leva 28 a 30 das 30 equipes ao prejuízo (no Clássico, 21 a 25). Com a compra
+    certa, só 0 a 1 equipe fica no prejuízo.
+  - O food truck continua o mais fraco: tem no máximo 4 funcionários, a fila derruba a avaliação e ela pesa o
+    dobro. Subir o preço ajuda.

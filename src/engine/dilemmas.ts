@@ -159,11 +159,12 @@ export interface DilemmaInfo {
 export function describeDilemma(id: DilemmaId, info: DilemmaInfo): DilemmaOutcome {
   const { accepted, numbers: n } = info
   const base = { id, label: dilemmaDef(id, info.mode).label, accepted }
+  const rep = MODES[info.mode ?? 'classico'].reputationLabel.toLowerCase()
   if (id === 'aumento') {
     return {
       ...base,
       detail: accepted
-        ? 'Salários +10% · capacidade +5% · reputação +2'
+        ? `Salários +10% · capacidade +5% · ${rep} +2`
         : info.strike
           ? 'Recusou · greve: capacidade −30%'
           : 'Recusou · sem greve',
@@ -177,7 +178,7 @@ export function describeDilemma(id: DilemmaId, info: DilemmaInfo): DilemmaOutcom
       const penalty = money(Math.round((n.lote - info.delivered) * n.pedidoPenalty))
       return {
         ...base,
-        detail: `Entregou ${int(info.delivered)} de ${int(n.lote)} · +${revenue} · multa −${penalty} · reputação −5`,
+        detail: `Entregou ${int(info.delivered)} de ${int(n.lote)} · +${revenue} · multa −${penalty} · ${rep} −5`,
       }
     }
     case 'influenciador':
@@ -186,7 +187,7 @@ export function describeDilemma(id: DilemmaId, info: DilemmaInfo): DilemmaOutcom
         detail: `Pagou ${money(n.influencerFee)} · ${info.influencerSuccess ? 'procura +30%' : 'não repercutiu'}`,
       }
     case 'sustentavel':
-      return { ...base, detail: 'Custo do produto +10% · reputação +4' }
+      return { ...base, detail: `Custo do produto +10% · ${rep} +4` }
     case 'fundo':
       return {
         ...base,
@@ -196,7 +197,7 @@ export function describeDilemma(id: DilemmaId, info: DilemmaInfo): DilemmaOutcom
           : 'Indisponível: o investidor passaria de 49%',
       }
     case 'promocao':
-      return { ...base, detail: 'Preço −30% · procura +60% · reputação +2' }
+      return { ...base, detail: `Preço −30% · procura +60% · ${rep} +2` }
     case 'reforma':
       return { ...base, detail: `Investiu ${money(n.reformCost)} · procura +8% nos próximos meses` }
   }

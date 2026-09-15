@@ -11,6 +11,7 @@
   --down: #f0524f;
   --warn: #e3a834;
   --accent: #4ea1ff;
+  --accent-soft: rgba(78, 161, 255, 0.12);
   --gold: #e8c15a;
   --font: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -418,7 +419,7 @@ select option {
 
 .segmented button.active {
   border-color: var(--accent);
-  background: rgba(78, 161, 255, 0.12);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
@@ -462,6 +463,16 @@ select option {
 .mode-icon.big {
   font-size: 44px;
   line-height: 1;
+}
+
+.app[data-mode='alimentacao'] {
+  --accent: #ff9f43;
+  --accent-soft: rgba(255, 159, 67, 0.12);
+}
+
+.app[data-mode='alimentacao'] .topbar,
+.app[data-mode='alimentacao'] .tape {
+  border-bottom-color: rgba(255, 159, 67, 0.4);
 }
 
 .kv {

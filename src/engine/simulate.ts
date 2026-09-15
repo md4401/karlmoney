@@ -5,6 +5,7 @@ import {
   CITY_BASE_TEAMS,
   CROSS_TYPE_FLOOR,
   CROSS_TYPE_PENALTY,
+  DELIVERY_APPS,
   DEPRECIATION,
   EMERGENCY_RATE,
   FOOD_PAIR_PENALTY,
@@ -36,6 +37,7 @@ import {
 } from './dilemmas'
 import { activeEvents, modifiersFor, type ActiveEvent, type Modifiers } from './events'
 import { normalizeState } from './game'
+import { MODES, type ModeMechanics } from './modes'
 import { paceFor, type Pace } from './pace'
 import {
   NO_LUCK,
@@ -51,6 +53,7 @@ import {
   clamp,
   defaultBusiness,
   defaultDecision,
+  deliveryApps,
   insurancePremium,
   monthsUntilEnd,
   rampAt,
@@ -66,6 +69,7 @@ import type {
   DilemmaChoice,
   DilemmaId,
   EventChoice,
+  FoodResult,
   GameState,
   MonthResult,
   RoundRecord,
@@ -98,6 +102,8 @@ interface Month {
   k: number
   /** Ritmo pela duração da partida. */
   pace: Pace
+  /** Regras especiais do modo de jogo. */
+  mechanics: ModeMechanics
 }
 
 interface Prepared {
@@ -113,6 +119,8 @@ interface Prepared {
   luck: LuckPhase1
   accepted: boolean
   dilemmaRoll: number
+  /** Parte dos atendidos que vem pelos apps de entrega (Alimentação). */
+  appShare: number
 }
 
 const FOOD = new Set<BusinessId>(['cafeteria', 'food_truck'])
@@ -187,7 +195,8 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
   const mktEffective = decision.marketing + MKT_CARRYOVER * (prev?.mktEffective ?? 0)
   const attrMarketing = marketingAttraction(loc.online, mktEffective, mods.marketing)
   const reputation = prev?.reputation ?? START_REPUTATION
-  const attrReputation = Math.max(0.3, 1 + ((reputation - 50) / 100) * loc.loyalty)
+  const reputationWeight = month.mechanics.reputationWeight ?? 1
+  const attrReputation = Math.max(0.3, 1 + ((reputation - 50) / 100) * loc.loyalty * reputationWeight)
 
   const luck = state.settings.luck
     ? rollLuckPhase1(
@@ -202,6 +211,7 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
   let dilemmaDemand = 1
   if (accepted && month.dilemma === 'influenciador' && dilemmaRoll < INFLUENCER.chance) dilemmaDemand = INFLUENCER.boost
   if (accepted && month.dilemma === 'promocao') dilemmaDemand = PROMO.demandMult
+  const apps = deliveryApps(state.settings.mode, biz, decision, reputation, mods.appDemand)
 
   const volatility = biz.volatility + loc.volatility
   const noise = input.randomness === false ? 1 : 1 + (rng(input, ref.id)() * 2 - 1) * volatility
@@ -216,7 +226,8 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
     noise *
     (prev?.bonusAttraction ?? 1) *
     (luck.viral ? 1 + VIRAL_BOOST * month.k : 1) *
-    dilemmaDemand
+    dilemmaDemand *
+    apps.boost
 
   return {
     ref,
@@ -231,6 +242,7 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
     luck,
     accepted,
     dilemmaRoll,
+    appShare: apps.share,
   }
 }
 
@@ -287,12 +299,15 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
         ),
       )
     : 0
-  let stockLeft = biz.hasStock ? Math.floor((available - served - delivered) * (1 - biz.stockLoss)) : 0
+  // No modo Alimentação, a comida que sobra estraga no fim do mês.
+  const leftover = biz.hasStock ? available - served - delivered : 0
+  let stockLeft = biz.hasStock ? Math.floor(leftover * (1 - (month.mechanics.spoilage ? 1 : biz.stockLoss))) : 0
   let goods = biz.hasStock
     ? Math.round(d.stock * biz.unitCost * costMult)
     : Math.round((served + delivered) * biz.unitCost * costMult)
   const revenue = Math.round(served * d.price * (accepted('promocao') ? PROMO.priceMult : 1))
   let extraRevenue = Math.round(delivered * numbers.pedidoPrice)
+  const appFee = Math.round(revenue * p.appShare * Math.max(0, DELIVERY_APPS.fee + p.mods.appFeeAdd))
 
   // Imprevistos depois do atendimento
   const luck = state.settings.luck
@@ -341,7 +356,18 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     (accepted('pedido') ? Math.round((numbers.lote - delivered) * numbers.pedidoPenalty) : 0)
   const eventCosts = luck.cost - luck.covered + dilemmaCost
   const profit =
-    revenue + extraRevenue - taxes - rent - salaries - goods - marketing - interest - fee - insuranceCost - eventCosts
+    revenue +
+    extraRevenue -
+    taxes -
+    rent -
+    salaries -
+    goods -
+    marketing -
+    interest -
+    fee -
+    insuranceCost -
+    eventCosts -
+    appFee
 
   // Financiamento, fundo e reforma
   const investorStakeAdded = stakeFor(d.investment, p.prev)
@@ -435,6 +461,17 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     valuation,
   }
 
+  const food: FoodResult | null =
+    month.mechanics.deliveryApps || month.mechanics.spoilage
+      ? {
+          apps: p.appShare > 0,
+          appOrders: Math.round(served * p.appShare),
+          appFee,
+          wasted: month.mechanics.spoilage ? leftover : 0,
+          wasteCost: month.mechanics.spoilage ? Math.round(leftover * biz.unitCost * costMult) : 0,
+        }
+      : null
+
   const result: MonthResult = {
     teamId: p.ref.id,
     name: p.ref.name,
@@ -487,6 +524,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
           mode: state.settings.mode,
         })
       : null,
+    ...(food && { food }),
   }
 
   return { team, result }
@@ -507,6 +545,7 @@ export function closeMonth(input: CloseMonthInput): GameState {
     dilemma: state.settings.dilemmas && dilemma !== 'none' ? dilemma : null,
     k: INTENSITY[state.settings.intensity].factor,
     pace: paceFor(state.settings, round),
+    mechanics: MODES[state.settings.mode].mechanics,
   }
 
   const prepared = input.teams.map((ref) => prepare(month, ref)).filter((p): p is Prepared => p !== null)
