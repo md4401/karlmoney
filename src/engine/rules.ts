@@ -1,6 +1,7 @@
 import {
   AFFINITY,
   BUSINESSES,
+  COMMODITY,
   CRIME,
   DELIVERY_APPS,
   INSURANCE_MIN,
@@ -79,6 +80,16 @@ export function isDeveloping(
 ): boolean {
   const effort = devEffortFor(biz, rounds, mode)
   return effort > 0 && (team?.devProgress ?? 0) < effort
+}
+
+/** Matéria-prima: meses até a produção ficar pronta (em partidas curtas, 1 mês). */
+export function harvestLag(biz: BusinessConfig, rounds: number): number {
+  return rounds <= COMMODITY.shortGameRounds ? 1 : (biz.harvestLag ?? 1)
+}
+
+/** Matéria-prima: quanto a equipe consegue começar a produzir no mês (a região muda a produtividade). */
+export function productionCapacity(biz: BusinessConfig, location: LocationId, employees: number, bonus = 1): number {
+  return Math.floor(employees * biz.capacityPerEmployee * (AFFINITY[biz.id][location] ?? 0) * bonus)
 }
 
 /** Crime: custo para trocar de empresa de fachada (a antiga é vendida pela metade do preço). */
@@ -220,6 +231,9 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     security: 0,
     attack: false,
     front: 'nenhuma',
+    produce: biz.harvestLag ? biz.baseDemand : 0,
+    sell: biz.harvestLag ? biz.baseDemand : 0,
+    forward: 0,
     dilemma: 'decline',
   }
 }
@@ -242,6 +256,9 @@ export function sanitizeDecision(
   const quality = raw.quality && raw.quality in QUALITY ? raw.quality : 'padrao'
   const price = clamp(finite(raw.price, biz.refPrice), biz.refPrice * PRICE_RATIO_MIN, biz.refPrice * PRICE_RATIO_MAX)
   const crime = MODES[mode].mechanics.crime === true
+  // Matéria-prima: o preço é a cotação do mercado; não há qualidade, marketing nem compra de estoque.
+  const commodities = MODES[mode].mechanics.commodities === true
+  const employees = Math.round(clamp(finite(raw.employees, 1), 1, biz.maxEmployees))
   const currentFront = team?.front ?? 'nenhuma'
   const nextFront =
     raw.front && CRIME.frontOrder.indexOf(raw.front) > CRIME.frontOrder.indexOf(currentFront) ? raw.front : currentFront
@@ -249,11 +266,11 @@ export function sanitizeDecision(
   return {
     business,
     location,
-    price: Math.round(price * 100) / 100,
-    quality,
-    employees: Math.round(clamp(finite(raw.employees, 1), 1, biz.maxEmployees)),
-    stock: biz.hasStock ? Math.round(clamp(finite(raw.stock, 0), 0, MAX_STOCK)) : 0,
-    marketing: Math.round(clamp(finite(raw.marketing, 0), 0, MAX_MARKETING)),
+    price: commodities ? biz.refPrice : Math.round(price * 100) / 100,
+    quality: commodities ? 'padrao' : quality,
+    employees,
+    stock: biz.hasStock && !commodities ? Math.round(clamp(finite(raw.stock, 0), 0, MAX_STOCK)) : 0,
+    marketing: commodities ? 0 : Math.round(clamp(finite(raw.marketing, 0), 0, MAX_MARKETING)),
     loan: Math.round(clamp(finite(raw.loan, 0), 0, maxLoan(team, round, rounds))),
     investment: Math.round(clamp(finite(raw.investment, 0), 0, maxInvestment(team, round, rounds))),
     insurance: !crime && raw.insurance === true,
@@ -263,6 +280,14 @@ export function sanitizeDecision(
     security: crime ? Math.round(clamp(finite(raw.security, 0), 0, CRIME.maxSecurity)) : 0,
     attack: crime && raw.attack === true,
     front: crime ? nextFront : 'nenhuma',
+    produce: commodities
+      ? Math.round(
+          clamp(finite(raw.produce, 0), 0, productionCapacity(biz, location, employees, team?.bonusAttraction ?? 1)),
+        )
+      : 0,
+    sell: commodities ? Math.round(clamp(finite(raw.sell, 0), 0, MAX_STOCK)) : 0,
+    // A venda antecipada é entregue no mês seguinte: não vale no último mês.
+    forward: commodities && round < rounds ? Math.round(clamp(finite(raw.forward, 0), 0, MAX_STOCK)) : 0,
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }
 }

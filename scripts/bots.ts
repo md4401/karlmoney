@@ -9,6 +9,7 @@ import { drawEvent } from '../src/engine/events'
 import { emptyGameState } from '../src/engine/game'
 import { MODES, MODE_IDS } from '../src/engine/modes'
 import { seededRandom } from '../src/engine/rng'
+import { openMonthMarket } from '../src/engine/sectors'
 import { closeMonth } from '../src/engine/simulate'
 import type { BotLevel, GameState, ModeId, TeamRef } from '../src/engine/types'
 
@@ -30,7 +31,11 @@ function play(mode: ModeId, rounds: number, seed: string): GameState {
   for (let round = 1; round <= rounds; round++) {
     const event = drawEvent(random, state.events, round, mode)
     const dilemma = round >= FIRST_DILEMMA_ROUND ? drawDilemma(random, state.dilemmas, round, rounds, mode) : 'none'
-    state = { ...state, events: { ...state.events, [round]: event }, dilemmas: { ...state.dilemmas, [round]: dilemma } }
+    state = openMonthMarket(
+      gameId,
+      { ...state, events: { ...state.events, [round]: event }, dilemmas: { ...state.dilemmas, [round]: dilemma } },
+      round,
+    )
     state = closeMonth({ gameId, round, state, teams, decisions: botDecisionsFor(gameId, state, round, teams) })
   }
   return state

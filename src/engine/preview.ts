@@ -20,6 +20,7 @@ import { activeEvents, modifiersFor } from './events'
 import type { MonthContext } from './game'
 import { MODES } from './modes'
 import { paceFor } from './pace'
+import { commodityPreview, type CommodityPreview } from './sectors/commodities'
 import { platformFeeRate, returningCustomers } from './sectors/online'
 import {
   bribeHeat,
@@ -33,6 +34,7 @@ import {
   maxInvestment,
   maxLoan,
   monthsUntilEnd,
+  productionCapacity,
   raidChance,
   relocationFee,
   sanitizeDecision,
@@ -103,6 +105,8 @@ export interface MonthPreview {
   /** Online: parte das vendas que fica com a plataforma e clientes do mês anterior que devem voltar. */
   platformFeeRate: number
   returningCustomers: number
+  /** Matéria-prima: cotação, produção a caminho e o que dá para vender. */
+  commodity?: CommodityPreview
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -138,7 +142,11 @@ export function previewMonth(
   const salaries = Math.round(
     decision.employees * biz.salary * mods.salary * pace.cost * (accepted('aumento') ? RAISE.salaryMult : 1),
   )
-  const goods = biz.hasStock ? Math.round(decision.stock * biz.unitCost * costMult) : 0
+  const commodities = MODES[ctx.settings.mode].mechanics.commodities === true
+  // Matéria-prima: o gasto é com os insumos do que começa a produzir.
+  const goods = commodities
+    ? Math.round(decision.produce * biz.unitCost * costMult)
+    : biz.hasStock ? Math.round(decision.stock * biz.unitCost * costMult) : 0
   const interest = Math.round(bankDebt * bankRate + emergencyDebt * emergencyRate)
   const amortization = Math.round(bankDebt / monthsLeft) + Math.round(emergencyDebt / monthsLeft)
   const fee = relocationFee(team, decision.location)
@@ -176,13 +184,22 @@ export function previewMonth(
 
   return {
     decision,
-    capacity: Math.floor(
+    capacity: commodities
+      ? Math.floor(
+          productionCapacity(biz, decision.location, decision.employees, team?.bonusAttraction ?? 1) *
+            (accepted('aumento') ? RAISE.capacityMult : 1),
+        )
+      : Math.floor(
       decision.employees *
         biz.capacityPerEmployee *
         QUALITY[decision.quality].capacityMult *
         (accepted('aumento') ? RAISE.capacityMult : 1),
     ),
-    stockAvailable: biz.hasStock ? (team?.stockUnits ?? 0) + decision.stock : 0,
+    stockAvailable: commodities
+      ? (team?.stockUnits ?? 0)
+      : biz.hasStock
+        ? (team?.stockUnits ?? 0) + decision.stock
+        : 0,
     rent,
     salaries,
     goods,
@@ -235,5 +252,6 @@ export function previewMonth(
     returningCustomers: MODES[ctx.settings.mode].mechanics.adAuction
       ? returningCustomers(biz, team, decision.quality)
       : 0,
+    commodity: commodities ? commodityPreview(team, decision, round, ctx) : undefined,
   }
 }

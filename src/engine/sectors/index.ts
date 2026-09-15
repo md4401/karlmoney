@@ -1,5 +1,7 @@
+import { MODES } from '../modes'
 import type { SectorRules } from '../sector'
-import type { ModeId } from '../types'
+import type { GameState, ModeId } from '../types'
+import { COMMODITY_RULES, openQuotes } from './commodities'
 import { ONLINE_RULES } from './online'
 
 /**
@@ -10,7 +12,15 @@ export function sectorRules(mode: ModeId): SectorRules | undefined {
   switch (mode) {
     case 'online':
       return ONLINE_RULES
+    case 'materia_prima':
+      return COMMODITY_RULES
     default:
       return undefined
   }
+}
+
+/** O que as equipes precisam ver quando o mês abre (Matéria-prima: as cotações do mês ficam gravadas). */
+export function openMonthMarket(gameId: string, state: GameState, round: number): GameState {
+  if (!MODES[state.settings.mode].mechanics.commodities) return state
+  return { ...state, quotes: { ...state.quotes, [round]: openQuotes({ gameId, round }, state, round) } }
 }

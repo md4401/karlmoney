@@ -31,6 +31,13 @@ export type BusinessId =
   | 'curso_online'
   | 'canal_videos'
   | 'dropshipping'
+  // Matéria-prima
+  | 'graos'
+  | 'cafe'
+  | 'gado'
+  | 'mineradora'
+  | 'madeireira'
+  | 'pesca'
 
 export type LocationId =
   | 'shopping'
@@ -47,6 +54,12 @@ export type LocationId =
   | 'zona_nobre'
   | 'industrial'
   | 'fronteira'
+  // Matéria-prima
+  | 'centro_oeste'
+  | 'sul'
+  | 'sudeste'
+  | 'norte'
+  | 'litoral'
 
 export type Quality = 'economica' | 'padrao' | 'premium'
 
@@ -127,6 +140,22 @@ export type EventId =
   | 'golpes_internet'
   | 'dolar_online'
   | 'algoritmo_online'
+  // Matéria-prima
+  | 'seca'
+  | 'geada'
+  | 'chuvas_fortes'
+  | 'clima_perfeito'
+  | 'el_nino'
+  | 'china_compra'
+  | 'safra_recorde'
+  | 'china_freia'
+  | 'dolar_exportacao'
+  | 'defeso'
+  | 'aftosa'
+  | 'greve_caminhoneiros'
+  | 'praga'
+  | 'boom_construcao'
+  | 'fiscalizacao_ambiental'
 
 export type EventChoice = EventId | 'none'
 
@@ -147,7 +176,7 @@ export type LuckId =
   | 'multa'
 
 /** Modo de jogo: muda os negócios, os locais, os eventos e algumas regras. */
-export type ModeId = 'classico' | 'alimentacao' | 'tecnologia' | 'crime' | 'online'
+export type ModeId = 'classico' | 'alimentacao' | 'tecnologia' | 'crime' | 'online' | 'materia_prima'
 
 /** Crime: empresa de fachada que lava o dinheiro sujo. */
 export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
@@ -209,6 +238,12 @@ export interface Decision {
   attack: boolean
   /** Crime: empresa de fachada (só dá para trocar por uma maior). */
   front: FrontId
+  /** Matéria-prima: quanto começar a produzir (fica pronto depois da colheita). */
+  produce: number
+  /** Matéria-prima: quanto vender do estoque pela cotação do mês. */
+  sell: number
+  /** Matéria-prima: venda antecipada, pela cotação de hoje, para entregar no mês seguinte. */
+  forward: number
   /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
   dilemma: 'accept' | 'decline'
 }
@@ -251,6 +286,13 @@ export interface TeamState {
   front?: FrontId
   /** Online: clientes atendidos no mês anterior (parte deles volta a comprar). */
   customers?: number
+  /** Matéria-prima: produção a caminho (mês em que fica pronta e quantidade). */
+  pipeline?: { ready: number; units: number; cost?: number }[]
+  /** Matéria-prima: custo dos insumos do que está no estoque (vira despesa quando é vendido ou se perde). */
+  stockCost?: number
+  /** Matéria-prima: venda antecipada a entregar no mês seguinte e o preço travado. */
+  forwardUnits?: number
+  forwardPrice?: number
 }
 
 export interface LuckOutcome {
@@ -329,6 +371,61 @@ export interface CrimeResult {
   lostDefense: number
 }
 
+/** Cotação de um produto no mês (Matéria-prima). */
+export interface Quote {
+  /** Na abertura do mês. */
+  open: number
+  /** Previsão para a abertura do mês seguinte (pode errar). */
+  forecast: number
+}
+
+export interface MarketQuote extends Quote {
+  /** Depois das vendas de todas as equipes. */
+  close: number
+  /** Vendido pelas equipes (vendas do mês e venda antecipada entregue) e o normal de quem tinha o que vender. */
+  sold: number
+  expected: number
+  /** Efeito das vendas na cotação (de 0,85 a 1,05). */
+  supplyFactor: number
+}
+
+/** Mercado do mês, igual para todas as equipes (cada modo preenche o que usa). */
+export interface MonthMarket {
+  /** Online: preço dos anúncios (1 = normal) e gasto médio com anúncios por empresa. */
+  adIndex?: number
+  adSpend?: number
+  /** Matéria-prima: cotações de abertura e fechamento de cada produto. */
+  quotes?: Partial<Record<BusinessId, MarketQuote>>
+}
+
+/** Resultado do modo Matéria-prima. */
+export interface CommodityResult {
+  /** Produção começada no mês e o mês em que fica pronta. */
+  produced: number
+  /** Insumos pagos pela produção começada no mês (viram despesa quando ela for vendida). */
+  inputs: number
+  readyRound: number
+  /** Produção que ficou pronta no mês, o que o clima levou e quanto o seguro pagou. */
+  harvested: number
+  weatherLost: number
+  indemnity: number
+  /** Venda antecipada do mês anterior: a entregar, entregue, preço travado e multa pelo que faltou. */
+  forwardDue: number
+  forwardDelivered: number
+  forwardPrice: number
+  forwardPenalty: number
+  /** Vendido pela cotação de fechamento (com prêmio de 10% se teve essa sorte). */
+  sold: number
+  premium: boolean
+  open: number
+  close: number
+  supplyFactor: number
+  storage: number
+  freight: number
+  /** Venda antecipada nova, para entregar no mês seguinte. */
+  forwardNew: number
+}
+
 /** Resultado do modo Online. */
 export interface OnlineResult {
   /** Atendidos que voltaram sem anúncio e atendidos novos. */
@@ -391,6 +488,7 @@ export interface MonthResult {
   tech?: TechResult
   crime?: CrimeResult
   online?: OnlineResult
+  commodity?: CommodityResult
 }
 
 export interface RankingRow {
@@ -417,6 +515,8 @@ export interface RoundRecord {
   before: Record<string, TeamState>
   results: Record<string, MonthResult>
   ranking: RankingRow[]
+  /** Mercado do mês (Online e Matéria-prima). */
+  market?: MonthMarket
 }
 
 export interface GameState {
@@ -429,4 +529,6 @@ export interface GameState {
   history: RoundRecord[]
   /** Empresas controladas pelo computador: id da equipe → nível. */
   bots?: Record<string, BotConfig>
+  /** Matéria-prima: cotações de cada mês, gravadas quando o mês abre. */
+  quotes?: Record<string, Partial<Record<BusinessId, Quote>>>
 }

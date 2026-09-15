@@ -3,6 +3,7 @@ import { FIRST_DILEMMA_ROUND } from '../engine/config'
 import { drawDilemma } from '../engine/dilemmas'
 import { drawEvent } from '../engine/events'
 import { normalizeState, reopenLastMonth, timerSecondsFor } from '../engine/game'
+import { openMonthMarket } from '../engine/sectors'
 import { closeMonth } from '../engine/simulate'
 import type { BotLevel, DilemmaChoice, EventChoice, GameSettings, GameState } from '../engine/types'
 import { api, type GameRow } from './api'
@@ -33,11 +34,12 @@ export async function openRound(
     : auto || choice.dilemma === 'random'
       ? drawDilemma(random, s.dilemmas, next, s.settings.rounds, mode)
       : choice.dilemma
-  const state: GameState = {
-    ...s,
-    events: { ...s.events, [next]: event },
-    dilemmas: { ...s.dilemmas, [next]: dilemma },
-  }
+  // Matéria-prima: as cotações do mês ficam gravadas quando ele abre.
+  const state: GameState = openMonthMarket(
+    game.id,
+    { ...s, events: { ...s.events, [next]: event }, dilemmas: { ...s.dilemmas, [next]: dilemma } },
+    next,
+  )
   await api.updateGame(game.id, hostToken, 'open', next, state)
   // O timer começa depois de abrir: o banco só aceita timer com o mês aberto.
   if (s.settings.timer.enabled) {

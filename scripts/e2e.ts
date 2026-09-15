@@ -474,6 +474,8 @@ async function modeGame(mode: ModeId) {
           bribe: i === 0 ? 2000 : 0,
           attack: i === 1,
           front: round >= 2 ? 'lavajato' : 'nenhuma',
+          // Matéria-prima: a primeira equipe vende antecipado nos meses 1 e 2.
+          forward: i === 0 && round < 3 ? 5 : 0,
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
         })
       }),
@@ -521,6 +523,34 @@ async function modeGame(mode: ModeId) {
     check(
       Object.values(game.state.teams).every((t) => t.front === 'lavajato'),
       'fachada comprada no mês 2 continua no mês 3',
+    )
+  }
+  if (info.mechanics.commodities) {
+    check(
+      [1, 2, 3].every((round) => info.businesses.every((b) => (game.state.quotes?.[round]?.[b]?.open ?? 0) > 0)),
+      'cotações de todos os produtos gravadas ao abrir cada mês',
+    )
+    check(
+      results.every(
+        (r) =>
+          r.commodity !== undefined &&
+          r.decision.marketing === 0 &&
+          r.decision.price === BUSINESSES[r.business].refPrice,
+      ),
+      'todas as empresas vendem pela cotação, sem marketing nem preço próprio',
+    )
+    check(
+      Object.values(game.state.history[0].results).every((r) => (r.commodity?.sold ?? 0) > 0),
+      'no mês 1 todas venderam o estoque inicial',
+    )
+    const ready = Object.values(game.state.history[1].results).filter((r) => (r.commodity?.harvested ?? 0) > 0)
+    check(
+      ready.length === info.businesses.length,
+      `${ready.length} empresas com produção pronta no mês 2 (partida de 3 meses: tudo em 1 mês)`,
+    )
+    check(
+      (game.state.history[1].results[joined[0].team_id]?.commodity?.forwardDelivered ?? 0) > 0,
+      'venda antecipada do mês 1 entregue no mês 2',
     )
   }
   if (info.mechanics.adAuction) {

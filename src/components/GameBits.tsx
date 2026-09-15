@@ -9,6 +9,7 @@ import { MODES, MODE_IDS, modeConfig } from '../engine/modes'
 import { describePace, paceFor, paceSummary } from '../engine/pace'
 import type { BotConfig, GameSettings, GameState, Intensity, ModeId } from '../engine/types'
 import type { TeamRow } from '../lib/api'
+import { money2 } from '../lib/format'
 import type { DilemmaOption, EventOption } from '../lib/hostActions'
 import { TickerTag } from './Market'
 import { Segmented } from './ui'
@@ -36,6 +37,7 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
   const dilemma = state.settings.dilemmas ? state.dilemmas[round] : undefined
   const intensity = INTENSITY[state.settings.intensity]
   const pace = describePace(paceFor(state.settings, round))
+  const quotes = state.quotes?.[round]
   return (
     <section className="month-news">
       <div className="month-news-head">
@@ -58,6 +60,25 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
             <div className="mono small-text">{a.event.effects}</div>
           </div>
         ))
+      )}
+      {quotes && (
+        <div className="news quotes">
+          <div className="news-kicker">Cotações do mês · hoje e previsão para o mês {round + 1}</div>
+          <div className="quote-table">
+            {modeConfig(state.settings.mode).businesses.map((id) => {
+              const q = quotes[id]
+              if (!q) return null
+              const tone = q.forecast > q.open ? 'up' : q.forecast < q.open ? 'down' : 'muted'
+              return (
+                <div key={id} className="quote-row">
+                  <span className="small-text">{BUSINESSES[id].label}</span>
+                  <span className="mono">{money2(q.open)}</span>
+                  <span className={`mono small-text ${tone}`}>{money2(q.forecast)}</span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
       )}
       {pace && (
         <div className={`news pace ${pace.tone}`}>

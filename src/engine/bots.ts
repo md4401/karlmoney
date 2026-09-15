@@ -2,6 +2,7 @@ import {
   AFFINITY,
   BUSINESSES,
   CITY_BASE_TEAMS,
+  COMMODITY,
   CRIME,
   DELIVERY_APPS,
   LOCATIONS,
@@ -22,6 +23,7 @@ import { monthContext, normalizeState } from './game'
 import { MODES, type ModeConfig } from './modes'
 import { previewMonth } from './preview'
 import { seededRandom } from './rng'
+import { openQuotes, startingHoldings } from './sectors/commodities'
 import { returnRate } from './sectors/online'
 import {
   allowedLocations,
@@ -30,8 +32,10 @@ import {
   deliveryApps,
   devEffortFor,
   frontUpgradeCost,
+  harvestLag,
   marketingAttraction,
   monthsUntilEnd,
+  productionCapacity,
   rampAt,
   sanitizeDecision,
   spaceCost,
@@ -152,6 +156,14 @@ function openingScore(business: BusinessId, location: LocationId, state: GameSta
   const { rounds, mode } = state.settings
   const biz = BUSINESSES[business]
   const loc = LOCATIONS[location]
+  // Matéria-prima: lucro da produção normal pela cotação de referência, nos meses em que há o que vender.
+  if (MODES[mode].mechanics.commodities) {
+    const perWorker = biz.capacityPerEmployee * (AFFINITY[business][location] ?? 0)
+    const staff = Math.ceil(biz.baseDemand / perWorker) * biz.salary
+    const unit = biz.refPrice * (1 - (loc.freightRate ?? 0) - TAX_RATE) - biz.unitCost
+    const selling = Math.max(1, rounds - harvestLag(biz, rounds) + 1) / rounds
+    return ((biz.baseDemand * unit - staff - spaceCost(biz, loc)) * selling) / (biz.setupCost + 20_000)
+  }
   let demand =
     biz.baseDemand * loc.movement * (AFFINITY[business][location] ?? 0) * rampAt(biz.ramp, Math.min(3, rounds), rounds)
   if (loc.online) demand *= 0.9
@@ -359,6 +371,98 @@ function probeEstimate(input: BotInput, state: GameState, team: TeamState | null
 }
 
 /**
+ * Matéria-prima: quanto produzir, quanto vender e quanto vender antecipado. O fácil erra a produção e vende no chute;
+ * o médio produz o normal e vende tudo; o difícil produz mais quando a margem compensa, guarda quando a previsão é
+ * de alta e vende antecipado quando é de queda.
+ */
+function commodityDecision(
+  input: BotInput,
+  state: GameState,
+  team: TeamState | null,
+  opening: { business: BusinessId; location: LocationId },
+  random: () => number,
+): Decision {
+  const { round, level } = input
+  const { settings } = state
+  const rounds = settings.rounds
+  const biz = BUSINESSES[opening.business]
+  const loc = LOCATIONS[opening.location]
+  const hard = level === 'dificil'
+  const decision: Decision = defaultDecision(opening.business, opening.location)
+  const quote = state.quotes?.[round]?.[biz.id] ?? openQuotes({ gameId: input.gameId, round }, state, round)[biz.id]
+  const open = quote?.open ?? biz.refPrice
+  const forecast = quote?.forecast ?? biz.refPrice
+  const lastMonth = round >= rounds
+  const holdings = team ?? startingHoldings(biz)
+  const ready = (month: number) =>
+    (holdings.pipeline ?? []).filter((h) => h.ready === month).reduce((sum, h) => sum + h.units, 0)
+  const due = team?.forwardUnits ?? 0
+  const sellable = Math.max(0, holdings.stockUnits + ready(round) - due)
+  const lag = harvestLag(biz, rounds)
+  const perWorker = productionCapacity(biz, opening.location, 1000, team?.bonusAttraction ?? 1) / 1000
+
+  // Produção
+  let produce = biz.baseDemand
+  if (level === 'facil') produce = Math.round(biz.baseDemand * (0.5 + random()))
+  else if (round + lag > rounds) produce = 0
+  else if (hard) {
+    const expected = lag > 1 ? forecast + COMMODITY.reversion * (biz.refPrice - forecast) : forecast
+    const margin =
+      expected * (1 - (loc.freightRate ?? 0) - TAX_RATE) - biz.unitCost - biz.salary / Math.max(1, perWorker)
+    produce = Math.round(biz.baseDemand * (margin > expected * 0.15 ? 1.25 : margin < 0 ? 0.5 : 1))
+  }
+  decision.produce = produce
+  decision.employees = Math.max(1, Math.ceil(produce / Math.max(1, perWorker)))
+
+  // Vendas e venda antecipada
+  if (level === 'facil') {
+    decision.sell = Math.round(sellable * (0.5 + random() * 0.5))
+    decision.forward = !lastMonth && random() < 0.2 ? Math.round(biz.baseDemand * 0.3) : 0
+  } else if (hard) {
+    const holdGain = forecast * (1 - biz.stockLoss) - (biz.storageCost ?? 0)
+    decision.sell = !lastMonth && biz.stockLoss < 0.1 && holdGain > open * 1.03 ? Math.round(sellable * 0.3) : sellable
+    const nextAvailable = (sellable - decision.sell) * (1 - biz.stockLoss) + ready(round + 1)
+    decision.forward = !lastMonth && forecast < open * 0.95 ? Math.floor(nextAvailable * 0.6) : 0
+  } else {
+    decision.sell = sellable
+    decision.forward = 0
+  }
+
+  const dilemma = settings.dilemmas ? state.dilemmas[round] : undefined
+  if (dilemma && dilemma !== 'none') {
+    const numbers = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
+    const cash = team?.cash ?? START_CASH
+    if (level === 'facil') decision.dilemma = random() < 0.5 ? 'accept' : 'decline'
+    else if (dilemma === 'pedido' && hard && numbers.pedidoPrice > open * 0.97 && sellable >= numbers.lote) {
+      decision.dilemma = 'accept'
+      decision.sell = Math.max(0, decision.sell - numbers.lote)
+    } else if (dilemma === 'aumento') decision.dilemma = 'accept'
+    else if (dilemma === 'sustentavel')
+      decision.dilemma = (team?.reputation ?? START_REPUTATION) < (hard ? 70 : 60) ? 'accept' : 'decline'
+    else if (dilemma === 'fundo') decision.dilemma = hard && cash < 15_000 ? 'accept' : 'decline'
+    else if (dilemma === 'reforma')
+      decision.dilemma =
+        monthsUntilEnd(round, rounds) >= 3 && cash > numbers.reformCost * (hard ? 2 : 3) ? 'accept' : 'decline'
+  }
+
+  if (settings.luck) {
+    decision.insurance = hard
+      ? settings.intensity === 'forte' || ['graos', 'cafe', 'pesca'].includes(biz.id)
+      : level === 'medio' && settings.intensity === 'forte'
+  }
+
+  // Médio e difícil pegam empréstimo se os gastos passarem do caixa mais o que vão vender.
+  if (level !== 'facil') {
+    const preview = previewMonth(team, decision, round, monthContext(state, round))
+    const sales = decision.sell * open * (1 - (loc.freightRate ?? 0) - TAX_RATE)
+    const floor = hard ? 1000 : 0
+    const gap = preview.cashAfterSpend + sales - floor
+    if (gap < 0 && preview.maxLoan > 0) decision.loan = Math.min(preview.maxLoan, Math.ceil(-gap / 1000) * 1000)
+  }
+  return sanitizeDecision(decision, team, round, rounds, settings.mode)
+}
+
+/**
  * Online (difícil): o gasto com anúncios que deixa mais dinheiro, contando que parte dos clientes novos volta nos
  * meses que faltam.
  */
@@ -482,6 +586,7 @@ export function botDecision(input: BotInput): Decision {
   const team = state.teams[teamId] ?? null
   const last = lastResult(state, teamId)
   const opening = team ? { business: team.business, location: team.location } : chooseOpening(input, state, random)
+  if (mode.mechanics.commodities) return commodityDecision(input, state, team, opening, random)
   const biz = BUSINESSES[opening.business]
   const loc = LOCATIONS[opening.location]
   const subscription = Boolean(biz.churn && mode.mechanics.subscriptions)

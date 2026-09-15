@@ -20,11 +20,13 @@ import {
   defaultDecision,
   devEffortFor,
   frontUpgradeCost,
+  harvestLag,
   lastFinancingRound,
   spaceCost,
 } from '../engine/rules'
 import type { Decision, MonthResult, TeamState } from '../engine/types'
 import { clock, int, money, money2, share, signedMoney } from '../lib/format'
+import { CommodityPanels } from './modes/CommodityPanels'
 import { Line, Notice, NumberField, Panel, Segmented } from './ui'
 
 export interface SavedDecision {
@@ -87,11 +89,20 @@ export function DecisionForm({
   const mode = modeConfig(ctx.settings.mode)
   const crime = mode.mechanics.crime === true
   const online = mode.mechanics.adAuction === true
+  const commodity = mode.mechanics.commodities === true
   const currentFront = team?.front ?? 'nenhuma'
   const rivals = others.filter((t) => t.location === decision.location).length
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
   const numbers = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
   const customers = team?.customers ?? 0
+  // Matéria-prima: o que deve entrar com as vendas do mês, pela cotação de hoje (sem impostos e frete).
+  const expectedSales = preview.commodity
+    ? Math.round(
+        Math.min(decision.sell, preview.commodity.sellable) *
+          preview.commodity.open *
+          (1 - preview.commodity.freightRate - preview.taxRate),
+      )
+    : 0
   const onlineHint = online
     ? [
         customers > 0
@@ -206,28 +217,34 @@ export function DecisionForm({
                 >
                   <strong>{b.label}</strong>
                   <span className="kv">
-                    <span>Preço de referência</span>
+                    <span>{commodity ? 'Cotação de referência' : 'Preço de referência'}</span>
                     <b>{money2(b.refPrice)}</b>
                     <span>Investimento inicial</span>
                     <b>{money(b.setupCost)}</b>
-                    <span>Salário por funcionário</span>
+                    <span>{commodity ? 'Salário por trabalhador' : 'Salário por funcionário'}</span>
                     <b>{money(b.salary)}</b>
-                    <span>Atende por funcionário</span>
+                    <span>{commodity ? 'Produz por trabalhador' : 'Atende por funcionário'}</span>
                     <b>{int(b.capacityPerEmployee)}</b>
-                    <span>Máx. funcionários</span>
+                    <span>{commodity ? 'Máx. trabalhadores' : 'Máx. funcionários'}</span>
                     <b>{b.maxEmployees}</b>
                     <span>Estoque</span>
                     <b>
                       {!b.hasStock
                         ? 'não tem'
-                        : mode.mechanics.spoilage
+                        : commodity
+                          ? `perde ${percent(b.stockLoss)} ao mês`
+                          : mode.mechanics.spoilage
                           ? 'estraga no fim do mês'
                           : b.stockLoss >= 0.5
                             ? 'perecível'
                             : 'durável'}
                     </b>
-                    <span>Onde</span>
-                    <b>{b.deliveryOnly ? 'só delivery' : b.online ? 'online' : 'ponto físico'}</b>
+                    {!commodity && (
+                      <>
+                        <span>Onde</span>
+                        <b>{b.deliveryOnly ? 'só delivery' : b.online ? 'online' : 'ponto físico'}</b>
+                      </>
+                    )}
                     {mode.mechanics.deliveryApps && !b.deliveryOnly && (
                       <>
                         <span>Força nos apps</span>
@@ -254,6 +271,18 @@ export function DecisionForm({
                         <b>{percent(b.repeatRate ?? 0)}</b>
                         <span>Procura sem anúncio</span>
                         <b>{level(b.organicReach ?? 0.3, 0.25, 0.5)}</b>
+                      </>
+                    )}
+                    {commodity && (
+                      <>
+                        <span>Fica pronto em</span>
+                        <b>
+                          {harvestLag(b, ctx.settings.rounds)} {harvestLag(b, ctx.settings.rounds) === 1 ? 'mês' : 'meses'}
+                        </b>
+                        <span>Armazenagem</span>
+                        <b>{money2(b.storageCost ?? 0)} ao mês</b>
+                        <span>Oscilação da cotação</span>
+                        <b>±{percent(b.volatility)} ao mês</b>
                       </>
                     )}
                   </span>
@@ -285,16 +314,29 @@ export function DecisionForm({
                   {team?.location === id && <span className="muted"> · atual</span>}
                 </strong>
                 <span className="kv">
-                  <span>Movimento</span>
-                  <b>{(loc.movement * (AFFINITY[decision.business][id] ?? 0)).toFixed(2).replace('.', ',')}</b>
-                  <span>{biz.spaceLabel}</span>
-                  <b>{money(spaceCost(biz, loc))}</b>
-                  <span>Sensibilidade a preço</span>
-                  <b>{level(loc.priceSensitivity, 0.8, 1.4)}</b>
-                  <span>Exigência de qualidade</span>
-                  <b>{level(loc.qualitySensitivity, 0.8, 1)}</b>
-                  <span>Fidelidade</span>
-                  <b>{level(loc.loyalty, 0.7, 1)}</b>
+                  {commodity ? (
+                    <>
+                      <span>Produtividade</span>
+                      <b>×{decimal(AFFINITY[decision.business][id] ?? 0)}</b>
+                      <span>{biz.spaceLabel}</span>
+                      <b>{money(spaceCost(biz, loc))}</b>
+                      <span>Frete</span>
+                      <b>{percent(loc.freightRate ?? 0)} das vendas</b>
+                    </>
+                  ) : (
+                    <>
+                      <span>Movimento</span>
+                      <b>{(loc.movement * (AFFINITY[decision.business][id] ?? 0)).toFixed(2).replace('.', ',')}</b>
+                      <span>{biz.spaceLabel}</span>
+                      <b>{money(spaceCost(biz, loc))}</b>
+                      <span>Sensibilidade a preço</span>
+                      <b>{level(loc.priceSensitivity, 0.8, 1.4)}</b>
+                      <span>Exigência de qualidade</span>
+                      <b>{level(loc.qualitySensitivity, 0.8, 1)}</b>
+                      <span>Fidelidade</span>
+                      <b>{level(loc.loyalty, 0.7, 1)}</b>
+                    </>
+                  )}
                 </span>
               </button>
             )
@@ -317,6 +359,17 @@ export function DecisionForm({
         </Panel>
       )}
 
+      {commodity ? (
+        <CommodityPanels
+          round={round}
+          rounds={ctx.settings.rounds}
+          draft={draft}
+          decision={decision}
+          preview={preview}
+          lastResult={lastResult}
+          update={update}
+        />
+      ) : (
       <Panel title="Operação do mês">
         {lastResult && (
           <p className="hint mono last-month">
@@ -394,6 +447,7 @@ export function DecisionForm({
           />
         </div>
       </Panel>
+      )}
 
       {online && (
         <Panel title="Clientes e anúncios">
@@ -597,7 +651,9 @@ export function DecisionForm({
               ['no', 'Sem seguro'],
             ]}
             onChange={(v) => update({ insurance: v === 'yes' })}
-            hint={`Cobre ${percent(INSURANCE_COVERAGE)} do prejuízo com equipamento quebrado e furto no estoque. Vale só para este mês.`}
+            hint={`Cobre ${percent(INSURANCE_COVERAGE)} do prejuízo com equipamento quebrado e furto no estoque${
+              commodity ? ` e ${percent(INSURANCE_COVERAGE)} da produção que o clima levar (pela cotação do mês)` : ''
+            }. Vale só para este mês.`}
           />
         </Panel>
       )}
@@ -609,13 +665,15 @@ export function DecisionForm({
           <Line label="Salários" value={money(-preview.salaries)} />
           {biz.hasStock ? (
             <Line
-              label={mode.mechanics.spoilage ? 'Compra de comida' : 'Compra de estoque'}
+              label={
+                commodity ? 'Insumos da produção' : mode.mechanics.spoilage ? 'Compra de comida' : 'Compra de estoque'
+              }
               value={money(-preview.goods)}
             />
           ) : (
             <Line label="Custo por cliente atendido" value={money2(preview.variableCostPerUnit)} />
           )}
-          <Line label={online ? 'Anúncios' : 'Marketing'} value={money(-preview.marketing)} />
+          {!commodity && <Line label={online ? 'Anúncios' : 'Marketing'} value={money(-preview.marketing)} />}
           {preview.interest + preview.amortization > 0 && (
             <Line label="Parcelas e juros" value={money(-(preview.interest + preview.amortization))} />
           )}
@@ -633,6 +691,9 @@ export function DecisionForm({
             value={money(preview.cashAfterSpend)}
             tone={preview.cashAfterSpend < 0 ? 'down' : undefined}
           />
+          {preview.commodity && (
+            <Line label="Vendas previstas pela cotação de hoje" value={signedMoney(expectedSales)} tone="up" />
+          )}
         </dl>
         {crime ? (
           <p className="hint">
@@ -644,10 +705,14 @@ export function DecisionForm({
             Os valores já consideram os eventos do mês. Sobre a receita: impostos de {percent(preview.taxRate)}
             {biz.hasStock ? '' : ' + custo por cliente atendido'}
             {preview.appShare > 0 ? ` + taxa de ${percent(preview.appFeeRate)} sobre as vendas feitas pelos apps` : ''}
-            {preview.platformFeeRate > 0 ? ` + taxa da plataforma de ${percent(preview.platformFeeRate)}` : ''}.
+            {preview.platformFeeRate > 0 ? ` + taxa da plataforma de ${percent(preview.platformFeeRate)}` : ''}
+            {preview.commodity
+              ? ` + frete de ${percent(preview.commodity.freightRate)} do que vender + armazenagem do que sobrar no estoque`
+              : ''}
+            .
           </p>
         )}
-        {preview.cashAfterSpend < 0 && (
+        {preview.cashAfterSpend + expectedSales < 0 && (
           <p className="hint warn">Caixa negativo no fim do mês vira empréstimo emergencial com juros de 8% ao mês.</p>
         )}
       </Panel>

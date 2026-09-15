@@ -506,6 +506,47 @@ select option {
   border-bottom-color: rgba(185, 140, 255, 0.4);
 }
 
+.app[data-mode='materia_prima'] {
+  --accent: #d9a441;
+  --accent-soft: rgba(217, 164, 65, 0.12);
+}
+
+.app[data-mode='materia_prima'] .topbar,
+.app[data-mode='materia_prima'] .tape {
+  border-bottom-color: rgba(217, 164, 65, 0.4);
+}
+
+/* Matéria-prima: cotações */
+.quote-table {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.quote-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.quote-now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-bottom: 8px;
+}
+
+.quote-now > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quote-now strong {
+  font-size: 22px;
+}
+
 .heat-bar {
   height: 10px;
   margin-bottom: 8px;

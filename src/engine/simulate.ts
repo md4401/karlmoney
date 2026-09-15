@@ -151,10 +151,10 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
   const raw = input.decisions[ref.id]
   if (!prev && !raw && round > 1) return null
 
-  // Quem não enviou repete a decisão anterior, sem financiamento, troca de local ou dilema.
+  // Quem não enviou repete a decisão anterior, sem financiamento, troca de local, venda antecipada ou dilema.
   // No mês 1 não há decisão anterior: a equipe entra com a empresa padrão.
   const repeated: Partial<Decision> = prev
-    ? { ...prev.lastDecision, location: prev.location, loan: 0, investment: 0, dilemma: 'decline' }
+    ? { ...prev.lastDecision, location: prev.location, loan: 0, investment: 0, forward: 0, dilemma: 'decline' }
     : defaultDecision(defaultBusiness(state.settings.mode))
   const decision = sanitizeDecision(raw ?? repeated, prev, round, state.settings.rounds, state.settings.mode)
   const biz = BUSINESSES[decision.business]
@@ -461,7 +461,7 @@ function settle(
 
   // O modo pode mudar reputação, patrimônio, estado da equipe e resultado.
   const outcome: SectorOutcome =
-    sector?.finish?.({ profit, cash, debt: bankDebt + emergencyDebt, emergencyLoan }) ?? {}
+    sector?.finish?.({ profit, cash, debt: bankDebt + emergencyDebt, emergencyLoan, stockLeft }) ?? {}
 
   // Crime: atenção da polícia para o próximo mês.
   const heatStart = start.heat ?? CRIME.startHeat
@@ -686,6 +686,7 @@ export function closeMonth(input: CloseMonthInput): GameState {
     input,
     state,
     round,
+    events,
     active: activeEvents(events, round),
     dilemma: state.settings.dilemmas && dilemma !== 'none' ? dilemma : null,
     k: INTENSITY[state.settings.intensity].factor,
@@ -718,12 +719,14 @@ export function closeMonth(input: CloseMonthInput): GameState {
     before: state.teams,
     results,
     ranking: buildRanking(Object.values(teams), results),
+    ...(Object.keys(month.market).length > 0 && { market: month.market }),
   }
 
   return {
     version: 1,
     settings: state.settings,
     bots: state.bots,
+    ...(state.quotes && { quotes: state.quotes }),
     events,
     dilemmas: { ...state.dilemmas, [round]: dilemma },
     teams,

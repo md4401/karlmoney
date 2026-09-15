@@ -38,6 +38,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const subscriptions = tech !== undefined && tech.subscribers + tech.subscribersStart > 0
   const crime = result.crime
   const online = result.online
+  const commodity = result.commodity
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -59,11 +60,14 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
         title="Decisão"
         rows={[
           ['Local', LOCATIONS[result.location].label],
-          ['Preço', money2(d.price)],
-          ['Qualidade', QUALITY[d.quality].label],
-          ['Funcionários', int(d.employees)],
-          biz.hasStock && ['Estoque comprado', int(d.stock)],
-          [online ? 'Anúncios' : 'Marketing', money(d.marketing)],
+          commodity === undefined && ['Preço', money2(d.price)],
+          commodity === undefined && ['Qualidade', QUALITY[d.quality].label],
+          [commodity ? 'Trabalhadores' : 'Funcionários', int(d.employees)],
+          biz.hasStock && commodity === undefined && ['Estoque comprado', int(d.stock)],
+          commodity !== undefined && ['Começar a produzir', int(d.produce)],
+          commodity !== undefined && ['Vender', int(d.sell)],
+          commodity !== undefined && d.forward > 0 && ['Venda antecipada', int(d.forward)],
+          commodity === undefined && [online ? 'Anúncios' : 'Marketing', money(d.marketing)],
           d.insurance && ['Seguro', 'contratado'],
           food !== undefined && !biz.deliveryOnly && ['Apps de entrega', d.apps ? 'sim' : 'não'],
           !result.submitted && [
@@ -73,6 +77,38 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           ],
         ]}
       />
+      {commodity ? (
+        <Section
+          title={`Produção e vendas (${biz.unitLabel})`}
+          rows={[
+            ['Começou a produzir', `${int(commodity.produced)} (pronto no mês ${commodity.readyRound})`],
+            ['Insumos pagos', money(commodity.inputs)],
+            ['Ficou pronto', int(commodity.harvested)],
+            commodity.weatherLost > 0 && ['Levado pelo clima', int(commodity.weatherLost), 'down'],
+            commodity.indemnity > 0 && ['Seguro pagou', money(commodity.indemnity), 'up'],
+            commodity.forwardDue > 0 && [
+              'Venda antecipada entregue',
+              `${int(commodity.forwardDelivered)} de ${int(commodity.forwardDue)} a ${money2(commodity.forwardPrice)}`,
+              commodity.forwardDelivered < commodity.forwardDue ? 'down' : 'up',
+            ],
+            [
+              'Vendido',
+              `${int(commodity.sold)} a ${money2(commodity.close)}${commodity.premium ? ' (+10% de prêmio)' : ''}`,
+            ],
+            ['Cotação', `abriu ${money2(commodity.open)} · fechou ${money2(commodity.close)}`],
+            commodity.supplyFactor !== 1 && [
+              'Vendas de todas as equipes',
+              `cotação ×${times(commodity.supplyFactor)}`,
+              commodity.supplyFactor < 1 ? 'down' : 'up',
+            ],
+            ['Estoque no fim', `${int(result.stockLeft)} (vale ${money(result.stockLeft * commodity.close)})`],
+            commodity.forwardNew > 0 && [
+              'Venda antecipada nova',
+              `${int(commodity.forwardNew)} a ${money2(commodity.open)} (entregar no mês ${result.round + 1})`,
+            ],
+          ]}
+        />
+      ) : (
       <Section
         title={`Operação (${biz.unitLabel})`}
         rows={[
@@ -99,6 +135,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           online !== undefined && ['Clientes novos', int(online.newCustomers), 'up'],
         ]}
       />
+      )}
       <Section
         title="Eventos e imprevistos"
         rows={happenings.length ? happenings : [['Nada aconteceu', '—']]}
@@ -111,13 +148,17 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           crime === undefined && ['Impostos', money(-result.taxes)],
           [biz.spaceLabel, money(-result.rent)],
           ['Salários', money(-result.salaries)],
-          [biz.hasStock ? 'Mercadoria' : 'Custo variável', money(-result.goods)],
-          [online ? 'Anúncios' : 'Marketing', money(-result.marketing)],
+          [commodity ? 'Custo do que foi vendido' : biz.hasStock ? 'Mercadoria' : 'Custo variável', money(-result.goods)],
+          commodity === undefined && [online ? 'Anúncios' : 'Marketing', money(-result.marketing)],
           result.interest > 0 && ['Juros', money(-result.interest)],
           result.relocationFee > 0 && ['Troca de local', money(-result.relocationFee)],
           insuranceCost > 0 && ['Seguro', money(-insuranceCost)],
           food !== undefined && food.appFee > 0 && ['Taxa dos apps', money(-food.appFee)],
           online !== undefined && online.platformFee > 0 && ['Taxa da plataforma', money(-online.platformFee)],
+          commodity !== undefined && commodity.storage > 0 && ['Armazenagem', money(-commodity.storage)],
+          commodity !== undefined && commodity.freight > 0 && ['Frete', money(-commodity.freight)],
+          commodity !== undefined &&
+            commodity.forwardPenalty > 0 && ['Multa da venda antecipada', money(-commodity.forwardPenalty), 'down'],
           crime !== undefined &&
             crime.bribe + crime.security + (crime.attack?.cost ?? 0) > 0 && [
               'Propina, seguranças e ataque',

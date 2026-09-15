@@ -51,6 +51,13 @@ export interface GameEvent {
   platformFeeAdd?: number
   /** Online: receita de anúncios do canal de vídeos. */
   adRevenueMult?: number
+  /** Matéria-prima: produção que fica pronta no mês. */
+  yieldBusiness?: Partial<Record<BusinessId, number>>
+  /** Matéria-prima: alvo da cotação de alguns produtos ou de todos. */
+  quoteBusiness?: Partial<Record<BusinessId, number>>
+  quoteAll?: number
+  /** Matéria-prima: frete. */
+  freightMult?: number
 }
 
 export const EVENTS: Record<EventId, GameEvent> = {
@@ -584,6 +591,120 @@ export const EVENTS: Record<EventId, GameEvent> = {
     marketingMult: 0.7,
     demandBusiness: { canal_videos: 0.85 },
   },
+  // Matéria-prima
+  seca: {
+    id: 'seca',
+    label: 'Seca',
+    duration: 2,
+    effects: 'Produção pronta: grãos −30% · café −20% · gado −10% · cotação: grãos +15%, café +10%',
+    yieldBusiness: { graos: 0.7, cafe: 0.8, gado: 0.9 },
+    quoteBusiness: { graos: 1.15, cafe: 1.1 },
+  },
+  geada: {
+    id: 'geada',
+    label: 'Geada nos cafezais',
+    duration: 1,
+    effects: 'Café pronto −40% · cotação do café +30%',
+    yieldBusiness: { cafe: 0.6 },
+    quoteBusiness: { cafe: 1.3 },
+  },
+  chuvas_fortes: {
+    id: 'chuvas_fortes',
+    label: 'Chuvas fortes',
+    duration: 1,
+    effects: 'Produção pronta: mineradora e madeireira −25% · estradas ruins: frete +50%',
+    yieldBusiness: { mineradora: 0.75, madeireira: 0.75 },
+    freightMult: 1.5,
+  },
+  clima_perfeito: {
+    id: 'clima_perfeito',
+    label: 'Clima perfeito para a safra',
+    duration: 2,
+    effects: 'Produção pronta: grãos e café +20% · cotação dos grãos −10%',
+    yieldBusiness: { graos: 1.2, cafe: 1.2 },
+    quoteBusiness: { graos: 0.9 },
+  },
+  el_nino: {
+    id: 'el_nino',
+    label: 'El Niño',
+    duration: 3,
+    effects: 'Produção pronta: pesca −30% · grãos −10% · cotação do pescado +15%',
+    yieldBusiness: { pesca: 0.7, graos: 0.9 },
+    quoteBusiness: { pesca: 1.15 },
+  },
+  china_compra: {
+    id: 'china_compra',
+    label: 'China compra mais',
+    duration: 2,
+    effects: 'Cotação: grãos +20% · minério +15% · boi +10%',
+    quoteBusiness: { graos: 1.2, mineradora: 1.15, gado: 1.1 },
+  },
+  safra_recorde: {
+    id: 'safra_recorde',
+    label: 'Safra recorde no mundo',
+    duration: 2,
+    effects: 'Cotação: grãos −20% · café −10%',
+    quoteBusiness: { graos: 0.8, cafe: 0.9 },
+  },
+  china_freia: {
+    id: 'china_freia',
+    label: 'Construção desacelera na China',
+    duration: 2,
+    effects: 'Cotação: minério −25% · madeira −10%',
+    quoteBusiness: { mineradora: 0.75, madeireira: 0.9 },
+  },
+  dolar_exportacao: {
+    id: 'dolar_exportacao',
+    label: 'Dólar dispara',
+    duration: 2,
+    effects: 'Cotação de todos os produtos +12% · insumos +15%',
+    quoteAll: 1.12,
+    costMult: 1.15,
+  },
+  defeso: {
+    id: 'defeso',
+    label: 'Defeso da pesca',
+    duration: 1,
+    effects: 'Pesca pronta −70% (época de reprodução dos peixes) · cotação do pescado +20%',
+    yieldBusiness: { pesca: 0.3 },
+    quoteBusiness: { pesca: 1.2 },
+  },
+  aftosa: {
+    id: 'aftosa',
+    label: 'Surto de febre aftosa',
+    duration: 2,
+    effects: 'Cotação do boi −25% (exportação suspensa)',
+    quoteBusiness: { gado: 0.75 },
+  },
+  greve_caminhoneiros: {
+    id: 'greve_caminhoneiros',
+    label: 'Greve dos caminhoneiros',
+    duration: 1,
+    effects: 'Frete +100% · cotação de todos os produtos −5%',
+    freightMult: 2,
+    quoteAll: 0.95,
+  },
+  praga: {
+    id: 'praga',
+    label: 'Praga na lavoura',
+    duration: 1,
+    effects: 'Produção pronta: grãos −25% · café −15%',
+    yieldBusiness: { graos: 0.75, cafe: 0.85 },
+  },
+  boom_construcao: {
+    id: 'boom_construcao',
+    label: 'Boom da construção civil',
+    duration: 2,
+    effects: 'Cotação: madeira +20% · minério +10%',
+    quoteBusiness: { madeireira: 1.2, mineradora: 1.1 },
+  },
+  fiscalizacao_ambiental: {
+    id: 'fiscalizacao_ambiental',
+    label: 'Fiscalização ambiental',
+    duration: 1,
+    effects: 'Madeireira e mineradora: reputação −5',
+    reputation: { businesses: ['madeireira', 'mineradora'], byQuality: { economica: -5, padrao: -5, premium: -5 } },
+  },
 }
 
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[]
@@ -665,6 +786,10 @@ export interface Modifiers {
   adPrice: number
   platformFeeAdd: number
   adRevenue: number
+  /** Matéria-prima: produção pronta, alvo da cotação e frete. */
+  yield: number
+  quote: number
+  freight: number
 }
 
 /** Junta os efeitos dos eventos ativos para uma equipe, já com a intensidade da partida. */
@@ -700,6 +825,9 @@ export function modifiersFor(
     adPrice: 1,
     platformFeeAdd: 0,
     adRevenue: 1,
+    yield: 1,
+    quote: 1,
+    freight: 1,
   }
   for (const ev of events) {
     mods.demand *= scale(ev.demandAll) * scale(ev.demandBusiness?.[business]) * scale(ev.demandLocation?.[location])
@@ -723,6 +851,9 @@ export function modifiersFor(
     mods.adPrice *= scale(ev.adPriceMult)
     mods.platformFeeAdd += (ev.platformFeeAdd ?? 0) * k
     mods.adRevenue *= scale(ev.adRevenueMult)
+    mods.yield *= scale(ev.yieldBusiness?.[business])
+    mods.quote *= scale(ev.quoteAll) * scale(ev.quoteBusiness?.[business])
+    mods.freight *= scale(ev.freightMult)
     if (ev.reputation && (!ev.reputation.businesses || ev.reputation.businesses.includes(business))) {
       mods.reputation += Math.round((ev.reputation.byQuality[quality] ?? 0) * k)
     }

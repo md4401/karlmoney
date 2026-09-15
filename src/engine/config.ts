@@ -173,6 +173,30 @@ export const ONLINE = {
   slowDeliveryRating: -2,
 }
 
+/** Modo Matéria-prima: cotação do mercado, colheita, armazenagem e venda antecipada. */
+export const COMMODITY = {
+  /** A cotação anda metade do caminho até o alvo (referência × eventos) e oscila com a volatilidade do produto. */
+  reversion: 0.5,
+  minQuote: 0.4,
+  maxQuote: 2.5,
+  /** Erro da previsão do mês seguinte: até metade da volatilidade. */
+  forecastError: 0.5,
+  /** Fechamento: cada vez a mais que o normal vendido tira 15% da cotação (de −15% a +5%). */
+  supplyImpact: 0.15,
+  minSupplyFactor: 0.85,
+  maxSupplyFactor: 1.05,
+  /** Clima em cada propriedade: produção pronta ±10%. */
+  harvestNoise: 0.1,
+  /** Venda antecipada não entregue: multa de 30% do preço travado por unidade e reputação −5; entregue: +2. */
+  forwardPenalty: 0.3,
+  forwardReputation: 2,
+  forwardFailReputation: -5,
+  /** Sorte "comprador pagou prêmio": vendas do mês +10%. */
+  premiumSale: 0.1,
+  /** Em partidas de até 4 meses, toda produção fica pronta em 1 mês. */
+  shortGameRounds: 4,
+}
+
 export const FIRST_DILEMMA_ROUND = 2
 /** Reformas somadas aumentam a procura em no máximo 25%. */
 export const MAX_BONUS_ATTRACTION = 1.25
@@ -277,6 +301,10 @@ export interface BusinessConfig {
   adRevenue?: number
   /** Online: entrega demorada tira avaliação todo mês (menos no premium). */
   slowDelivery?: boolean
+  /** Matéria-prima: meses até a produção ficar pronta. */
+  harvestLag?: number
+  /** Matéria-prima: armazenagem por unidade em estoque, por mês. */
+  storageCost?: number
 }
 
 const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
@@ -918,6 +946,150 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     platformFee: 0.08,
     slowDelivery: true,
   },
+  graos: {
+    id: 'graos',
+    label: 'Fazenda de grãos',
+    unitLabel: 'toneladas',
+    spaceLabel: 'Arrendamento da terra',
+    online: false,
+    refPrice: 1500,
+    baseDemand: 35,
+    unitCost: 640,
+    hasStock: true,
+    stockLoss: 0.01,
+    salary: 3000,
+    capacityPerEmployee: 12,
+    maxEmployees: 20,
+    setupCost: 20_000,
+    space: { kind: 'rent', mult: 0.8 },
+    relocationFee: 15_000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: FLAT_RAMP,
+    volatility: 0.08,
+    harvestLag: 2,
+    storageCost: 10,
+  },
+  cafe: {
+    id: 'cafe',
+    label: 'Fazenda de café',
+    unitLabel: 'sacas',
+    spaceLabel: 'Arrendamento da terra',
+    online: false,
+    refPrice: 1200,
+    baseDemand: 45,
+    unitCost: 540,
+    hasStock: true,
+    stockLoss: 0.005,
+    salary: 2800,
+    capacityPerEmployee: 15,
+    maxEmployees: 20,
+    setupCost: 22_000,
+    space: { kind: 'rent', mult: 0.7 },
+    relocationFee: 15_000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: FLAT_RAMP,
+    volatility: 0.12,
+    harvestLag: 2,
+    storageCost: 8,
+  },
+  gado: {
+    id: 'gado',
+    label: 'Criação de gado',
+    unitLabel: 'bois',
+    spaceLabel: 'Pasto arrendado',
+    online: false,
+    refPrice: 3000,
+    baseDemand: 18,
+    unitCost: 1300,
+    hasStock: true,
+    stockLoss: 0.01,
+    salary: 3000,
+    capacityPerEmployee: 6,
+    maxEmployees: 20,
+    setupCost: 25_000,
+    space: { kind: 'rent', mult: 1 },
+    relocationFee: 15_000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: FLAT_RAMP,
+    volatility: 0.05,
+    harvestLag: 2,
+    storageCost: 40,
+  },
+  mineradora: {
+    id: 'mineradora',
+    label: 'Mineradora',
+    unitLabel: 'toneladas',
+    spaceLabel: 'Licença da área',
+    online: false,
+    refPrice: 500,
+    baseDemand: 110,
+    unitCost: 210,
+    hasStock: true,
+    stockLoss: 0,
+    salary: 4500,
+    capacityPerEmployee: 35,
+    maxEmployees: 20,
+    setupCost: 40_000,
+    space: { kind: 'rent', mult: 0.5 },
+    relocationFee: 20_000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.2,
+    ramp: FLAT_RAMP,
+    volatility: 0.12,
+    harvestLag: 1,
+    storageCost: 1,
+  },
+  madeireira: {
+    id: 'madeireira',
+    label: 'Madeireira',
+    unitLabel: 'm³',
+    spaceLabel: 'Área de manejo',
+    online: false,
+    refPrice: 800,
+    baseDemand: 65,
+    unitCost: 360,
+    hasStock: true,
+    stockLoss: 0.005,
+    salary: 3000,
+    capacityPerEmployee: 20,
+    maxEmployees: 20,
+    setupCost: 25_000,
+    space: { kind: 'rent', mult: 0.6 },
+    relocationFee: 15_000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: FLAT_RAMP,
+    volatility: 0.05,
+    harvestLag: 2,
+    storageCost: 4,
+  },
+  pesca: {
+    id: 'pesca',
+    label: 'Pesca',
+    unitLabel: 'quilos',
+    spaceLabel: 'Porto e câmara fria',
+    online: false,
+    refPrice: 20,
+    baseDemand: 2600,
+    unitCost: 10,
+    hasStock: true,
+    stockLoss: 0.25,
+    salary: 2800,
+    capacityPerEmployee: 800,
+    maxEmployees: 20,
+    setupCost: 18_000,
+    space: { kind: 'rent', mult: 0.4 },
+    relocationFee: 10_000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.2,
+    ramp: FLAT_RAMP,
+    volatility: 0.1,
+    harvestLag: 1,
+    storageCost: 0.5,
+  },
 }
 
 export interface LocationConfig {
@@ -932,6 +1104,8 @@ export interface LocationConfig {
   volatility: number
   /** Crime: atenção da polícia que o local soma por mês. */
   heat?: number
+  /** Matéria-prima: frete até o comprador, em parte do valor vendido. */
+  freightRate?: number
 }
 
 export const LOCATIONS: Record<LocationId, LocationConfig> = {
@@ -1084,6 +1258,66 @@ export const LOCATIONS: Record<LocationId, LocationConfig> = {
     volatility: 0.12,
     heat: 1,
   },
+  centro_oeste: {
+    id: 'centro_oeste',
+    label: 'Centro-Oeste',
+    online: false,
+    movement: 1,
+    rent: 3000,
+    priceSensitivity: 1,
+    qualitySensitivity: 1,
+    loyalty: 1,
+    volatility: 0.05,
+    freightRate: 0.07,
+  },
+  sul: {
+    id: 'sul',
+    label: 'Sul',
+    online: false,
+    movement: 1,
+    rent: 3500,
+    priceSensitivity: 1,
+    qualitySensitivity: 1,
+    loyalty: 1,
+    volatility: 0.05,
+    freightRate: 0.05,
+  },
+  sudeste: {
+    id: 'sudeste',
+    label: 'Sudeste',
+    online: false,
+    movement: 1,
+    rent: 4500,
+    priceSensitivity: 1,
+    qualitySensitivity: 1,
+    loyalty: 1,
+    volatility: 0.05,
+    freightRate: 0.03,
+  },
+  norte: {
+    id: 'norte',
+    label: 'Norte',
+    online: false,
+    movement: 1,
+    rent: 2000,
+    priceSensitivity: 1,
+    qualitySensitivity: 1,
+    loyalty: 1,
+    volatility: 0.05,
+    freightRate: 0.08,
+  },
+  litoral: {
+    id: 'litoral',
+    label: 'Litoral',
+    online: false,
+    movement: 1,
+    rent: 3500,
+    priceSensitivity: 1,
+    qualitySensitivity: 1,
+    loyalty: 1,
+    volatility: 0.05,
+    freightRate: 0.02,
+  },
 }
 
 export const LOCATION_IDS: LocationId[] = [
@@ -1100,6 +1334,11 @@ export const LOCATION_IDS: LocationId[] = [
   'zona_nobre',
   'industrial',
   'fronteira',
+  'centro_oeste',
+  'sul',
+  'sudeste',
+  'norte',
+  'litoral',
 ]
 
 export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> = {
@@ -1130,4 +1369,10 @@ export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> =
   curso_online: { online: 1 },
   canal_videos: { online: 1 },
   dropshipping: { online: 1 },
+  graos: { centro_oeste: 1.3, sul: 1.1, sudeste: 0.8 },
+  cafe: { centro_oeste: 0.8, sul: 0.9, sudeste: 1.3, norte: 0.7 },
+  gado: { centro_oeste: 1.2, sul: 0.9, sudeste: 0.9, norte: 1.2 },
+  mineradora: { centro_oeste: 0.8, sudeste: 1.2, norte: 1.3 },
+  madeireira: { centro_oeste: 0.9, sul: 1.1, norte: 1.3 },
+  pesca: { sul: 0.9, norte: 1, litoral: 1.3 },
 }

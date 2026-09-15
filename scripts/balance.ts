@@ -8,6 +8,7 @@ import { MODES, MODE_IDS } from '../src/engine/modes'
 import { seededRandom } from '../src/engine/rng'
 import { allowedLocations, defaultDecision, devEffortFor } from '../src/engine/rules'
 import { closeMonth } from '../src/engine/simulate'
+import { runCommodityBalance } from './balanceCommodities'
 import type {
   BusinessId,
   Decision,
@@ -21,6 +22,11 @@ import type {
 
 const MODE = (process.argv[2] ?? 'classico') as ModeId
 if (!MODE_IDS.includes(MODE)) throw new Error(`Modo desconhecido: ${MODE}. Use um destes: ${MODE_IDS.join(', ')}`)
+// Matéria-prima não tem procura: usa planos de produção e venda próprios.
+if (MODES[MODE].mechanics.commodities) {
+  runCommodityBalance(MODE)
+  process.exit(0)
+}
 const BUSINESS_IDS = MODES[MODE].businesses
 const SETTINGS: GameSettings = { ...DEFAULT_SETTINGS, mode: MODE }
 /** Alimentação: as estratégias vendem pelos apps (há uma estratégia só no balcão). */

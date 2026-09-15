@@ -79,6 +79,17 @@ const HEADER = [
   'Preço dos anúncios',
   'Taxa da plataforma',
   'Receita de anúncios',
+  'Começou a produzir',
+  'Ficou pronto',
+  'Levado pelo clima',
+  'Vendido',
+  'Venda antecipada entregue',
+  'Cotação na abertura',
+  'Cotação no fechamento',
+  'Armazenagem',
+  'Frete',
+  'Multa da venda antecipada',
+  'Insumos pagos',
 ]
 
 function cell(value: string | number): string {
@@ -169,6 +180,17 @@ export function buildCsv(state: GameState): string {
           r.online ? Math.round(r.online.adIndex * 100) / 100 : '',
           r.online?.platformFee ?? '',
           r.online?.adRevenue ?? '',
+          r.commodity?.produced ?? '',
+          r.commodity?.harvested ?? '',
+          r.commodity?.weatherLost ?? '',
+          r.commodity?.sold ?? '',
+          r.commodity ? `${r.commodity.forwardDelivered}/${r.commodity.forwardDue}` : '',
+          r.commodity?.open ?? '',
+          r.commodity?.close ?? '',
+          r.commodity?.storage ?? '',
+          r.commodity?.freight ?? '',
+          r.commodity?.forwardPenalty ?? '',
+          r.commodity?.inputs ?? '',
         ]
           .map(cell)
           .join(';'),

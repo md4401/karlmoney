@@ -835,3 +835,50 @@ anteriores mudou: 48 partidas gravadas antes e depois (bots e decisões sorteada
   - a revenda sem estoque é a mais fraca, como o food truck: margem apertada e avaliação caindo, mas o investimento
     inicial é o menor (R$ 3.000);
   - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 42, 35 e 30; médio 50, 53 e 57; difícil 74, 77 e 74.
+
+### 14.3 Matéria-prima
+- **Negócios:** fazenda de grãos, fazenda de café, criação de gado, mineradora, madeireira e pesca.
+  - Os locais são regiões (Centro-Oeste, Sul, Sudeste, Norte e Litoral). Mudam a produtividade (quanto cada
+    trabalhador produz), o arrendamento e o frete (de 2% a 8% do valor vendido).
+  - Bolsa de Mercadorias, Índice das Commodities (ICM).
+- **Cotação do mercado:** o preço é igual para todos e fica gravado quando o mês abre (`state.quotes`, com
+  `openMonthMarket`; sem ele, o fechamento calcula a mesma cotação).
+  - abertura = fechamento anterior + 50% × (alvo − fechamento anterior) ± oscilação do produto; alvo = referência ×
+    eventos;
+  - previsão do mês seguinte com erro de até metade da oscilação;
+  - fechamento = abertura × (1 − 0,15 × (vendido ÷ normal − 1)), de ×0,85 a ×1,05; normal = produção normal × equipes
+    que tinham o que vender.
+- **Decisões:** trabalhadores, quanto começar a produzir, quanto vender e venda antecipada. Não há preço,
+  qualidade, estoque comprado nem marketing.
+- **Produção:**
+  - grãos, café, gado e madeira ficam prontos em 2 meses; minério e pesca, em 1; em partidas de até 4 meses, tudo em 1;
+  - eventos de clima mudam a produção pronta, e cada propriedade ainda varia ±10%;
+  - no mês 1 a propriedade vem com um mês de produção normal no estoque. Sem ele, os negócios de 2 meses caíam no
+    empréstimo emergencial.
+- **Estoque:** paga armazenagem e perde uma parte por mês (pesca 25%). No valuation, vale a cotação de fechamento.
+- **Custo do vendido:** os insumos saem do caixa quando a produção começa, mas só viram despesa quando ela é vendida ou
+  se perde. A produção a caminho entra no valuation pelo custo.
+  - Na primeira versão os insumos eram despesa na compra: produzir nos últimos meses derrubava o lucro e 31% a 41% das
+    equipes terminavam com prejuízo nas partidas de 6 meses; com o custo do vendido, 6% a 10%.
+- **Venda antecipada:** trava a cotação de abertura para entregar no mês seguinte e é entregue antes das outras vendas.
+  - O que faltar paga multa de 30% do preço travado e reputação −5; entregar tudo dá +2.
+  - Não vale no último mês.
+- **Seguro:** paga 80% da produção que o clima levar, pela cotação de abertura.
+- **Reputação:** não sobe nem cai pelo atendimento, porque não há clientes.
+- **Telas:**
+  - cotações do mês e previsão nas notícias do mês (organizador, equipes e telão);
+  - painéis "Cotação", "Produção e vendas" (com "Vender tudo") e "Produção a caminho";
+  - seção "Produção e vendas" no relatório e colunas novas na planilha.
+- **Eventos:** 15 novos (seca, geada, chuvas fortes, clima perfeito, El Niño, China compra mais, safra recorde,
+  construção desacelera na China, dólar, defeso da pesca, febre aftosa, greve dos caminhoneiros, praga, boom da
+  construção e fiscalização ambiental) e 5 do Clássico. Dilemas sem influenciador e sem promoção.
+- **Bots:** o médio produz o normal e vende tudo. O difícil produz mais quando a margem compensa, guarda quando a
+  previsão é de alta e vende antecipado quando é de queda. Os dois param de produzir o que ficaria pronto depois do fim.
+- **Balanceamento** (`npm run balance -- materia_prima`; 30 equipes, 6 sorteios, produção normal, pontos médios):
+  - com sorte e azar, 6 meses: mineradora 70, pesca 65, madeireira 65, grãos 64, café 58 e gado 58;
+  - 3 meses: gado 78, grãos 77, pesca 76, café 74, madeireira 66 e mineradora 62;
+  - 12 e 24 meses: grãos 72, pesca 62 a 66, café 54 a 65, madeireira 61 a 65, gado 54 a 65 e mineradora 52 a 54;
+  - todos produzindo o dobro, a cotação média cai para 86% da referência e a valuation mediana vai de R$ 466 mil para
+    R$ 31 mil;
+  - parar de produzir o que ficaria pronto depois do fim leva a valuation mediana a R$ 548 mil;
+  - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 53, 34 e 37; médio 66, 57 e 55; difícil 80, 73 e 74.

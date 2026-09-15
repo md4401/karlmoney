@@ -439,7 +439,7 @@ export default function Team() {
       saved?.decision ??
       (myTeam
         ? sanitizeDecision(
-            { ...myTeam.lastDecision, location: myTeam.location, loan: 0, investment: 0, dilemma: 'decline' },
+            { ...myTeam.lastDecision, location: myTeam.location, loan: 0, investment: 0, forward: 0, dilemma: 'decline' },
             myTeam,
             round,
             rounds,

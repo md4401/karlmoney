@@ -6,13 +6,24 @@ import type { LuckPhase1 } from './luck'
 import type { ModeMechanics } from './modes'
 import type { Pace } from './pace'
 import type { CloseMonthInput } from './simulate'
-import type { Decision, DilemmaId, GameState, MonthResult, TeamRef, TeamState } from './types'
+import type {
+  Decision,
+  DilemmaId,
+  EventChoice,
+  GameState,
+  MonthMarket,
+  MonthResult,
+  TeamRef,
+  TeamState,
+} from './types'
 
 /** O mês sendo fechado: o que vale para todas as equipes. */
 export interface Month {
   input: CloseMonthInput
   state: GameState
   round: number
+  /** Eventos da partida, com o evento que começa neste mês. */
+  events: Record<string, EventChoice>
   active: ActiveEvent[]
   dilemma: DilemmaId | null
   k: number
@@ -24,13 +35,6 @@ export interface Month {
   sector: SectorRules | undefined
   /** Números do mercado do mês, calculados com todas as equipes. */
   market: MonthMarket
-}
-
-/** Mercado do mês (cada modo preenche o que usa). */
-export interface MonthMarket {
-  /** Online: preço dos anúncios (1 = normal) e gasto médio com anúncios por empresa. */
-  adIndex?: number
-  adSpend?: number
 }
 
 export interface Prepared {
@@ -130,6 +134,8 @@ export interface SettleFinance {
   cash: number
   debt: number
   emergencyLoan: number
+  /** Estoque que sobrou no fim do mês, depois dos imprevistos. */
+  stockLeft: number
 }
 
 /** O que o modo muda depois do caixa: reputação, patrimônio, estado da equipe e resultado. */

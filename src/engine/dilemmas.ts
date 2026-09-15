@@ -199,6 +199,11 @@ export function describeDilemma(id: DilemmaId, info: DilemmaInfo): DilemmaOutcom
     case 'promocao':
       return { ...base, detail: `Preço −30% · procura +60% · ${rep} +2` }
     case 'reforma':
-      return { ...base, detail: `Investiu ${money(n.reformCost)} · procura +8% nos próximos meses` }
+      return {
+        ...base,
+        detail: `Investiu ${money(n.reformCost)} · ${
+          MODES[info.mode ?? 'classico'].mechanics.commodities ? 'produção' : 'procura'
+        } +8% nos próximos meses`,
+      }
   }
 }

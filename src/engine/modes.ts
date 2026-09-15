@@ -1,5 +1,5 @@
 import { int, money, money2 } from '../lib/format'
-import { BUSINESSES, DELIVERY_APPS } from './config'
+import { BUSINESSES, COMMODITY, DELIVERY_APPS } from './config'
 import type { DilemmaDef } from './dilemmas'
 import type { BusinessId, DilemmaId, EventId, LuckId, ModeId } from './types'
 
@@ -29,6 +29,8 @@ export interface ModeMechanics {
   crime?: boolean
   /** Online: anúncios mais caros quando todos anunciam, clientes que voltam e taxa das plataformas. */
   adAuction?: boolean
+  /** Matéria-prima: cotação do mercado, produção que leva meses, armazenagem e venda antecipada. */
+  commodities?: boolean
 }
 
 export interface ModeConfig {
@@ -467,6 +469,96 @@ export const MODES: Record<ModeId, ModeConfig> = {
       reforma: {
         label: 'Site novo',
         summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
+      },
+    },
+  },
+  materia_prima: {
+    id: 'materia_prima',
+    label: 'Matéria-prima',
+    icon: '🌾',
+    tagline: 'Fazendas, mineradoras, madeireiras e barcos de pesca vendendo pela cotação do mercado.',
+    teaches: 'Commodities, estoque estratégico e proteção contra a queda do preço.',
+    rules: [
+      'O preço é a cotação do mercado, igual para todos. Ela aparece quando o mês abre, com uma previsão para o mês seguinte que pode errar.',
+      `Se as equipes venderem muito no mesmo mês, a cotação cai até ${Math.round(
+        (1 - COMMODITY.minSupplyFactor) * 100,
+      )}% no fechamento.`,
+      'A equipe escolhe quanto produzir e quanto vender: dá para guardar esperando um preço melhor, pagando armazenagem.',
+      `Grãos, café, gado e madeira ficam prontos em 2 meses; minério e pesca, em 1 (em partidas de até ${COMMODITY.shortGameRounds} meses, tudo em 1). O clima muda a produção.`,
+      'Venda antecipada: trava hoje o preço do que vai entregar no mês seguinte. Quem não entregar paga multa.',
+    ],
+    mechanics: { commodities: true },
+    businesses: ['graos', 'cafe', 'gado', 'mineradora', 'madeireira', 'pesca'],
+    events: [
+      'seca',
+      'juros_altos',
+      'geada',
+      'china_compra',
+      'chuvas_fortes',
+      'salario',
+      'safra_recorde',
+      'clima_perfeito',
+      'el_nino',
+      'china_freia',
+      'dolar_exportacao',
+      'impostos',
+      'defeso',
+      'aftosa',
+      'greve_caminhoneiros',
+      'juros_baixos',
+      'praga',
+      'boom_construcao',
+      'fiscalizacao_ambiental',
+      'inflacao',
+    ],
+    dilemmas: ['pedido', 'aumento', 'sustentavel', 'fundo', 'reforma'],
+    exchange: { name: 'Bolsa de Mercadorias', index: 'Índice das Commodities', indexShort: 'ICM' },
+    reputationLabel: 'Reputação',
+    luckText: {
+      viral: { label: 'Comprador pagou prêmio', description: 'Vendas do mês 10% acima da cotação. Chance de 3%.' },
+      cliente_vip: { label: 'Contrato extra com uma trading' },
+      elogio: { label: 'Selo de qualidade' },
+      desconto: { label: 'Insumos com desconto', description: 'Insumos −20% no mês. Chance de 5%.' },
+      doente: {
+        label: 'Trabalhador doente',
+        description: 'Um trabalhador a menos no mês: a produção cai (o salário é pago). Chance de 6%, com 2 ou mais trabalhadores.',
+      },
+      quebra: { label: 'Máquina quebrou' },
+      furto: { label: 'Roubo de carga' },
+      avaliacao: { label: 'Comprador reclamou da qualidade' },
+      demissao: { label: 'Trabalhador pediu demissão' },
+      multa: { label: 'Multa ambiental' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Encomenda de uma trading',
+        summary:
+          'Uma trading quer comprar um lote extra 20% abaixo da cotação de referência. Quem aceitar e não entregar tudo paga multa.',
+        acceptLabel: 'Aceitar a encomenda',
+        text: (n, biz) =>
+          `Uma trading quer ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada. O lote sai do estoque que sobrar depois da venda antecipada e das vendas do mês. ` +
+          `O que não entregar custa ${money2(n.pedidoPenalty)} de multa por unidade e reputação −5.`,
+      },
+      aumento: {
+        label: 'Trabalhadores pedem aumento',
+        summary: 'Os trabalhadores pedem 10% de aumento. Recusar pode causar greve.',
+        text: () =>
+          'Aceitar: salários +10% neste mês, produção +5% e reputação +2. Recusar: 35% de chance de greve, com produção −30% neste mês.',
+      },
+      sustentavel: {
+        label: 'Certificação sustentável',
+        summary: 'Insumos +10% no mês em troca de reputação +4.',
+        text: () => 'Seguir as regras da certificação: insumos +10% neste mês e reputação +4.',
+      },
+      fundo: {
+        label: 'Fundo do agronegócio',
+        summary: 'Um fundo oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      reforma: {
+        label: 'Máquinas novas',
+        summary: 'Investir 30% do investimento inicial para produzir 8% mais por trabalhador em todos os meses seguintes.',
+        text: (n) =>
+          `Invista ${money(n.reformCost)} agora (vira equipamento). A partir do próximo mês cada trabalhador produz 8% mais (até +25% somando).`,
       },
     },
   },

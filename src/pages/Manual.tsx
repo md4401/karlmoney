@@ -7,6 +7,7 @@ import {
   BANK_RATE,
   BUSINESSES,
   CITY_BASE_TEAMS,
+  COMMODITY,
   CRIME,
   CROSS_TYPE_FLOOR,
   CROSS_TYPE_PENALTY,
@@ -82,6 +83,12 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   curso_online: ['Sem estoque e com margem alta', 'Começa devagar e pouca gente compra de novo'],
   canal_videos: ['Membros ficam e ainda rendem anúncios', 'Começa pequeno e a plataforma fica com 30%'],
   dropshipping: ['Investimento baixo e sem estoque', 'Margem apertada; entrega demorada tira avaliação'],
+  graos: ['Muita produção por trabalhador no Centro-Oeste', 'Leva 2 meses e sofre com seca e praga'],
+  cafe: ['Cotação que dispara com geada', 'A cotação que mais oscila'],
+  gado: ['Cada boi vale muito e a cotação oscila pouco', 'Insumo caro e 2 meses de engorda'],
+  mineradora: ['Pronto em 1 mês e sem perda no estoque', 'Salários altos e cotação que depende da China'],
+  madeireira: ['Cotação estável e estoque que quase não perde', 'Leva 2 meses e tem fiscalização ambiental'],
+  pesca: ['Pronto em 1 mês e investimento baixo', 'Perde 25% do estoque por mês: não dá para guardar'],
 }
 
 const BOT_DETAILS: Record<BotLevel, string> = {
@@ -90,7 +97,7 @@ const BOT_DETAILS: Record<BotLevel, string> = {
   medio:
     'Escolhe um bom local para o negócio que sorteou e se planeja pela procura do mês anterior (com 5% de folga e os eventos das notícias), com preço de referência e marketing fixo. Usa os apps de entrega e compra fachada no Crime; pega empréstimo para não fechar o mês no vermelho.',
   dificil:
-    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques e o gasto com anúncios que mais compensa.',
+    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa e a hora de vender a produção.',
 }
 
 const TOC: [string, string][] = [
@@ -183,6 +190,106 @@ ataque: ${money(CRIME.attackCost)}; contra cada rival do mesmo local, chance de 
         {MODES.crime.businesses.map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].heat ?? 0}`).join(' · ')}
         . Trocar de fachada vende a antiga pela metade do preço.
       </p>
+    </>
+  )
+}
+
+/** Números das regras especiais do modo Matéria-prima. */
+function CommodityNumbers() {
+  const businesses = MODES.materia_prima.businesses
+  const regions = LOCATION_IDS.filter((l) => businesses.some((b) => AFFINITY[b][l] !== undefined))
+  return (
+    <>
+      <div className="formula">
+        {`cotação na abertura = fechamento anterior + ${pct(COMMODITY.reversion)} × (alvo − fechamento anterior) ± oscilação do produto
+  alvo = cotação de referência × eventos · mês 1: alvo ± metade da oscilação
+previsão do mês seguinte = a mesma conta com os eventos que continuam, errando até ${pct(COMMODITY.forecastError)} da oscilação
+cotação no fechamento = abertura × (1 − ${num(COMMODITY.supplyImpact)} × (vendido ÷ normal − 1))   (de ×${num(
+          COMMODITY.minSupplyFactor,
+        )} a ×${num(COMMODITY.maxSupplyFactor)})
+  vendido = vendas do mês + venda antecipada entregue, somando as equipes do produto
+  normal = produção normal do negócio × equipes que tinham o que vender
+produção: começa no mês e fica pronta depois da colheita (em partidas de até ${COMMODITY.shortGameRounds} meses, em 1 mês)
+  máximo = trabalhadores × produção por trabalhador × produtividade da região × máquinas novas
+  pronta = começada × clima dos eventos × clima da propriedade (±${pct(COMMODITY.harvestNoise)})
+  mês 1: a propriedade vem com um mês de produção normal no estoque
+venda: primeiro a venda antecipada do mês anterior, depois o que a equipe pediu, pela cotação de fechamento
+  receita = vendido × fechamento + venda antecipada entregue × preço travado
+  despesas = custo dos insumos do que foi vendido ou se perdeu + frete (parte do vendido) + armazenagem do estoque
+  os insumos saem do caixa quando a produção começa, mas só viram despesa quando ela é vendida
+  venda antecipada que faltou: multa de ${pct(COMMODITY.forwardPenalty)} do preço travado por unidade e reputação ${
+          COMMODITY.forwardFailReputation
+        } (entregue: +${COMMODITY.forwardReputation})
+seguro: paga ${pct(INSURANCE_COVERAGE)} da produção levada pelo clima, pela cotação de abertura
+valuation: estoque pela cotação de fechamento + produção a caminho pelo custo dos insumos
+reputação: não sobe nem cai pelo atendimento (não há clientes)`}
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Produto</th>
+              <th>Cotação de referência</th>
+              <th>Oscilação ao mês</th>
+              <th>Fica pronto em</th>
+              <th>Armazenagem ao mês</th>
+              <th>Perde no estoque</th>
+            </tr>
+          </thead>
+          <tbody>
+            {businesses.map((id) => {
+              const b = BUSINESSES[id]
+              return (
+                <tr key={id}>
+                  <td className="left">
+                    <strong>{b.label}</strong>
+                    <div className="sub">{b.unitLabel}</div>
+                  </td>
+                  <td>{money2(b.refPrice)}</td>
+                  <td>±{pct(b.volatility)}</td>
+                  <td>
+                    {b.harvestLag ?? 1} {(b.harvestLag ?? 1) === 1 ? 'mês' : 'meses'}
+                  </td>
+                  <td>{money2(b.storageCost ?? 0)}</td>
+                  <td>{num(b.stockLoss * 100)}%</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Produtividade</th>
+              {regions.map((l) => (
+                <th key={l}>{LOCATIONS[l].label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {businesses.map((b) => (
+              <tr key={b}>
+                <td className="left">
+                  <strong>{BUSINESSES[b].label}</strong>
+                </td>
+                {regions.map((l) => (
+                  <td key={l}>{AFFINITY[b][l] === undefined ? '—' : `×${num(AFFINITY[b][l] ?? 0)}`}</td>
+                ))}
+              </tr>
+            ))}
+            <tr>
+              <td className="left">
+                <strong>Frete (parte do vendido)</strong>
+              </td>
+              {regions.map((l) => (
+                <td key={l}>{num((LOCATIONS[l].freightRate ?? 0) * 100)}%</td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }
@@ -411,6 +518,7 @@ export default function Manual() {
                 {id === 'tecnologia' && <TechNumbers />}
                 {id === 'crime' && <CrimeNumbers />}
                 {id === 'online' && <OnlineNumbers />}
+                {id === 'materia_prima' && <CommodityNumbers />}
               </div>
             )
           })}
@@ -730,6 +838,11 @@ export default function Manual() {
             <li>
               <strong>Dilema do mês</strong> (se estiver ligado). Aceitar ou recusar; veja <a href="#dilemas">Dilemas</a>.
             </li>
+            <li>
+              <strong>Matéria-prima.</strong> No lugar de preço, qualidade, estoque e marketing, a equipe decide quantos
+              trabalhadores ter, quanto começar a produzir, quanto vender pela cotação do mês e quanto vender antecipado
+              (veja <a href="#modos">Modos de jogo</a>).
+            </li>
           </ul>
 
           <h3>Qualidade</h3>
@@ -921,6 +1034,13 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
                 .join(' e ')}`}
             . O aluguel pago é o aluguel base vezes o fator do negócio (tabela de negócios, coluna Espaço).
           </p>
+          {mode.mechanics.commodities && (
+            <p>
+              No modo Matéria-prima os locais são regiões do país. O número da segunda tabela é a produtividade (quanto
+              cada trabalhador produz); movimento, sensibilidade a preço, qualidade e fidelidade não contam. Cada região
+              tem também um frete, que sai do valor vendido (veja <a href="#modos">Modos de jogo</a>).
+            </p>
+          )}
           <div className="table-wrap">
             <table className="text-table">
               <thead>
@@ -1202,6 +1322,10 @@ marketing   = físico: 1 + 0,35 × ln(1 + marketing efetivo ÷ 2.000) × eventos
               marketing efetivo = marketing do mês + ${pct(MKT_CARRYOVER)} do efetivo do mês anterior
 reputação   = 1 + (reputação − 50) ÷ 100 × fidelidade do local × peso do modo (Alimentação ×2)   (mínimo 0,3)`}
           </div>
+          <p>
+            No modo Matéria-prima não há procura nem disputa por clientes: a receita vem do que a equipe vende pela
+            cotação do mês (veja <a href="#modos">Modos de jogo</a>).
+          </p>
 
           <h3>2. Concorrência</h3>
           <ul>
