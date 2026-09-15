@@ -62,6 +62,14 @@ export interface GameEvent {
   energyMult?: number
   machinePriceMult?: number
   productionMult?: number
+  /** Transporte: alvo do preço do combustível. */
+  fuelMult?: number
+  /** Transporte: desgaste da frota, preço dos veículos (novos e usados), manutenção e consertos. */
+  wearMult?: number
+  vehiclePriceMult?: number
+  maintenanceMult?: number
+  /** App de corrida: ganho que os motoristas esperam. */
+  driverIncomeMult?: number
 }
 
 export const EVENTS: Record<EventId, GameEvent> = {
@@ -1104,6 +1112,93 @@ export const EVENTS: Record<EventId, GameEvent> = {
     effects: 'Procura na orla da praia −20%',
     demandLocation: { orla: 0.8 },
   },
+  // Transporte e logística
+  petroleo_dispara: {
+    id: 'petroleo_dispara',
+    label: 'Petróleo dispara no mercado internacional',
+    duration: 3,
+    effects: 'Combustível sobe: alvo do preço +25%',
+    fuelMult: 1.25,
+  },
+  paralisacao_caminhoneiros: {
+    id: 'paralisacao_caminhoneiros',
+    label: 'Paralisação dos caminhoneiros',
+    duration: 1,
+    effects: 'Falta combustível: alvo do preço +20% · procura: transportadora −25% · entregas de moto +20%',
+    fuelMult: 1.2,
+    demandBusiness: { transportadora: 0.75, entregas_moto: 1.2 },
+  },
+  imposto_combustivel_cai: {
+    id: 'imposto_combustivel_cai',
+    label: 'Governo corta o imposto do combustível',
+    duration: 2,
+    effects: 'Combustível desce: alvo do preço −12%',
+    fuelMult: 0.88,
+  },
+  estradas_esburacadas: {
+    id: 'estradas_esburacadas',
+    label: 'Chuvas deixam as ruas esburacadas',
+    duration: 2,
+    effects: 'Desgaste da frota +50%',
+    wearMult: 1.5,
+  },
+  compras_online_alta: {
+    id: 'compras_online_alta',
+    label: 'Compras pela internet em alta',
+    duration: 2,
+    effects: 'Procura: entregas de moto +25% · transportadora +15%',
+    demandBusiness: { entregas_moto: 1.25, transportadora: 1.15 },
+  },
+  roubo_de_cargas: {
+    id: 'roubo_de_cargas',
+    label: 'Onda de roubo de cargas',
+    duration: 2,
+    effects: 'Custo por viagem (seguro e escolta): transportadora +30% · entregas de moto +15%',
+    costBusiness: { transportadora: 1.3, entregas_moto: 1.15 },
+  },
+  ferias_aluguel_carros: {
+    id: 'ferias_aluguel_carros',
+    label: 'Férias: turistas alugam carros',
+    duration: 1,
+    effects: 'Procura: locadora +30% · app de corrida +10%',
+    demandBusiness: { locadora: 1.3, app_corrida: 1.1 },
+  },
+  greve_metro: {
+    id: 'greve_metro',
+    label: 'Greve do metrô e dos ônibus',
+    duration: 1,
+    effects: 'Procura: app de corrida +35% · entregas de moto +10%',
+    demandBusiness: { app_corrida: 1.35, entregas_moto: 1.1 },
+  },
+  lei_dos_apps: {
+    id: 'lei_dos_apps',
+    label: 'Nova lei dos apps de transporte',
+    duration: 3,
+    effects: 'App de corrida: motoristas esperam ganhar 15% a mais · custo por corrida +20%',
+    driverIncomeMult: 1.15,
+    costBusiness: { app_corrida: 1.2 },
+  },
+  veiculos_caros: {
+    id: 'veiculos_caros',
+    label: 'Falta de peças encarece os veículos',
+    duration: 3,
+    effects: 'Veículos novos +20% · usados vendidos por 20% a mais',
+    vehiclePriceMult: 1.2,
+  },
+  pecas_caras: {
+    id: 'pecas_caras',
+    label: 'Pneus e peças mais caros',
+    duration: 2,
+    effects: 'Manutenção e consertos +40%',
+    maintenanceMult: 1.4,
+  },
+  app_concorrente: {
+    id: 'app_concorrente',
+    label: 'App estrangeiro chega com preço baixo',
+    duration: 2,
+    effects: 'Procura: app de corrida −20%',
+    demandBusiness: { app_corrida: 0.8 },
+  },
 }
 
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[]
@@ -1193,6 +1288,11 @@ export interface Modifiers {
   energy: number
   machinePrice: number
   production: number
+  /** Transporte: desgaste, preço dos veículos, manutenção e ganho esperado pelos motoristas do app de corrida. */
+  wear: number
+  vehiclePrice: number
+  maintenance: number
+  driverIncome: number
 }
 
 /** Junta os efeitos dos eventos ativos para uma equipe, já com a intensidade da partida. */
@@ -1234,6 +1334,10 @@ export function modifiersFor(
     energy: 1,
     machinePrice: 1,
     production: 1,
+    wear: 1,
+    vehiclePrice: 1,
+    maintenance: 1,
+    driverIncome: 1,
   }
   for (const ev of events) {
     mods.demand *= scale(ev.demandAll) * scale(ev.demandBusiness?.[business]) * scale(ev.demandLocation?.[location])
@@ -1263,6 +1367,10 @@ export function modifiersFor(
     mods.energy *= scale(ev.energyMult)
     mods.machinePrice *= scale(ev.machinePriceMult)
     mods.production *= scale(ev.productionMult)
+    mods.wear *= scale(ev.wearMult)
+    mods.vehiclePrice *= scale(ev.vehiclePriceMult)
+    mods.maintenance *= scale(ev.maintenanceMult)
+    mods.driverIncome *= scale(ev.driverIncomeMult)
     if (ev.reputation && (!ev.reputation.businesses || ev.reputation.businesses.includes(business))) {
       mods.reputation += Math.round((ev.reputation.byQuality[quality] ?? 0) * k)
     }

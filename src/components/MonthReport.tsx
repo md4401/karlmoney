@@ -17,6 +17,9 @@ const starText = (reputation: number) => String(Math.round(reputation / 2) / 10)
 /** Multiplicador com vírgula: 1.25 → "1,25". */
 const times = (value: number) => String(Math.round(value * 100) / 100).replace('.', ',')
 
+/** Uma casa decimal com vírgula: 23.45 → "23,5". */
+const tenths = (value: number) => String(Math.round(value * 10) / 10).replace('.', ',')
+
 function Section({ title, rows }: { title: string; rows: (Row | false)[] }) {
   return (
     <section className="report-section">
@@ -44,6 +47,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const retail = result.retail
   const services = result.services
   const tourism = result.tourism
+  const transport = result.transport
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -81,6 +85,13 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           commodity !== undefined && ['Começar a produzir', int(d.produce)],
           commodity !== undefined && ['Vender', int(d.sell)],
           commodity !== undefined && d.forward > 0 && ['Venda antecipada', int(d.forward)],
+          transport?.fleet !== undefined && ['Manutenção', d.maintenance],
+          transport?.fleet !== undefined &&
+            (d.buyVehicles > 0 || d.sellVehicles > 0) && [
+              'Veículos',
+              `comprar ${int(d.buyVehicles)} · vender ${int(d.sellVehicles)}`,
+            ],
+          transport?.drivers !== undefined && ['Comissão do app', `${Math.round(d.commission * 100)}%`],
           commodity === undefined && [online ? 'Anúncios' : 'Marketing', money(d.marketing)],
           d.insurance && ['Seguro', 'contratado'],
           food !== undefined && !biz.deliveryOnly && ['Apps de entrega', d.apps ? 'sim' : 'não'],
@@ -244,6 +255,82 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           ]}
         />
       )}
+      {transport?.fleet && (
+        <Section
+          title="Frota e combustível"
+          rows={[
+            [
+              'Combustível',
+              `${money2(transport.fuelPrice)} o litro · ${int(transport.fuelLiters)} litros · ${money(transport.fuelCost)}`,
+            ],
+            [
+              'Frota',
+              `${int(transport.fleet.vehiclesStart)} no começo${
+                transport.fleet.sold > 0
+                  ? ` · vendeu ${int(transport.fleet.sold)} por ${money(transport.fleet.saleValue)}`
+                  : ''
+              }${
+                transport.fleet.bought > 0
+                  ? ` · comprou ${int(transport.fleet.bought)} por ${money(transport.fleet.purchase)}`
+                  : ''
+              } · ${int(transport.fleet.vehicles)} no mês`,
+            ],
+            [
+              'Quebraram',
+              `${tenths(transport.fleet.broken)} · consertos ${money(transport.fleet.repairCost)}`,
+              transport.fleet.broken > 0 ? 'down' : undefined,
+            ],
+            [
+              'Capacidade',
+              `veículos ${int(transport.fleet.vehicleCapacity)} · funcionários ${int(transport.staffCapacity)} · uso da frota ${Math.round(
+                transport.fleet.utilization * 100,
+              )}%`,
+            ],
+            ['Manutenção', `${transport.fleet.maintenance} · ${money(transport.fleet.maintenanceCost)}`],
+            [
+              'Desgaste médio',
+              `${tenths(transport.fleet.wearStart)}% → ${tenths(transport.fleet.wear)}%`,
+              transport.fleet.wear > transport.fleet.wearStart ? 'down' : 'up',
+            ],
+            [
+              'Depreciação da frota',
+              money(-transport.fleet.depreciation),
+              transport.fleet.depreciation > 0 ? 'down' : undefined,
+            ],
+            ['Chance de quebra no próximo mês', `${tenths(transport.fleet.nextBreakChance * 100)}%`],
+            ['Valor da frota', money(transport.fleet.value), 'strong'],
+          ]}
+        />
+      )}
+      {transport?.drivers && (
+        <Section
+          title="Motoristas e combustível"
+          rows={[
+            [
+              'Combustível',
+              `${money2(transport.fuelPrice)} o litro · os motoristas usaram ${int(transport.fuelLiters)} litros`,
+            ],
+            ['Comissão do app', `${Math.round(transport.drivers.commission * 100)}%`],
+            [
+              'Ganho de cada motorista',
+              `${money2(transport.drivers.perRide)} por corrida · ${money(transport.drivers.income)} no mês`,
+            ],
+            ['Parte do mês trabalhada', `${Math.round(transport.drivers.hours * 100)}%`],
+            [
+              'Capacidade',
+              `motoristas ${int(transport.drivers.capacity)} · funcionários ${int(transport.staffCapacity)}`,
+            ],
+            [
+              'Motoristas',
+              `${int(transport.drivers.start)} no começo · saíram ${int(transport.drivers.left)} · entraram ${int(
+                transport.drivers.joined,
+              )}`,
+              transport.drivers.left > transport.drivers.joined ? 'down' : undefined,
+            ],
+            ['Motoristas no fim do mês', int(transport.drivers.end), 'strong'],
+          ]}
+        />
+      )}
       {services && (
         <Section
           title="Clientes e equipe"
@@ -291,10 +378,22 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
                   ? 'Custo do vendido, perdas e estoque parado'
                   : biz.hasStock
                   ? 'Mercadoria'
-                  : 'Custo variável',
+                  : transport?.fleet
+                    ? 'Combustível e custo por viagem'
+                    : 'Custo variável',
             money(-result.goods),
           ],
           commodity === undefined && [online ? 'Anúncios' : 'Marketing', money(-result.marketing)],
+          transport?.fleet !== undefined &&
+            transport.fleet.maintenanceCost + transport.fleet.repairCost > 0 && [
+              'Manutenção e consertos da frota',
+              money(-(transport.fleet.maintenanceCost + transport.fleet.repairCost)),
+            ],
+          transport?.fleet !== undefined && ['Depreciação da frota', money(-transport.fleet.depreciation)],
+          transport?.fleet !== undefined &&
+            transport.fleet.saleLoss !== 0 && ['Perda na venda dos usados', money(-transport.fleet.saleLoss)],
+          transport !== undefined &&
+            transport.qualityPay !== 0 && ['Salários pela qualidade', money(-transport.qualityPay)],
           result.interest > 0 && ['Juros', money(-result.interest)],
           result.relocationFee > 0 && ['Troca de local', money(-result.relocationFee)],
           insuranceCost > 0 && ['Seguro', money(-insuranceCost)],

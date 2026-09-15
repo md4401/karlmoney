@@ -62,6 +62,11 @@ export type BusinessId =
   | 'agencia_viagens'
   | 'bar'
   | 'casa_shows'
+  // Transporte e logística
+  | 'transportadora'
+  | 'entregas_moto'
+  | 'app_corrida'
+  | 'locadora'
 
 export type LocationId =
   | 'shopping'
@@ -100,11 +105,19 @@ export type LocationId =
   | 'serra'
   | 'centro_historico'
   | 'area_eventos'
+  // Transporte e logística
+  | 'rodovia'
+  | 'centro_cidade'
+  | 'aeroporto'
+  | 'bairros_afastados'
 
 export type Quality = 'economica' | 'padrao' | 'premium'
 
 /** Turismo: política de cancelamento das reservas. */
 export type CancelPolicy = 'flexivel' | 'rigida'
+
+/** Transporte: manutenção da frota no mês. */
+export type Maintenance = 'nenhuma' | 'preventiva' | 'completa'
 
 export type Intensity = 'leve' | 'normal' | 'forte'
 
@@ -258,6 +271,19 @@ export type EventId =
   | 'grande_evento'
   | 'turistas_estrangeiros'
   | 'surto_dengue'
+  // Transporte e logística
+  | 'petroleo_dispara'
+  | 'paralisacao_caminhoneiros'
+  | 'imposto_combustivel_cai'
+  | 'estradas_esburacadas'
+  | 'compras_online_alta'
+  | 'roubo_de_cargas'
+  | 'ferias_aluguel_carros'
+  | 'greve_metro'
+  | 'lei_dos_apps'
+  | 'veiculos_caros'
+  | 'pecas_caras'
+  | 'app_concorrente'
 
 export type EventChoice = EventId | 'none'
 
@@ -289,6 +315,7 @@ export type ModeId =
   | 'varejo'
   | 'servicos'
   | 'turismo'
+  | 'transporte'
 
 /** Crime: empresa de fachada que lava o dinheiro sujo. */
 export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
@@ -369,6 +396,13 @@ export interface Decision {
   /** Turismo: reservas aceitas além da capacidade (de 0 a 0,3) e política de cancelamento das novas reservas. */
   overbooking: number
   cancelPolicy: CancelPolicy
+  /** Transporte: veículos novos a comprar e usados a vender (os mais desgastados) no começo do mês. */
+  buyVehicles: number
+  sellVehicles: number
+  /** Transporte: manutenção da frota no mês. */
+  maintenance: Maintenance
+  /** App de corrida: parte da tarifa que fica com o app (de 0,1 a 0,4). */
+  commission: number
   /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
   dilemma: 'accept' | 'decline'
 }
@@ -435,6 +469,21 @@ export interface TeamState {
   bookingDeposits?: number
   bookingPrice?: number
   bookingPolicy?: CancelPolicy
+  /** Transporte: frota em lotes (veículos comprados no mesmo mês) e motoristas parceiros do app de corrida. */
+  fleet?: VehicleLot[]
+  drivers?: number
+}
+
+/** Transporte: veículos comprados no mesmo mês, com o preço pago, o valor de cada um hoje, a idade e o desgaste. */
+export interface VehicleLot {
+  units: number
+  price: number
+  /** Valor de cada veículo hoje (nunca sobe). */
+  value: number
+  /** Meses de uso. */
+  age: number
+  /** Desgaste de 0 a 100. */
+  wear: number
 }
 
 /** Varejo: um lote do estoque, com o valor pelo custo (já sem as perdas) e os meses que passou na loja. */
@@ -539,6 +588,12 @@ export interface MarketQuote extends Quote {
   supplyFactor: number
 }
 
+/** Transporte: preço do litro do combustível no mês e a previsão para o mês seguinte (pode errar). */
+export interface FuelQuote {
+  price: number
+  forecast: number
+}
+
 /** Mercado do mês, igual para todas as equipes (cada modo preenche o que usa). */
 export interface MonthMarket {
   /** Online: preço dos anúncios (1 = normal) e gasto médio com anúncios por empresa. */
@@ -546,6 +601,8 @@ export interface MonthMarket {
   adSpend?: number
   /** Matéria-prima: cotações de abertura e fechamento de cada produto. */
   quotes?: Partial<Record<BusinessId, MarketQuote>>
+  /** Transporte: combustível do mês. */
+  fuel?: FuelQuote
 }
 
 /** Resultado do modo Indústria. */
@@ -658,6 +715,61 @@ export interface TourismResult {
   overbooking: number
 }
 
+/** Transporte: frota do mês. */
+export interface FleetResult {
+  /** Veículos no começo, vendidos (os mais desgastados), comprados e no mês. */
+  vehiclesStart: number
+  sold: number
+  bought: number
+  vehicles: number
+  /** Preço de um novo no mês, dinheiro da compra, dinheiro das vendas e perda na venda (valor − dinheiro recebido). */
+  vehiclePrice: number
+  purchase: number
+  saleValue: number
+  saleLoss: number
+  /** Veículos que quebraram, capacidade dos veículos (com o tempo parado) e uso da frota (0 a 1). */
+  broken: number
+  vehicleCapacity: number
+  utilization: number
+  /** Manutenção escolhida, custo dela, consertos e depreciação da frota (idade e desgaste). */
+  maintenance: Maintenance
+  maintenanceCost: number
+  repairCost: number
+  depreciation: number
+  /** Desgaste médio no começo (com a compra e a venda) e no fim, chance média de quebra no mês seguinte e valor da frota. */
+  wearStart: number
+  wear: number
+  nextBreakChance: number
+  value: number
+}
+
+/** Transporte: motoristas parceiros do app de corrida. */
+export interface DriversResult {
+  /** Motoristas no começo, que saíram, que entraram e no fim do mês. */
+  start: number
+  left: number
+  joined: number
+  end: number
+  /** Comissão, ganho do motorista por corrida e no mês, parte do mês trabalhada (1 = cheio) e corridas possíveis. */
+  commission: number
+  perRide: number
+  income: number
+  hours: number
+  capacity: number
+}
+
+export interface TransportResult {
+  /** Preço do litro no mês, litros usados (no app de corrida, pelos motoristas) e gasto da empresa com combustível. */
+  fuelPrice: number
+  fuelLiters: number
+  fuelCost: number
+  /** Capacidade pelos funcionários e salários a mais (ou a menos) pela qualidade. */
+  staffCapacity: number
+  qualityPay: number
+  fleet?: FleetResult
+  drivers?: DriversResult
+}
+
 /** Resultado do modo Matéria-prima. */
 export interface CommodityResult {
   /** Produção começada no mês e o mês em que fica pronta. */
@@ -753,6 +865,7 @@ export interface MonthResult {
   retail?: RetailResult
   services?: ServicesResult
   tourism?: TourismResult
+  transport?: TransportResult
 }
 
 export interface RankingRow {
@@ -795,4 +908,6 @@ export interface GameState {
   bots?: Record<string, BotConfig>
   /** Matéria-prima: cotações de cada mês, gravadas quando o mês abre. */
   quotes?: Record<string, Partial<Record<BusinessId, Quote>>>
+  /** Transporte: combustível de cada mês, gravado quando o mês abre. */
+  fuel?: Record<string, FuelQuote>
 }

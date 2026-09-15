@@ -50,6 +50,7 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
   const intensity = INTENSITY[state.settings.intensity]
   const pace = describePace(paceFor(state.settings, round))
   const quotes = state.quotes?.[round]
+  const fuel = state.fuel?.[round]
   return (
     <section className="month-news">
       <div className="month-news-head">
@@ -89,6 +90,24 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
                 </div>
               )
             })}
+          </div>
+        </div>
+      )}
+      {fuel && (
+        <div className="news quotes">
+          <div className="news-kicker">Combustível · hoje e previsão para o mês {round + 1}</div>
+          <div className="quote-table">
+            <div className="quote-row">
+              <span className="small-text">Litro</span>
+              <span className="mono">{money2(fuel.price)}</span>
+              <span
+                className={`mono small-text ${
+                  fuel.forecast > fuel.price ? 'down' : fuel.forecast < fuel.price ? 'up' : 'muted'
+                }`}
+              >
+                {money2(fuel.forecast)}
+              </span>
+            </div>
           </div>
         </div>
       )}

@@ -9,7 +9,16 @@ import {
 } from './config'
 import { MODE_IDS } from './modes'
 import { clamp } from './rules'
-import type { BusinessId, DilemmaChoice, EventChoice, GameSettings, GameState, Quote, RoundRecord } from './types'
+import type {
+  BusinessId,
+  DilemmaChoice,
+  EventChoice,
+  FuelQuote,
+  GameSettings,
+  GameState,
+  Quote,
+  RoundRecord,
+} from './types'
 
 export function emptyGameState(settings: GameSettings = DEFAULT_SETTINGS): GameState {
   return { version: 1, settings, events: {}, dilemmas: {}, teams: {}, history: [], bots: {} }
@@ -50,6 +59,7 @@ export function normalizeState(raw: unknown): GameState {
     history: s.history ?? [],
     bots: s.bots ?? {},
     ...(s.quotes && { quotes: s.quotes }),
+    ...(s.fuel && { fuel: s.fuel }),
   }
 }
 
@@ -76,6 +86,8 @@ export interface MonthContext {
   dilemma: DilemmaChoice
   /** Matéria-prima: cotações do mês (abertura e previsão). */
   quotes?: Partial<Record<BusinessId, Quote>>
+  /** Transporte: combustível do mês (preço e previsão). */
+  fuel?: FuelQuote
 }
 
 export function monthContext(state: GameState, round: number): MonthContext {
@@ -84,5 +96,6 @@ export function monthContext(state: GameState, round: number): MonthContext {
     events: state.events,
     dilemma: state.settings.dilemmas ? (state.dilemmas[round] ?? 'none') : 'none',
     quotes: state.quotes?.[round],
+    fuel: state.fuel?.[round],
   }
 }

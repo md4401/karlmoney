@@ -9,6 +9,7 @@ import {
   SERVICES,
   TOURISM,
   TOURISM_DATES,
+  TRANSPORT,
 } from './config'
 import type { DilemmaDef } from './dilemmas'
 import type { BusinessId, DilemmaId, EventId, LuckId, ModeId } from './types'
@@ -51,6 +52,8 @@ export interface ModeMechanics {
   services?: boolean
   /** Turismo e lazer: reservas com sinal para o mês seguinte, política de cancelamento e overbooking. */
   tourism?: boolean
+  /** Transporte e logística: combustível que muda todo mês, frota que se desgasta e quebra, manutenção e depreciação. */
+  transport?: boolean
 }
 
 export interface ModeConfig {
@@ -957,6 +960,105 @@ export const MODES: Record<ModeId, ModeConfig> = {
       },
       reforma: {
         label: 'Reformar o espaço',
+        summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
+      },
+    },
+  },
+  transporte: {
+    id: 'transporte',
+    label: 'Transporte e logística',
+    icon: '🚚',
+    tagline:
+      'Transportadoras, entregas de moto, apps de corrida e locadoras de carros com combustível que muda e veículos que se desgastam.',
+    teaches: 'Manutenção e depreciação.',
+    rules: [
+      'O preço do combustível muda todo mês e aparece quando o mês abre, com uma previsão para o mês seguinte.',
+      'Os veículos se desgastam com o uso: quanto mais gastos, mais quebram. O veículo quebrado fica parado metade do mês e precisa de conserto, que o seguro não cobre.',
+      'A manutenção (nenhuma, preventiva ou completa) custa por veículo e diminui o desgaste; a completa ainda recupera um pouco dele.',
+      `A frota perde valor todo mês pela idade e pelo desgaste, e essa depreciação entra no resultado. Veículo usado é vendido por ${Math.round(
+        TRANSPORT.resale * 100,
+      )}% do valor.`,
+      'No app de corrida os carros são dos motoristas parceiros: com combustível caro ou comissão alta eles ganham menos, trabalham menos e deixam o app.',
+    ],
+    mechanics: { transport: true },
+    businesses: ['transportadora', 'entregas_moto', 'app_corrida', 'locadora'],
+    events: [
+      'petroleo_dispara',
+      'crise',
+      'estradas_esburacadas',
+      'compras_online_alta',
+      'imposto_combustivel_cai',
+      'salario',
+      'roubo_de_cargas',
+      'greve_metro',
+      'juros_altos',
+      'veiculos_caros',
+      'paralisacao_caminhoneiros',
+      'ferias_aluguel_carros',
+      'juros_baixos',
+      'pecas_caras',
+      'lei_dos_apps',
+      'app_concorrente',
+      'impostos',
+      'inflacao',
+    ],
+    dilemmas: ALL_DILEMMAS,
+    exchange: { name: 'Bolsa do Transporte', index: 'Índice de Transporte e Logística', indexShort: 'ITL' },
+    reputationLabel: 'Reputação',
+    luckText: {
+      viral: { label: 'Vídeo da empresa viralizou' },
+      cliente_vip: { label: 'Contrato extra com uma empresa grande' },
+      elogio: { label: 'Reportagem elogiou a pontualidade' },
+      desconto: { label: 'Posto deu desconto', description: 'Combustível e custo por viagem −20% no mês. Chance de 5%.' },
+      doente: { label: 'Motorista doente' },
+      quebra: { label: 'Equipamento da garagem quebrou' },
+      furto: { label: 'Furto na garagem' },
+      avaliacao: { label: 'Avaliação ruim viralizou' },
+      demissao: { label: 'Motorista pediu demissão' },
+      multa: { label: 'Multa da fiscalização de trânsito' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Contrato de uma empresa',
+        summary: 'Uma empresa quer um lote extra de viagens com 20% de desconto. Quem aceitar e não atender tudo paga multa.',
+        acceptLabel: 'Aceitar o contrato',
+        text: (n, biz) =>
+          `Uma empresa quer ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada, além dos clientes normais${
+            biz.ridesPerDriver ? ' (a parte dos motoristas é repassada a eles)' : ''
+          }. ` +
+          `Usa a capacidade que sobrar ${biz.ridesPerDriver ? 'dos motoristas' : 'da frota'} e dos funcionários. ` +
+          `O que não atender custa ${money2(n.pedidoPenalty)} de multa por unidade e reputação −5.`,
+      },
+      influenciador: {
+        label: 'Parceria com um influenciador',
+        summary: 'Um influenciador cobra R$ 4.000: 60% de chance de a procura subir 30% no mês.',
+        text: (n) =>
+          `Pague ${money(n.influencerFee)} agora. Com 60% de chance a procura sobe 30% neste mês; se o vídeo não engajar, o dinheiro é perdido.`,
+      },
+      aumento: {
+        label: 'Motoristas pedem aumento',
+        summary: 'Os funcionários pedem 10% de aumento. Recusar pode causar greve.',
+        text: () =>
+          'Aceitar: salários +10% neste mês, capacidade dos funcionários +5% e reputação +2. Recusar: 35% de chance de greve, com capacidade dos funcionários −30% neste mês.',
+      },
+      sustentavel: {
+        label: 'Combustível renovável',
+        summary: 'Combustível e custo por viagem +10% no mês em troca de reputação +4.',
+        text: () =>
+          'Abastecer com combustível renovável e compensar as emissões: combustível e custo por viagem +10% neste mês e reputação +4.',
+      },
+      fundo: {
+        label: 'Empresa de logística quer investir',
+        summary: 'Uma empresa de logística oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      promocao: {
+        label: 'Cupom de desconto',
+        summary: 'Preço −30% no mês com procura +60%. Cuidado com a capacidade.',
+        text: () =>
+          'Neste mês seu preço cai 30% e a procura sobe 60%; reputação +2. Garanta veículos, motoristas e funcionários para atender, senão a reputação cai.',
+      },
+      reforma: {
+        label: 'Sistema de rastreamento',
         summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
       },
     },

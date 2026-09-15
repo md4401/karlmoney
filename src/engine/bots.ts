@@ -15,6 +15,7 @@ import {
   START_CASH,
   START_REPUTATION,
   TAX_RATE,
+  TRANSPORT,
   type BusinessConfig,
   type LocationConfig,
 } from './config'
@@ -28,20 +29,24 @@ import { calendarMonth } from './calendar'
 import { openQuotes, startingHoldings } from './sectors/commodities'
 import { purchaseToSell, seasonIndex } from './sectors/retail'
 import { returnRate } from './sectors/online'
+import { averageWear, fleetBreakChance } from './sectors/transport'
 import {
   allowedLocations,
   clamp,
   defaultDecision,
   deliveryApps,
   devEffortFor,
+  fleetSize,
   frontUpgradeCost,
   harvestLag,
   marketingAttraction,
+  maxLoan,
   monthsUntilEnd,
   productionCapacity,
   rampAt,
   sanitizeDecision,
   spaceCost,
+  startingFleet,
 } from './rules'
 import { closeMonth } from './simulate'
 import type {
@@ -154,6 +159,18 @@ function lastResult(state: GameState, teamId: string): MonthResult | undefined {
   return undefined
 }
 
+/** Transporte: margem por unidade pelas tabelas (comissão no app; combustível, manutenção e idade da frota). */
+function transportUnitProfit(biz: BusinessConfig): number {
+  if (biz.ridesPerDriver) return biz.refPrice * TRANSPORT.app.defaultCommission * (1 - TAX_RATE) - biz.unitCost
+  const perVehicle = (biz.upkeep ?? 0) + (biz.vehiclePrice ?? 0) * (biz.ageDepreciation ?? 0)
+  return (
+    biz.refPrice * (1 - TAX_RATE) -
+    biz.unitCost -
+    (biz.fuelPerUnit ?? 0) * TRANSPORT.fuelRef -
+    perVehicle / (biz.vehicleTrips ?? 1)
+  )
+}
+
 /** Nota de abrir o negócio no local: lucro por mês pelas tabelas do manual ÷ dinheiro que o negócio exige. */
 function openingScore(business: BusinessId, location: LocationId, state: GameState, level: BotLevel): number {
   const { rounds, mode } = state.settings
@@ -187,7 +204,9 @@ function openingScore(business: BusinessId, location: LocationId, state: GameSta
     ? biz.refPrice * (1 - (biz.platformFee ?? 0)) + (biz.adRevenue ?? 0) - biz.unitCost
     : industry
       ? biz.refPrice * (1 - TAX_RATE) - biz.unitCost - (biz.rawCost ?? 0)
-      : biz.refPrice - biz.unitCost
+      : MODES[mode].mechanics.transport
+        ? transportUnitProfit(biz)
+        : biz.refPrice - biz.unitCost
   let profit = demand * unitProfit - staff - spaceCost(biz, loc)
   profit -= (devEffortFor(biz, rounds, mode) * biz.salary) / rounds
   if (level === 'dificil' && MODES[mode].mechanics.crime) profit -= (biz.heat ?? 0) * 800
@@ -714,6 +733,96 @@ function crimeChoices(
   decision.attack = hard && rivals > 0 && (c.team?.reputation ?? START_REPUTATION) >= 55 && heat < 40
 }
 
+/**
+ * Transporte: o fácil erra a compra de veículos e sorteia a manutenção e a comissão; o médio compra o que falta quando o
+ * caixa e o empréstimo pagam e faz a preventiva; o difícil também vende o que ficaria parado, faz a completa quando a
+ * frota está gasta e ajusta a comissão para os motoristas ganharem perto do que esperam.
+ */
+function transportChoices(
+  decision: Decision,
+  c: {
+    level: BotLevel
+    random: () => number
+    biz: BusinessConfig
+    team: TeamState | null
+    target: number
+    state: GameState
+    round: number
+  },
+) {
+  const { level, random, biz, team, state, round } = c
+  const rounds = state.settings.rounds
+  const hard = level === 'dificil'
+  if (level === 'facil') {
+    decision.price = Math.max(decision.price, roundPrice(biz.refPrice * 0.9))
+    if (decision.quality === 'premium' && decision.price < biz.refPrice * 1.15) decision.quality = 'padrao'
+  }
+  // Premium atende menos por veículo e pede motoristas mais caros: com a frota limitada pelo caixa, o difícil fica no
+  // padrão.
+  if (hard && decision.quality === 'premium') {
+    decision.quality = 'padrao'
+    decision.price = biz.refPrice
+  }
+  const quality = QUALITY[decision.quality]
+  const staffFor = (units: number) =>
+    Math.min(biz.maxEmployees, Math.max(1, Math.ceil(units / (biz.capacityPerEmployee * quality.capacityMult))))
+  const mods = modifiersFor(
+    activeEvents(state.events, round).map((a) => a.event),
+    biz.id,
+    decision.location,
+    decision.quality,
+    state.settings.intensity,
+  )
+
+  if (biz.ridesPerDriver) {
+    const app = TRANSPORT.app
+    if (level === 'facil') decision.commission = [0.2, 0.25, 0.3][Math.floor(random() * 3)]
+    else if (!hard) decision.commission = app.defaultCommission
+    else {
+      // A comissão que deixa o mês cheio dos motoristas no ganho que eles esperam, sem sair muito dos 25%.
+      const fuel = state.fuel?.[round]?.price ?? TRANSPORT.fuelRef
+      const income = app.driverIncome * mods.driverIncome * app.qualityIncome[decision.quality]
+      const costs = (biz.fuelPerUnit ?? 0) * fuel + (biz.driverCost ?? 0) * app.qualityCarCost[decision.quality]
+      const commission = 1 - (income / biz.ridesPerDriver + costs) / decision.price
+      decision.commission = Math.round(clamp(commission, 0.22, 0.28) * 100) / 100
+    }
+    decision.employees = staffFor(c.target)
+    return
+  }
+
+  const fleet = team?.fleet ?? startingFleet(biz)
+  const vehicles = fleetSize(fleet)
+  const monthsLeft = monthsUntilEnd(round, rounds)
+  decision.maintenance =
+    level === 'facil'
+      ? (['nenhuma', 'preventiva', 'preventiva', 'completa'] as const)[Math.floor(random() * 4)]
+      : hard && averageWear(fleet) > 45 && monthsLeft >= 3
+        ? 'completa'
+        : 'preventiva'
+  const perVehicle =
+    (biz.vehicleTrips ?? 1) * quality.capacityMult * (1 - fleetBreakChance(fleet) * TRANSPORT.breakDowntime)
+  const needed = Math.ceil(c.target / perVehicle)
+  // Compra só o que o caixa (e, no médio e no difícil, o empréstimo) paga, guardando dinheiro para o mês.
+  const price = Math.round((biz.vehiclePrice ?? 0) * mods.vehiclePrice)
+  const cash = (team?.cash ?? START_CASH) - (team ? 0 : biz.setupCost) - 15_000
+  const room = level === 'facil' ? 0 : maxLoan(team, round, rounds)
+  const affordable = price > 0 ? Math.max(0, Math.floor((cash + room) / price)) : 0
+  let buy = Math.min(Math.max(0, needed - vehicles), affordable)
+  if (level === 'facil' && random() < 0.5) buy = Math.min(affordable, Math.round(buy * random() * 2))
+  // O difícil vende o que sobra muito (deixa dois de folga para a procura crescer) quando ainda faltam meses para a
+  // venda compensar.
+  const sell = hard && round > 1 && monthsLeft >= 6 ? Math.max(0, vehicles - needed - 2) : 0
+  const capacity = (vehicles + buy - sell) * perVehicle
+  // Sem caixa para os veículos que faltam, o difícil sobe o preço e anuncia menos em vez de deixar clientes sem atender.
+  if (hard && c.target > capacity * 1.05) {
+    decision.price = roundPrice(Math.max(decision.price, biz.refPrice * 1.1))
+    decision.marketing = Math.min(decision.marketing, 1500)
+  }
+  decision.buyVehicles = buy
+  decision.sellVehicles = sell
+  decision.employees = staffFor(Math.min(c.target, capacity))
+}
+
 /** Decisões de um bot no mês, só com o que uma equipe de pessoas sabe (o próprio resultado, as notícias e o ranking). */
 export function botDecision(input: BotInput): Decision {
   const state = normalizeState(input.state)
@@ -796,6 +905,8 @@ export function botDecision(input: BotInput): Decision {
       decision.employees = Math.min(biz.maxEmployees, Math.max(1, Math.ceil(target / biz.capacityPerEmployee)))
     }
   }
+  // Transporte: veículos (ou a comissão do app), manutenção e funcionários para a procura estimada.
+  if (mode.mechanics.transport) transportChoices(decision, { level, random, biz, team, target, state, round })
 
   const dilemma = settings.dilemmas ? state.dilemmas[round] : undefined
   if (dilemma && dilemma !== 'none') {

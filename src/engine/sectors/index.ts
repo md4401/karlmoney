@@ -7,6 +7,7 @@ import { ONLINE_RULES } from './online'
 import { RETAIL_RULES } from './retail'
 import { SERVICES_RULES } from './services'
 import { TOURISM_RULES } from './tourism'
+import { TRANSPORT_RULES, openFuel } from './transport'
 
 /**
  * Etapas próprias do modo no fechamento do mês. Os modos sem etapas próprias usam só as regras gerais.
@@ -26,13 +27,24 @@ export function sectorRules(mode: ModeId): SectorRules | undefined {
       return SERVICES_RULES
     case 'turismo':
       return TOURISM_RULES
+    case 'transporte':
+      return TRANSPORT_RULES
     default:
       return undefined
   }
 }
 
-/** O que as equipes precisam ver quando o mês abre (Matéria-prima: as cotações do mês ficam gravadas). */
+/**
+ * O que as equipes precisam ver quando o mês abre: as cotações da Matéria-prima e o combustível do Transporte ficam
+ * gravados.
+ */
 export function openMonthMarket(gameId: string, state: GameState, round: number): GameState {
-  if (!MODES[state.settings.mode].mechanics.commodities) return state
-  return { ...state, quotes: { ...state.quotes, [round]: openQuotes({ gameId, round }, state, round) } }
+  const { mechanics } = MODES[state.settings.mode]
+  if (mechanics.commodities) {
+    return { ...state, quotes: { ...state.quotes, [round]: openQuotes({ gameId, round }, state, round) } }
+  }
+  if (mechanics.transport) {
+    return { ...state, fuel: { ...state.fuel, [round]: openFuel({ gameId, round }, state, round) } }
+  }
+  return state
 }

@@ -556,6 +556,22 @@ select option {
   border-bottom-color: rgba(88, 183, 240, 0.4);
 }
 
+.app[data-mode='transporte'] {
+  --accent: #f0a04b;
+  --accent-soft: rgba(240, 160, 75, 0.12);
+}
+
+.app[data-mode='transporte'] .topbar,
+.app[data-mode='transporte'] .tape {
+  border-bottom-color: rgba(240, 160, 75, 0.4);
+}
+
+/* Transporte: lotes da frota */
+.fleet-lots {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.1rem;
+}
+
 /* Matéria-prima: cotações */
 .quote-table {
   display: grid;

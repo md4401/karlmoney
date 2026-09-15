@@ -12,6 +12,7 @@ import {
   RETAIL,
   SERVICES,
   START_CASH,
+  TRANSPORT,
 } from '../engine/config'
 import { MONTH_NAMES, monthLabel } from '../engine/calendar'
 import { dilemmaDef, dilemmaNumbers } from '../engine/dilemmas'
@@ -34,6 +35,7 @@ import { IndustryPanels } from './modes/IndustryPanels'
 import { RetailPanels } from './modes/RetailPanels'
 import { ServicesPanels } from './modes/ServicesPanels'
 import { TourismPanels } from './modes/TourismPanels'
+import { TransportPanels } from './modes/TransportPanels'
 import { Line, Notice, NumberField, Panel, Segmented } from './ui'
 
 export interface SavedDecision {
@@ -116,6 +118,7 @@ export function DecisionForm({
   const retailMode = mode.mechanics.retail === true
   const servicesMode = mode.mechanics.services === true
   const tourismMode = mode.mechanics.tourism === true
+  const transportMode = mode.mechanics.transport === true
   const currentFront = team?.front ?? 'nenhuma'
   const rivals = others.filter((t) => t.location === decision.location).length
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
@@ -382,6 +385,37 @@ export function DecisionForm({
                         <b>{bestMonths(b.season)}</b>
                       </>
                     )}
+                    {transportMode &&
+                      (b.ridesPerDriver ? (
+                        <>
+                          <span>Motoristas parceiros</span>
+                          <b>começa com {int(b.startDrivers ?? 0)}</b>
+                          <span>Corridas por motorista</span>
+                          <b>até {int(b.ridesPerDriver)} ao mês</b>
+                          <span>Combustível</span>
+                          <b>pago pelos motoristas</b>
+                        </>
+                      ) : (
+                        <>
+                          <span>Começa com</span>
+                          <b>
+                            {int(b.startVehicles ?? 0)} {b.vehicleLabel?.[1]} com {TRANSPORT.startAge} meses de uso
+                          </b>
+                          <span>Veículo novo</span>
+                          <b>
+                            {money(b.vehiclePrice ?? 0)} · faz {int(b.vehicleTrips ?? 0)}
+                          </b>
+                          <span>Combustível</span>
+                          <b>
+                            {(b.fuelPerUnit ?? 0) > 0
+                              ? `${decimal(b.fuelPerUnit ?? 0)} ${(b.fuelPerUnit ?? 0) < 2 ? 'litro' : 'litros'} por ${b.unitLabel.replace(
+                                  /s$/,
+                                  '',
+                                )}`
+                              : 'pago pelo cliente'}
+                          </b>
+                        </>
+                      ))}
                   </span>
                 </button>
               )
@@ -515,7 +549,14 @@ export function DecisionForm({
                 : QUALITY[decision.quality].costMult,
             )} · capacidade de atendimento ×${decimal(QUALITY[decision.quality].capacityMult)}${
               // Serviços: profissionais premium ganham mais.
-              servicesMode ? ` · salários ×${decimal(SERVICES.qualitySalary[decision.quality])}` : ''
+              servicesMode
+                ? ` · salários ×${decimal(SERVICES.qualitySalary[decision.quality])}`
+                : // Transporte: a qualidade muda também o combustível, os salários e o desgaste da frota.
+                  transportMode
+                  ? ` · combustível ×${decimal(QUALITY[decision.quality].costMult)} · salários ×${decimal(
+                      TRANSPORT.qualitySalary[decision.quality],
+                    )} · desgaste ×${decimal(TRANSPORT.qualityWear[decision.quality])}`
+                  : ''
             }`}
           />
           <NumberField
@@ -596,6 +637,10 @@ export function DecisionForm({
 
       {tourismMode && (
         <TourismPanels draft={draft} decision={decision} preview={preview} lastResult={lastResult} update={update} />
+      )}
+
+      {transportMode && (
+        <TransportPanels draft={draft} decision={decision} preview={preview} lastResult={lastResult} update={update} />
       )}
 
       {online && (
@@ -802,7 +847,7 @@ export function DecisionForm({
             onChange={(v) => update({ insurance: v === 'yes' })}
             hint={`Cobre ${percent(INSURANCE_COVERAGE)} do prejuízo com equipamento quebrado e furto no estoque${
               commodity ? ` e ${percent(INSURANCE_COVERAGE)} da produção que o clima levar (pela cotação do mês)` : ''
-            }. Vale só para este mês.`}
+            }${transportMode ? '; não cobre as quebras dos veículos, que vêm do desgaste' : ''}. Vale só para este mês.`}
           />
         </Panel>
       )}
@@ -828,7 +873,14 @@ export function DecisionForm({
               value={money(-preview.goods)}
             />
           ) : (
-            <Line label="Custo por cliente atendido" value={money2(preview.variableCostPerUnit)} />
+            <Line
+              label={
+                preview.transport?.fleet
+                  ? `Custo por ${biz.unitLabel.replace(/s$/, '')} (com combustível)`
+                  : 'Custo por cliente atendido'
+              }
+              value={money2(preview.variableCostPerUnit)}
+            />
           )}
           {!commodity && <Line label={online ? 'Anúncios' : 'Marketing'} value={money(-preview.marketing)} />}
           {preview.interest + preview.amortization > 0 && (
@@ -844,6 +896,15 @@ export function DecisionForm({
               label={preview.industry.machineSpend > 0 ? 'Máquinas novas' : 'Venda de máquinas usadas'}
               value={money(-preview.industry.machineSpend)}
             />
+          )}
+          {preview.transport?.fleet && preview.transport.fleet.purchase > 0 && (
+            <Line label="Veículos novos" value={money(-preview.transport.fleet.purchase)} />
+          )}
+          {preview.transport?.fleet && preview.transport.fleet.saleValue > 0 && (
+            <Line label="Venda de veículos usados" value={signedMoney(preview.transport.fleet.saleValue)} tone="up" />
+          )}
+          {preview.transport?.fleet && preview.transport.fleet.maintenanceCost > 0 && (
+            <Line label="Manutenção da frota" value={money(-preview.transport.fleet.maintenanceCost)} />
           )}
           <Line total label="Total de gastos" value={money(-preview.totalSpend)} />
           <Line label="Caixa atual" value={money(preview.cashNow)} />

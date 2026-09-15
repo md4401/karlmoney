@@ -25,6 +25,7 @@ import { industryPreview, type IndustryPreview } from './sectors/industry'
 import { retailPreview, type RetailPreview } from './sectors/retail'
 import { servicesPreview, type ServicesPreview } from './sectors/services'
 import { tourismPreview, type TourismPreview } from './sectors/tourism'
+import { transportPreview, type TransportPreview } from './sectors/transport'
 import { platformFeeRate, returningCustomers } from './sectors/online'
 import {
   bribeHeat,
@@ -119,6 +120,8 @@ export interface MonthPreview {
   services?: ServicesPreview
   /** Turismo: reservas para este mês e o limite de reservas para o próximo. */
   tourism?: TourismPreview
+  /** Transporte: combustível, frota (compra, venda, manutenção e quebras esperadas) ou motoristas do app de corrida. */
+  transport?: TransportPreview
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -164,6 +167,10 @@ export function previewMonth(
   const shop = MODES[ctx.settings.mode].mechanics.retail
     ? retailPreview(team, decision, round, ctx.settings, mods, accepted('sustentavel'))
     : undefined
+  // Transporte: combustível do mês, compra e venda de veículos e manutenção (no app de corrida, os motoristas).
+  const transport = MODES[ctx.settings.mode].mechanics.transport
+    ? transportPreview(team, decision, ctx.fuel, mods, { raise: accepted('aumento'), green: accepted('sustentavel') })
+    : undefined
   const goods = commodities
     ? Math.round(decision.produce * biz.unitCost * costMult)
     : factory
@@ -199,7 +206,8 @@ export function previewMonth(
     dilemmaCost +
     crimeCosts +
     frontCost +
-    (factory?.machineSpend ?? 0)
+    (factory?.machineSpend ?? 0) +
+    (transport?.fleet ? transport.fleet.purchase - transport.fleet.saleValue + transport.fleet.maintenanceCost : 0)
   const cashNow = team?.cash ?? START_CASH
   const inflow = decision.loan + decision.investment + dilemmaInflow
   const appsOn = deliveryApps(ctx.settings.mode, biz, { apps: true }, team?.reputation ?? START_REPUTATION, mods.appDemand)
@@ -209,7 +217,9 @@ export function previewMonth(
 
   return {
     decision,
-    capacity: factory
+    capacity: transport
+      ? Math.min(transport.staffCapacity, transport.fleet?.expectedCapacity ?? transport.drivers?.capacity ?? 0)
+      : factory
       ? factory.capacity
       : commodities
       ? Math.floor(
@@ -232,7 +242,7 @@ export function previewMonth(
     rent,
     salaries,
     goods,
-    variableCostPerUnit: biz.hasStock ? 0 : biz.unitCost * costMult,
+    variableCostPerUnit: transport?.fleet ? transport.fleet.costPerUnit : biz.hasStock ? 0 : biz.unitCost * costMult,
     marketing: decision.marketing,
     interest,
     amortization,
@@ -296,5 +306,6 @@ export function previewMonth(
           Math.floor(decision.employees * biz.capacityPerEmployee * QUALITY[decision.quality].capacityMult),
         )
       : undefined,
+    transport,
   }
 }

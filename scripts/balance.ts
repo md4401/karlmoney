@@ -2,13 +2,22 @@
  * Simula estratégias em todos os negócios e locais para checar o balanceamento.
  * Uso: npm run balance [-- modo]   (classico, alimentacao, ...)
  */
-import { BUSINESSES, DEFAULT_ROUNDS, DEFAULT_SETTINGS, INDUSTRY, QUALITY } from '../src/engine/config'
+import {
+  BUSINESSES,
+  DEFAULT_ROUNDS,
+  DEFAULT_SETTINGS,
+  INDUSTRY,
+  QUALITY,
+  START_CASH,
+  TRANSPORT,
+} from '../src/engine/config'
 import { emptyGameState } from '../src/engine/game'
 import { MODES, MODE_IDS } from '../src/engine/modes'
 import { seededRandom } from '../src/engine/rng'
-import { allowedLocations, defaultDecision, devEffortFor } from '../src/engine/rules'
+import { allowedLocations, defaultDecision, devEffortFor, fleetSize, maxLoan, startingFleet } from '../src/engine/rules'
 import { closeMonth } from '../src/engine/simulate'
 import { purchaseToSell } from '../src/engine/sectors/retail'
+import { averageWear, fleetBreakChance } from '../src/engine/sectors/transport'
 import { runCommodityBalance } from './balanceCommodities'
 import type {
   BusinessId,
@@ -48,6 +57,8 @@ const ADS = MODES[MODE].mechanics.adAuction === true
 const INDUSTRY_MODE = MODES[MODE].mechanics.industry === true
 /** Varejo: há uma estratégia que liquida o estoque que sobra. */
 const RETAIL_MODE = MODES[MODE].mechanics.retail === true
+/** Transporte: as estratégias compram os veículos que faltam (até o caixa e o empréstimo pagarem). */
+const TRANSPORT_MODE = MODES[MODE].mechanics.transport === true
 console.log(`\nModo: ${MODES[MODE].label}`)
 
 interface Strategy {
@@ -115,6 +126,35 @@ const STRATEGIES: Strategy[] = [
         },
       ]
     : []),
+  ...(TRANSPORT_MODE
+    ? [
+        {
+          name: 'sem manutenção',
+          base: (b: BusinessId) => ({
+            price: BUSINESSES[b].refPrice,
+            quality: 'padrao' as const,
+            marketing: 3000,
+            maintenance: 'nenhuma' as const,
+          }),
+          sizing: 1.05,
+        },
+        {
+          name: 'manutenção completa',
+          base: (b: BusinessId) => ({
+            price: BUSINESSES[b].refPrice,
+            quality: 'padrao' as const,
+            marketing: 3000,
+            maintenance: 'completa' as const,
+          }),
+          sizing: 1.05,
+        },
+        {
+          name: 'comissão 35%',
+          base: (b: BusinessId) => ({ price: BUSINESSES[b].refPrice, quality: 'padrao' as const, marketing: 3000, commission: 0.35 }),
+          sizing: 1.05,
+        },
+      ]
+    : []),
   ...(ADS
     ? [
         {
@@ -168,6 +208,36 @@ function factoryPlan(decision: Decision, demand: number, team: TeamState | null,
   }
 }
 
+/**
+ * Transporte: veículos que faltam (até o caixa e o empréstimo pagarem, guardando R$ 20 mil), funcionários para o que a
+ * frota atende e a manutenção completa quando a frota está gasta (se a estratégia usa a preventiva).
+ */
+function transportPlan(decision: Decision, demand: number, team: TeamState | null, round: number, rounds: number): Decision {
+  const biz = BUSINESSES[decision.business]
+  const quality = QUALITY[decision.quality]
+  const staff = (units: number) =>
+    Math.min(biz.maxEmployees, Math.max(1, Math.ceil(units / (biz.capacityPerEmployee * quality.capacityMult))))
+  if (biz.ridesPerDriver) return { ...decision, employees: staff(demand) }
+  const fleet = team?.fleet ?? startingFleet(biz)
+  const vehicles = fleetSize(fleet)
+  const perVehicle =
+    (biz.vehicleTrips ?? 1) * quality.capacityMult * (1 - fleetBreakChance(fleet) * TRANSPORT.breakDowntime)
+  const price = biz.vehiclePrice ?? 1
+  const cash = (team?.cash ?? START_CASH) - (team ? 0 : biz.setupCost) - 20_000
+  const room = maxLoan(team, round, rounds)
+  const buy = Math.min(
+    Math.max(0, Math.ceil(demand / perVehicle) - vehicles),
+    Math.max(0, Math.floor((cash + room) / price)),
+  )
+  return {
+    ...decision,
+    maintenance: decision.maintenance === 'preventiva' && averageWear(fleet) > 45 ? 'completa' : decision.maintenance,
+    buyVehicles: buy,
+    loan: decision.loan + Math.min(room, Math.max(0, Math.ceil((buy * price - cash) / 1000) * 1000)),
+    employees: staff(Math.min(demand, (vehicles + buy) * perVehicle)),
+  }
+}
+
 function probeDemand(state: GameState, round: number, decision: Decision): number {
   const biz = BUSINESSES[decision.business]
   const s = closeMonth({
@@ -212,7 +282,11 @@ function play(business: BusinessId, location: LocationId, strategy: Strategy, ro
       state,
       teams: [{ id: 'x', name: 'x' }],
       decisions: {
-        x: INDUSTRY_MODE ? factoryPlan(decision, demand, state.teams.x ?? null, strategy.bulk) : decision,
+        x: INDUSTRY_MODE
+          ? factoryPlan(decision, demand, state.teams.x ?? null, strategy.bulk)
+          : TRANSPORT_MODE
+            ? transportPlan(decision, demand, state.teams.x ?? null, round, rounds)
+            : decision,
       },
       randomness: false,
     })
@@ -299,6 +373,9 @@ function crowdState(n: number, seed: string, sizing = 1.05, options: CrowdOption
           : 0,
       }
       if (INDUSTRY_MODE) decisions[t.id] = factoryPlan(decisions[t.id], demand, state.teams[t.id] ?? null)
+      if (TRANSPORT_MODE) {
+        decisions[t.id] = transportPlan(decisions[t.id], demand, state.teams[t.id] ?? null, round, rounds)
+      }
     }
     state = closeMonth({
       gameId: `crowd-${seed}`,

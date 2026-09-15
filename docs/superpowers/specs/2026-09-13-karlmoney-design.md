@@ -1066,3 +1066,69 @@ anteriores mudou: 48 partidas gravadas antes e depois (bots e decisões sorteada
     mi e nenhuma equipe com prejuízo; pontos médios da casa de shows 63 a 74, bar 59 a 69, agência 58 a 69, pousada
     45 a 68 e hotel 45 a 53;
   - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 53, 45 e 40; médio 54, 48 e 50; difícil 61, 55 e 61.
+
+### 14.8 Transporte e logística
+- **Negócios:** transportadora (fretes), entregas de moto (entregas), app de corrida (corridas) e locadora de carros
+  (diárias).
+  - Locais próprios, sem penalidade entre negócios diferentes: perto da rodovia, centro da cidade, perto do aeroporto e
+    bairros afastados.
+  - Bolsa do Transporte, Índice de Transporte e Logística (ITL).
+- **Combustível** (`fuel` do estado, gravado quando o mês abre, e `market.fuel` no histórico):
+  - referência de R$ 6,20 o litro; na abertura, anda metade do caminho entre o preço do mês anterior e o alvo
+    (referência × eventos) e oscila até 5%, com uma previsão do mês seguinte que pode errar;
+  - é custo na transportadora (85 litros por frete) e nas entregas (0,13 litro por entrega), com a qualidade (econômica
+    ×0,7, premium ×1,5); na locadora o cliente paga, e o combustível caro diminui a procura (× (preço ÷ referência)^−0,5);
+    no app de corrida ele é dos motoristas e aumenta a procura (^0,3).
+- **Frota** (`fleet`: lotes com preço, valor, meses de uso e desgaste):
+  - a empresa abre com a frota do negócio, usada (24 meses, desgaste 20): 5 caminhões de R$ 70 mil, 10 motos de R$ 12
+    mil ou 22 carros de R$ 40 mil;
+  - decisões: comprar veículos novos e vender usados (vão os mais desgastados, por 90% do valor);
+  - capacidade = menor valor entre funcionários e veículos (viagens de cada veículo × qualidade, tirando o tempo parado
+    dos quebrados);
+  - chance de quebra de cada veículo = 2% + 50% × (desgaste ÷ 100)². O quebrado fica parado metade do mês, o conserto
+    custa 6% do preço de um novo, a reputação cai 1 a cada 10% da frota quebrada e o seguro não cobre. Sem sorteios
+    (testes e balanceamento), quebra a parte esperada de cada lote;
+  - desgaste do mês = desgaste do negócio (caminhão 6, moto 9, carro 5) × (30% + 70% × uso da frota) × manutenção ×
+    qualidade (econômica ×1,2, premium ×0,85) × eventos. Frota gasta usa até 30% mais combustível;
+  - manutenção: nenhuma; preventiva (R$ 700 por caminhão, R$ 120 por moto e R$ 250 por carro; desgaste ×0,4); completa
+    (3,5 vezes a preventiva; desgaste ×0,4 e −10 pontos);
+  - valor de cada veículo = preço × (1 − perda por idade)^meses × (1 − 30% × desgaste ÷ 100), sem nunca subir (perda por
+    idade: 1,2% ao mês no caminhão, 1,8% na moto e 0,8% no carro). A queda é a depreciação: entra no resultado, não sai
+    do caixa, e a frota entra no valuation.
+- **App de corrida** (`drivers`): sem frota; a receita é corridas × tarifa × comissão (de 10% a 40%).
+  - o motorista ganha a tarifa sem a comissão, menos o combustível (0,8 litro) e o custo do carro (R$ 2; econômica ×0,7,
+    premium ×2), e espera R$ 2.500 no mês cheio (econômica ×0,8, premium ×1,5);
+  - trabalha 60% + 40% × ganho do mês cheio ÷ esperado (até 105%); saem 5% ÷ (ganho do mês ÷ esperado)² (de 2% a 50%);
+    quando falta motorista, entram a falta × atração (0 com o mês cheio rendendo 70% do esperado, até 1,2);
+  - começa com 40 motoristas de 300 corridas por mês.
+- **Qualidade:** salários ×0,9 na econômica e ×1,3 no premium, além do custo por viagem, do combustível e das viagens por
+  veículo e por funcionário.
+- **Telas:** painéis "Combustível", "Frota e manutenção" e "Motoristas parceiros"; combustível nas notícias do mês;
+  seções "Frota e combustível" e "Motoristas e combustível" no relatório, com manutenção, depreciação e perda na venda
+  no resultado do mês; colunas novas na planilha.
+- **Eventos:** 12 novos (petróleo em alta, paralisação dos caminhoneiros, corte do imposto do combustível, ruas
+  esburacadas, compras pela internet, roubo de cargas, férias com turistas alugando carros, greve do metrô, lei dos apps,
+  veículos caros, peças caras e app estrangeiro) e 6 do Clássico.
+- **Bots:** o médio compra os veículos que faltam quando o caixa e o empréstimo pagam e faz a preventiva; o difícil também
+  faz a completa com a frota gasta, vende o que sobra muito, fica no padrão, sobe o preço quando faltam veículos e ajusta
+  a comissão (de 22% a 28%) ao combustível; o fácil erra a compra e sorteia a manutenção e a comissão (de 20% a 30%).
+- **Primeiras versões descartadas no balanceamento:**
+  - frota nova e compras sem olhar o caixa: caminhões de R$ 90 mil e carros de R$ 38 mil viravam empréstimo emergencial
+    de R$ 0,2 mi a 2,4 mi, e a locadora dava prejuízo;
+  - com o combustível fora da qualidade, o premium dava de 164% a 378%;
+  - a manutenção completa que custava 2,2 vezes a preventiva e recuperava 2 pontos era sempre a melhor (até 126% em 12
+    meses);
+  - o app de corrida com custo alto por corrida quebrava com comissão de 15% (3% do valuation) e, nas multidões, vencia
+    todas as partidas (82 a 89 pontos);
+  - o bot difícil vendia carros no mês 1, antes de a procura crescer, e ficava abaixo do médio.
+- **Balanceamento** (empresa sozinha, gestão equilibrada, média dos locais; `npm run balance -- transporte`):
+  - valuation em 6 meses: locadora R$ 2,15 mi, transportadora R$ 1,81 mi, entregas R$ 1,53 mi e app R$ 1,27 mi (o app
+    guarda o caixa, que também dá pontos);
+  - sem manutenção: 98% a 105% em 3 meses, 91% a 94% em 6, 71% a 78% em 12 e 48% a 66% em 24. Completa sempre: 92% a 97%
+    em 6 meses. Completa só com a frota gasta (desgaste acima de 45): a melhor em 24 meses (108% a 113%);
+  - sem comprar veículos: 58% a 85% em 6 meses. Comissão de 15%, 20%, 30% e 35%: 34%, 73%, 92% e 54% em 6 meses; em 3
+    meses, 30% e 35% ainda rendem mais (117% e 119%), porque os motoristas saem aos poucos;
+  - econômica barata: 48% a 80%. Premium: 82% a 105% em 6 meses; na locadora chega a 126% em 24 meses;
+  - 30 equipes, 6 sorteios (3 a 48 meses): valuation mediana de R$ 1,46 mi a R$ 4,49 mi, sem equipe com prejuízo nem com
+    empréstimo emergencial; pontos médios da locadora 64 a 82, app 71 a 79, entregas 62 a 76 e transportadora 69 a 75;
+  - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 58, 42 e 32; médio 57, 56 e 57; difícil 67, 69 e 71.

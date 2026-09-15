@@ -470,9 +470,9 @@ async function modeGame(mode: ModeId) {
         const biz = BUSINESSES[t.business]
         return api.submitDecision(t.team_id, t.token, round, {
           ...defaultDecision(t.business),
-          // Produtos em desenvolvimento ficam prontos no mês 1.
+          // Produtos em desenvolvimento ficam prontos no mês 1, mesmo se um funcionário ficar doente.
           employees: Math.max(
-            devEffortFor(biz, 3, mode),
+            devEffortFor(biz, 3, mode) + 1,
             Math.ceil((biz.baseDemand * (0.8 + rand() * 0.4)) / biz.capacityPerEmployee),
           ),
           stock: biz.hasStock ? Math.ceil(biz.baseDemand * (0.8 + rand() * 0.6)) : 0,
@@ -493,6 +493,12 @@ async function modeGame(mode: ModeId) {
           // Turismo: metade das empresas faz overbooking; uma em cada três usa a política rígida.
           overbooking: i % 2 === 1 ? 0.2 : 0,
           cancelPolicy: i % 3 === 0 ? 'rigida' : 'flexivel',
+          // Transporte: a primeira empresa compra um veículo no mês 2 e vende um no mês 3; a manutenção varia; o app
+          // cobra 30% de comissão.
+          buyVehicles: i === 0 && round === 2 ? 1 : 0,
+          sellVehicles: i === 0 && round === 3 ? 1 : 0,
+          maintenance: (['nenhuma', 'preventiva', 'completa'] as const)[i % 3],
+          commission: 0.3,
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
         })
       }),
@@ -557,6 +563,33 @@ async function modeGame(mode: ModeId) {
       'sem reservas para depois do último mês',
     )
     check(Object.values(game.state.teams).every((t) => (t.bookings ?? 0) === 0), 'nenhuma reserva pendente no fim')
+  }
+  if (info.mechanics.transport) {
+    check(
+      [1, 2, 3].every((round) => (game.state.fuel?.[round]?.price ?? 0) > 0),
+      'combustível de cada mês gravado ao abrir',
+    )
+    check(
+      results.every((r) => r.transport !== undefined && r.transport.fuelPrice === game.state.fuel?.[r.round]?.price),
+      'resultados com o combustível do mês',
+    )
+    const fleets = results.filter((r) => r.transport?.fleet)
+    check(
+      fleets.length > 0 &&
+        fleets.every((r) => {
+          const f = r.transport!.fleet!
+          return f.vehicles === f.vehiclesStart - f.sold + f.bought
+        }),
+      `${fleets.length} resultados com frota: começo − vendidos + comprados`,
+    )
+    const first = joined[0].team_id
+    check(game.state.history[1].results[first]?.transport?.fleet?.bought === 1, 'veículo comprado no mês 2')
+    check(game.state.history[2].results[first]?.transport?.fleet?.sold === 1, 'veículo usado vendido no mês 3')
+    const apps = results.filter((r) => r.transport?.drivers)
+    check(
+      apps.length > 0 && apps.every((r) => r.decision.commission === 0.3 && r.transport!.drivers!.start > 0),
+      `${apps.length} resultados do app de corrida com motoristas e comissão`,
+    )
   }
   if (info.mechanics.services) {
     check(results.every((r) => r.services !== undefined), 'resultado de clientes e equipe em todos os meses')

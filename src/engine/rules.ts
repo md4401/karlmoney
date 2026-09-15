@@ -20,11 +20,12 @@ import {
   RETAIL,
   TECH,
   TOURISM,
+  TRANSPORT,
   type BusinessConfig,
   type LocationConfig,
 } from './config'
 import { MODES } from './modes'
-import type { BusinessId, Decision, FrontId, LocationId, ModeId, Quality, TeamState } from './types'
+import type { BusinessId, Decision, FrontId, LocationId, ModeId, Quality, TeamState, VehicleLot } from './types'
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -110,6 +111,28 @@ export function factoryCapacity(
   const workers = Math.floor(employees * biz.capacityPerEmployee * QUALITY[quality].capacityMult)
   const byMachines = machines * (biz.machineOutput ?? 0)
   return { workers, machines: byMachines, total: Math.min(workers, byMachines) }
+}
+
+/** Transporte: frota com que a empresa começa (veículos usados, já incluídos na abertura). */
+export function startingFleet(biz: BusinessConfig): VehicleLot[] {
+  const units = biz.startVehicles ?? 0
+  const lot = { price: biz.vehiclePrice ?? 0, age: TRANSPORT.startAge, wear: TRANSPORT.startWear }
+  return units > 0 ? [{ units, ...lot, value: Math.round(marketValue(biz, lot) * 100) / 100 }] : []
+}
+
+/** Transporte: quantos veículos a frota tem. */
+export function fleetSize(fleet: VehicleLot[] | undefined): number {
+  return (fleet ?? []).reduce((sum, lot) => sum + lot.units, 0)
+}
+
+/** Transporte: chance de um veículo quebrar no mês pelo desgaste (0 a 100) do começo do mês. */
+export function breakChance(wear: number): number {
+  return clamp(TRANSPORT.breakBase + TRANSPORT.breakWear * (wear / 100) ** 2, 0, 1)
+}
+
+/** Transporte: valor de mercado de um veículo pela idade e pelo desgaste. */
+export function marketValue(biz: BusinessConfig, lot: Pick<VehicleLot, 'price' | 'age' | 'wear'>): number {
+  return lot.price * (1 - (biz.ageDepreciation ?? 0)) ** lot.age * (1 - (TRANSPORT.wearValue * lot.wear) / 100)
 }
 
 /** Crime: custo para trocar de empresa de fachada (a antiga é vendida pela metade do preço). */
@@ -239,7 +262,17 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     location: location && allowed.includes(location) ? location : allowed[0],
     price: biz.refPrice,
     quality: 'padrao',
-    employees: clamp(Math.round(biz.baseDemand / biz.capacityPerEmployee), 1, biz.maxEmployees),
+    // Transporte: funcionários para o que a frota (ou os motoristas) do começo consegue atender.
+    employees: clamp(
+      biz.ridesPerDriver || biz.vehicleTrips
+        ? Math.ceil(
+            ((biz.startDrivers ?? 0) * (biz.ridesPerDriver ?? 0) + (biz.startVehicles ?? 0) * (biz.vehicleTrips ?? 0)) /
+              biz.capacityPerEmployee,
+          )
+        : Math.round(biz.baseDemand / biz.capacityPerEmployee),
+      1,
+      biz.maxEmployees,
+    ),
     stock: biz.hasStock ? biz.baseDemand : 0,
     marketing: 2000,
     loan: 0,
@@ -260,6 +293,10 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     raise: 'accept',
     overbooking: 0,
     cancelPolicy: 'flexivel',
+    buyVehicles: 0,
+    sellVehicles: 0,
+    maintenance: 'preventiva',
+    commission: TRANSPORT.app.defaultCommission,
     dilemma: 'decline',
   }
 }
@@ -287,6 +324,11 @@ export function sanitizeDecision(
   const industry = MODES[mode].mechanics.industry === true
   const retail = MODES[mode].mechanics.retail === true
   const tourism = MODES[mode].mechanics.tourism === true
+  // Transporte: a venda sai da frota do começo do mês (a empresa nova começa com a frota do negócio).
+  const transport = MODES[mode].mechanics.transport === true
+  const hasFleet = transport && biz.vehiclePrice !== undefined
+  const vehicles = hasFleet ? fleetSize(team?.fleet ?? startingFleet(biz)) : 0
+  const sellVehicles = hasFleet ? Math.round(clamp(finite(raw.sellVehicles, 0), 0, vehicles)) : 0
   const machines = industry
     ? Math.round(clamp(finite(raw.machines, biz.startMachines ?? 1), 1, INDUSTRY.maxMachines))
     : 0
@@ -330,6 +372,21 @@ export function sanitizeDecision(
     raise: raw.raise === 'decline' ? 'decline' : 'accept',
     overbooking: tourism ? Math.round(clamp(finite(raw.overbooking, 0), 0, TOURISM.maxOverbooking) * 100) / 100 : 0,
     cancelPolicy: raw.cancelPolicy === 'rigida' ? 'rigida' : 'flexivel',
+    buyVehicles: hasFleet
+      ? Math.round(clamp(finite(raw.buyVehicles, 0), 0, Math.max(0, TRANSPORT.maxVehicles - vehicles + sellVehicles)))
+      : 0,
+    sellVehicles,
+    maintenance: hasFleet && raw.maintenance && raw.maintenance in TRANSPORT.maintenance ? raw.maintenance : 'preventiva',
+    commission:
+      transport && biz.ridesPerDriver
+        ? Math.round(
+            clamp(
+              finite(raw.commission, TRANSPORT.app.defaultCommission),
+              TRANSPORT.app.minCommission,
+              TRANSPORT.app.maxCommission,
+            ) * 100,
+          ) / 100
+        : 0,
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }
 }

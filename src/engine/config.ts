@@ -1,4 +1,13 @@
-import type { BusinessId, FrontId, GameSettings, Intensity, LocationId, Quality, TimerSettings } from './types'
+import type {
+  BusinessId,
+  FrontId,
+  GameSettings,
+  Intensity,
+  LocationId,
+  Maintenance,
+  Quality,
+  TimerSettings,
+} from './types'
 
 export const MIN_TEAMS = 2
 /** Precisa bater com o limite em `join_game` (supabase/migrations). */
@@ -303,6 +312,82 @@ export const TOURISM_DATES: Record<number, string> = {
   12: 'Festas de fim de ano',
 }
 
+/** Transporte e logística: combustível, desgaste, manutenção e depreciação da frota, e motoristas do app de corrida. */
+export const TRANSPORT = {
+  /** Frota de até 60 veículos. */
+  maxVehicles: 60,
+  /** A empresa começa com veículos usados: 24 meses de uso e desgaste 20. */
+  startAge: 24,
+  startWear: 20,
+  /**
+   * Manutenção: custo por veículo no mês (vezes a manutenção preventiva do negócio), parte do desgaste do mês que
+   * acontece e desgaste recuperado no mês. A completa custa 3,5 vezes a preventiva e tira 10 pontos de desgaste: vale
+   * para frota gasta.
+   */
+  maintenance: {
+    nenhuma: { cost: 0, wear: 1, recover: 0 },
+    preventiva: { cost: 1, wear: 0.4, recover: 0 },
+    completa: { cost: 3.5, wear: 0.4, recover: 10 },
+  } as Record<Maintenance, { cost: number; wear: number; recover: number }>,
+  /** Desgaste do mês = desgaste do negócio × (30% + 70% × uso da frota) × manutenção × qualidade × eventos. */
+  idleWear: 0.3,
+  /** Na econômica os motoristas correm mais; no premium dirigem com mais cuidado. */
+  qualityWear: { economica: 1.2, padrao: 1, premium: 0.85 } as Record<Quality, number>,
+  /** Salários pela qualidade: entrega expressa paga mais aos motoristas, a econômica menos. */
+  qualitySalary: { economica: 0.9, padrao: 1, premium: 1.3 } as Record<Quality, number>,
+  /** Chance de quebra de cada veículo no mês = 2% + 50% × (desgaste ÷ 100)². */
+  breakBase: 0.02,
+  breakWear: 0.5,
+  /** Veículo quebrado fica parado metade do mês, e o conserto custa 6% do preço de um novo. */
+  breakDowntime: 0.5,
+  repairCost: 0.06,
+  /** Reputação −1 a cada 10% da frota quebrada no mês. */
+  breakReputationPer: 0.1,
+  /** Frota gasta usa mais combustível: +30% com desgaste 100. */
+  wearFuel: 0.3,
+  /** Valor de cada veículo = preço × (1 − depreciação por idade)^meses × (1 − 30% × desgaste ÷ 100); nunca sobe. */
+  wearValue: 0.3,
+  /** Veículo usado é vendido por 90% do valor. */
+  resale: 0.9,
+  /** Combustível: referência por litro; anda metade do caminho até o alvo (referência × eventos) e oscila até 5%. */
+  fuelRef: 6.2,
+  fuelReversion: 0.5,
+  fuelVolatility: 0.05,
+  minFuel: 0.6,
+  maxFuel: 2,
+  /** Erro da previsão do mês seguinte: até metade da oscilação. */
+  fuelForecastError: 0.5,
+  /** App de corrida: comissão, ganho dos motoristas parceiros e quantos saem e entram. */
+  app: {
+    minCommission: 0.1,
+    maxCommission: 0.4,
+    defaultCommission: 0.25,
+    /** Ganho de referência de um motorista que trabalha o mês cheio (já sem combustível e custo do carro). */
+    driverIncome: 2500,
+    /** Parte do mês trabalhada = 60% + 40% × ganho do mês cheio ÷ referência (de 60% a 105%). */
+    minHours: 0.6,
+    maxHours: 1.05,
+    /** Saem no mês: 5% ÷ (ganho do mês ÷ referência)², de 2% a 50%. */
+    baseLeave: 0.05,
+    minLeave: 0.02,
+    maxLeave: 0.5,
+    /**
+     * Entram: a falta de motoristas (procura × 1,1 ÷ corridas por motorista) × atração, que vai de 0 (mês cheio rendendo
+     * 70% da referência) a 1,2.
+     */
+    wantedMargin: 1.1,
+    joinSpeed: 1,
+    joinFrom: 0.7,
+    joinSpan: 0.5,
+    maxJoin: 1.2,
+    maxDrivers: 500,
+    /** Custo do carro por corrida pela qualidade: carros populares na econômica, executivos no premium. */
+    qualityCarCost: { economica: 0.7, padrao: 1, premium: 2 } as Record<Quality, number>,
+    /** Ganho que os motoristas esperam pela qualidade: motorista de carro executivo quer ganhar mais. */
+    qualityIncome: { economica: 0.8, padrao: 1, premium: 1.5 } as Record<Quality, number>,
+  },
+}
+
 export const FIRST_DILEMMA_ROUND = 2
 /** Reformas somadas aumentam a procura em no máximo 25%. */
 export const MAX_BONUS_ATTRACTION = 1.25
@@ -430,6 +515,26 @@ export interface BusinessConfig {
   cancelRate?: number
   /** Turismo: quanto a qualidade muda o custo por cliente (1 = normal; 0,25 = um quarto do efeito). */
   qualityCostSpread?: number
+  /**
+   * Transporte: veículo (singular e plural), preço de um novo, quanto cada um atende por mês, com quantos a empresa
+   * começa, desgaste por mês com a frota toda em uso e sem manutenção, valor que perde por mês de idade e custo da
+   * manutenção preventiva de cada veículo no mês.
+   */
+  vehicleLabel?: [string, string]
+  vehiclePrice?: number
+  vehicleTrips?: number
+  startVehicles?: number
+  wearRate?: number
+  ageDepreciation?: number
+  upkeep?: number
+  /** Transporte: litros de combustível por unidade atendida (no app de corrida, gastos pelos motoristas). */
+  fuelPerUnit?: number
+  /** Transporte: quanto o combustível muda a procura (positivo: combustível caro diminui; negativo: aumenta). */
+  fuelDemand?: number
+  /** App de corrida: corridas de um motorista no mês cheio, com quantos motoristas começa e custo do carro por corrida. */
+  ridesPerDriver?: number
+  startDrivers?: number
+  driverCost?: number
 }
 
 const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
@@ -1726,6 +1831,124 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     bookingShare: 0.6,
     cancelRate: 0.05,
   },
+  transportadora: {
+    id: 'transportadora',
+    label: 'Transportadora',
+    unitLabel: 'fretes',
+    spaceLabel: 'Garagem',
+    online: false,
+    refPrice: 1560,
+    baseDemand: 60,
+    unitCost: 140,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 3400,
+    capacityPerEmployee: 16,
+    maxEmployees: 30,
+    setupCost: 20_000,
+    space: { kind: 'rent', mult: 1.4 },
+    relocationFee: 10_000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.06,
+    vehicleLabel: ['caminhão', 'caminhões'],
+    vehiclePrice: 70_000,
+    vehicleTrips: 18,
+    startVehicles: 5,
+    wearRate: 6,
+    ageDepreciation: 0.012,
+    upkeep: 700,
+    fuelPerUnit: 85,
+  },
+  entregas_moto: {
+    id: 'entregas_moto',
+    label: 'Entregas de moto',
+    unitLabel: 'entregas',
+    spaceLabel: 'Base',
+    online: false,
+    refPrice: 12.5,
+    baseDemand: 4800,
+    unitCost: 1.6,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 2500,
+    capacityPerEmployee: 600,
+    maxEmployees: 30,
+    setupCost: 12_000,
+    space: { kind: 'rent', mult: 0.8 },
+    relocationFee: 5000,
+    revenueMultiple: 0.15,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.07,
+    vehicleLabel: ['moto', 'motos'],
+    vehiclePrice: 12_000,
+    vehicleTrips: 650,
+    startVehicles: 10,
+    wearRate: 9,
+    ageDepreciation: 0.018,
+    upkeep: 120,
+    fuelPerUnit: 0.13,
+  },
+  app_corrida: {
+    id: 'app_corrida',
+    label: 'App de corrida',
+    unitLabel: 'corridas',
+    spaceLabel: 'Escritório',
+    online: false,
+    refPrice: 20,
+    baseDemand: 6000,
+    unitCost: 0.8,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 3800,
+    capacityPerEmployee: 5000,
+    maxEmployees: 30,
+    setupCost: 30_000,
+    space: { kind: 'rent', mult: 0.7 },
+    relocationFee: 5000,
+    revenueMultiple: 0.15,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.08,
+    fuelPerUnit: 0.8,
+    fuelDemand: -0.3,
+    ridesPerDriver: 300,
+    startDrivers: 40,
+    driverCost: 2,
+  },
+  locadora: {
+    id: 'locadora',
+    label: 'Locadora de carros',
+    unitLabel: 'diárias',
+    spaceLabel: 'Pátio',
+    online: false,
+    refPrice: 150,
+    baseDemand: 300,
+    unitCost: 16,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 2400,
+    capacityPerEmployee: 200,
+    maxEmployees: 30,
+    setupCost: 20_000,
+    space: { kind: 'rent', mult: 1.2 },
+    relocationFee: 8000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.06,
+    vehicleLabel: ['carro', 'carros'],
+    vehiclePrice: 40_000,
+    vehicleTrips: 24,
+    startVehicles: 22,
+    wearRate: 5,
+    ageDepreciation: 0.008,
+    upkeep: 250,
+    fuelPerUnit: 0,
+    fuelDemand: 0.5,
+  },
 }
 
 export interface LocationConfig {
@@ -2117,6 +2340,54 @@ export const LOCATIONS: Record<LocationId, LocationConfig> = {
     volatility: 0.1,
     noCrossPenalty: true,
   },
+  rodovia: {
+    id: 'rodovia',
+    label: 'Perto da rodovia',
+    online: false,
+    movement: 1,
+    rent: 3000,
+    priceSensitivity: 1.2,
+    qualitySensitivity: 0.8,
+    loyalty: 1,
+    volatility: 0.05,
+    noCrossPenalty: true,
+  },
+  centro_cidade: {
+    id: 'centro_cidade',
+    label: 'Centro da cidade',
+    online: false,
+    movement: 1.25,
+    rent: 5500,
+    priceSensitivity: 1,
+    qualitySensitivity: 1,
+    loyalty: 0.7,
+    volatility: 0.06,
+    noCrossPenalty: true,
+  },
+  aeroporto: {
+    id: 'aeroporto',
+    label: 'Perto do aeroporto',
+    online: false,
+    movement: 1.1,
+    rent: 5000,
+    priceSensitivity: 0.8,
+    qualitySensitivity: 1.2,
+    loyalty: 0.8,
+    volatility: 0.07,
+    noCrossPenalty: true,
+  },
+  bairros_afastados: {
+    id: 'bairros_afastados',
+    label: 'Bairros afastados',
+    online: false,
+    movement: 0.9,
+    rent: 2200,
+    priceSensitivity: 1.4,
+    qualitySensitivity: 0.8,
+    loyalty: 1.2,
+    volatility: 0.05,
+    noCrossPenalty: true,
+  },
 }
 
 export const LOCATION_IDS: LocationId[] = [
@@ -2151,6 +2422,10 @@ export const LOCATION_IDS: LocationId[] = [
   'serra',
   'centro_historico',
   'area_eventos',
+  'rodovia',
+  'centro_cidade',
+  'aeroporto',
+  'bairros_afastados',
 ]
 
 export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> = {
@@ -2207,4 +2482,8 @@ export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> =
   agencia_viagens: { orla: 1, centro_historico: 1.1, area_eventos: 0.9 },
   bar: { orla: 1.2, serra: 0.7, centro_historico: 1.1, area_eventos: 1.2 },
   casa_shows: { orla: 0.9, centro_historico: 1, area_eventos: 1.35 },
+  transportadora: { rodovia: 1.35, centro_cidade: 0.8, aeroporto: 1, bairros_afastados: 0.9 },
+  entregas_moto: { rodovia: 0.7, centro_cidade: 1.3, aeroporto: 0.9, bairros_afastados: 1.1 },
+  app_corrida: { centro_cidade: 1.25, aeroporto: 1.2, bairros_afastados: 1 },
+  locadora: { rodovia: 0.9, centro_cidade: 1, aeroporto: 1.25 },
 }

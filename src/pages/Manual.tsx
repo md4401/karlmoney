@@ -49,6 +49,7 @@ import {
   TECH,
   TOURISM,
   TOURISM_DATES,
+  TRANSPORT,
 } from '../engine/config'
 import { MONTH_NAMES } from '../engine/calendar'
 import { dilemmaDef } from '../engine/dilemmas'
@@ -116,6 +117,10 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   agencia_viagens: ['Abertura barata e muitos clientes reservam', 'Margem pequena em cada pacote'],
   bar: ['Muitos clientes e pouca reserva a gerir', 'Preço baixo e procura que cai no inverno'],
   casa_shows: ['Ingressos vendidos antes e poucos cancelamentos', 'Investimento alto e shows que variam muito'],
+  transportadora: ['Frete bem pago e poucos funcionários', 'Combustível pesa muito e caminhão caro'],
+  entregas_moto: ['Motos baratas e muita procura no centro', 'Motos se desgastam rápido e perdem valor'],
+  app_corrida: ['Não compra veículos: os carros são dos motoristas', 'Precisa manter os motoristas ganhando bem'],
+  locadora: ['O cliente paga o combustível', 'Frota cara, que vale boa parte da empresa'],
 }
 
 const BOT_DETAILS: Record<BotLevel, string> = {
@@ -124,7 +129,7 @@ const BOT_DETAILS: Record<BotLevel, string> = {
   medio:
     'Escolhe um bom local para o negócio que sorteou e se planeja pela procura do mês anterior (com 5% de folga e os eventos das notícias), com preço de referência e marketing fixo. Usa os apps de entrega e compra fachada no Crime; pega empréstimo para não fechar o mês no vermelho.',
   dificil:
-    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa, a hora de vender a produção, o desconto por volume que dá mais lucro a liquidação que gira o estoque parado, a resposta aos pedidos de aumento e o overbooking das reservas.',
+    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa, a hora de vender a produção, o desconto por volume que dá mais lucro a liquidação que gira o estoque parado, a resposta aos pedidos de aumento, o overbooking das reservas, a manutenção da frota e a comissão do app de corrida.',
 }
 
 const TOC: [string, string][] = [
@@ -217,6 +222,85 @@ ataque: ${money(CRIME.attackCost)}; contra cada rival do mesmo local, chance de 
         {MODES.crime.businesses.map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].heat ?? 0}`).join(' · ')}
         . Trocar de fachada vende a antiga pela metade do preço.
       </p>
+    </>
+  )
+}
+
+/** Números das regras especiais do modo Transporte e logística. */
+function TransportNumbers() {
+  const m = TRANSPORT.maintenance
+  const app = TRANSPORT.app
+  const share = (x: number) => `${num(x * 100)}%`
+  return (
+    <>
+      <div className="formula">
+        {`combustível: abre o mês andando ${pct(TRANSPORT.fuelReversion)} do caminho até o alvo (${money2(TRANSPORT.fuelRef)} × eventos) e oscila até ${pct(TRANSPORT.fuelVolatility)}
+capacidade = menor valor entre funcionários e veículos (viagens de cada veículo × qualidade, sem o tempo parado dos quebrados)
+chance de quebra de cada veículo no mês = ${pct(TRANSPORT.breakBase)} + ${pct(TRANSPORT.breakWear)} × (desgaste ÷ 100)²
+veículo quebrado: parado ${pct(TRANSPORT.breakDowntime)} do mês · conserto de ${pct(TRANSPORT.repairCost)} do preço de um novo · reputação −1 a cada ${pct(TRANSPORT.breakReputationPer)} da frota quebrada · o seguro não cobre
+desgaste do mês = desgaste do negócio × (${pct(TRANSPORT.idleWear)} + ${pct(1 - TRANSPORT.idleWear)} × uso da frota) × manutenção × qualidade (econômica ×${num(TRANSPORT.qualityWear.economica)}, premium ×${num(TRANSPORT.qualityWear.premium)}) × eventos
+manutenção de cada veículo: nenhuma (desgaste inteiro) · preventiva (tabela, desgaste ×${num(m.preventiva.wear)}) · completa (${num(m.completa.cost)} × tabela, desgaste ×${num(m.completa.wear)} e −${m.completa.recover} pontos)
+combustível = unidades × litros por unidade (tabela) × (1 + ${pct(TRANSPORT.wearFuel)} × desgaste ÷ 100) × custo da qualidade
+valor de cada veículo = preço × (1 − perda por idade)^meses × (1 − ${pct(TRANSPORT.wearValue)} × desgaste ÷ 100), sem nunca subir; a queda é a depreciação, que entra no resultado
+venda de usados: os mais desgastados, por ${pct(TRANSPORT.resale)} do valor · a empresa abre com a frota da tabela, com ${TRANSPORT.startAge} meses de uso e desgaste ${TRANSPORT.startWear}
+qualidade: salários ×${num(TRANSPORT.qualitySalary.economica)} na econômica e ×${num(TRANSPORT.qualitySalary.premium)} no premium
+app de corrida: o app fica com a comissão (${pct(app.minCommission)} a ${pct(app.maxCommission)} da tarifa); o motorista ganha a tarifa sem a comissão − combustível − custo do carro
+  parte do mês trabalhada = ${pct(app.minHours)} + ${pct(1 - app.minHours)} × ganho do mês cheio ÷ ganho esperado (${money(app.driverIncome)}; econômica ×${num(app.qualityIncome.economica)}, premium ×${num(app.qualityIncome.premium)}), até ${pct(app.maxHours)}
+  saem no mês = ${pct(app.baseLeave)} ÷ (ganho do mês ÷ esperado)², de ${pct(app.minLeave)} a ${pct(app.maxLeave)} · entram quando falta motorista e o mês cheio rende mais de ${pct(app.joinFrom)} do esperado
+combustível caro: procura da locadora × (preço ÷ referência)^−${num(BUSINESSES.locadora.fuelDemand ?? 0)} · do app de corrida × (preço ÷ referência)^${num(-(BUSINESSES.app_corrida.fuelDemand ?? 0))}`}
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Negócio</th>
+              <th>Começa com</th>
+              <th>Novo</th>
+              <th>Faz por mês</th>
+              <th>Desgaste por mês</th>
+              <th>Perde por mês de idade</th>
+              <th>Preventiva por veículo</th>
+              <th>Combustível</th>
+            </tr>
+          </thead>
+          <tbody>
+            {MODES.transporte.businesses.map((id) => {
+              const b = BUSINESSES[id]
+              return (
+                <tr key={id}>
+                  <td className="left">
+                    <strong>{b.label}</strong>
+                    <div className="sub">{b.unitLabel}</div>
+                  </td>
+                  {b.ridesPerDriver ? (
+                    <>
+                      <td>{b.startDrivers} motoristas</td>
+                      <td>—</td>
+                      <td>{int(b.ridesPerDriver)} por motorista</td>
+                      <td>—</td>
+                      <td>—</td>
+                      <td>—</td>
+                      <td>{num(b.fuelPerUnit ?? 0)} L (do motorista)</td>
+                    </>
+                  ) : (
+                    <>
+                      <td>
+                        {b.startVehicles} {b.vehicleLabel?.[1]}
+                      </td>
+                      <td>{money(b.vehiclePrice ?? 0)}</td>
+                      <td>{int(b.vehicleTrips ?? 0)}</td>
+                      <td>{num(b.wearRate ?? 0)} pontos</td>
+                      <td>{share(b.ageDepreciation ?? 0)}</td>
+                      <td>{money(b.upkeep ?? 0)}</td>
+                      <td>{(b.fuelPerUnit ?? 0) > 0 ? `${num(b.fuelPerUnit ?? 0)} L` : 'do cliente'}</td>
+                    </>
+                  )}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }
@@ -797,6 +881,7 @@ export default function Manual() {
                 {id === 'varejo' && <RetailNumbers />}
                 {id === 'servicos' && <ServicesNumbers />}
                 {id === 'turismo' && <TourismNumbers />}
+                {id === 'transporte' && <TransportNumbers />}
               </div>
             )
           })}
@@ -1138,6 +1223,12 @@ export default function Manual() {
               <strong>Turismo e lazer.</strong> Não há compra de estoque. A empresa escolhe a política de cancelamento das
               novas reservas (flexível ou rígida) e o overbooking (de 0 a {pct(TOURISM.maxOverbooking)}), e o organizador
               escolhe o mês de início da partida.
+            </li>
+            <li>
+              <strong>Transporte e logística.</strong> Não há compra de estoque. A empresa decide quantos veículos novos
+              comprar, quantos usados vender (vão os mais desgastados) e a manutenção da frota (nenhuma, preventiva ou
+              completa). No app de corrida não há frota: a empresa escolhe a comissão (de {pct(TRANSPORT.app.minCommission)}{' '}
+              a {pct(TRANSPORT.app.maxCommission)} da tarifa).
             </li>
           </ul>
 
