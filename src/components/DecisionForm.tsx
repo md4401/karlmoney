@@ -33,6 +33,7 @@ import { CommodityPanels } from './modes/CommodityPanels'
 import { IndustryPanels } from './modes/IndustryPanels'
 import { RetailPanels } from './modes/RetailPanels'
 import { ServicesPanels } from './modes/ServicesPanels'
+import { TourismPanels } from './modes/TourismPanels'
 import { Line, Notice, NumberField, Panel, Segmented } from './ui'
 
 export interface SavedDecision {
@@ -114,6 +115,7 @@ export function DecisionForm({
   const industry = mode.mechanics.industry === true
   const retailMode = mode.mechanics.retail === true
   const servicesMode = mode.mechanics.services === true
+  const tourismMode = mode.mechanics.tourism === true
   const currentFront = team?.front ?? 'nenhuma'
   const rivals = others.filter((t) => t.location === decision.location).length
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
@@ -372,6 +374,14 @@ export function DecisionForm({
                         <b>{percent(b.churn ?? 0)} ao mês</b>
                       </>
                     )}
+                    {tourismMode && (
+                      <>
+                        <span>Reservam antes</span>
+                        <b>{percent(b.bookingShare ?? 0)}</b>
+                        <span>Melhores meses</span>
+                        <b>{bestMonths(b.season)}</b>
+                      </>
+                    )}
                   </span>
                 </button>
               )
@@ -582,6 +592,10 @@ export function DecisionForm({
 
       {servicesMode && (
         <ServicesPanels decision={decision} preview={preview} lastResult={lastResult} update={update} />
+      )}
+
+      {tourismMode && (
+        <TourismPanels draft={draft} decision={decision} preview={preview} lastResult={lastResult} update={update} />
       )}
 
       {online && (

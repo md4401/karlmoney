@@ -1,5 +1,15 @@
 import { int, money, money2 } from '../lib/format'
-import { BUSINESSES, COMMODITY, DELIVERY_APPS, INDUSTRY, RETAIL, SERVICES } from './config'
+import {
+  BUSINESSES,
+  COMMODITY,
+  DELIVERY_APPS,
+  INDUSTRY,
+  RETAIL,
+  RETAIL_DATES,
+  SERVICES,
+  TOURISM,
+  TOURISM_DATES,
+} from './config'
 import type { DilemmaDef } from './dilemmas'
 import type { BusinessId, DilemmaId, EventId, LuckId, ModeId } from './types'
 
@@ -39,6 +49,8 @@ export interface ModeMechanics {
   retail?: boolean
   /** Serviços: mensalistas que voltam todo mês e pedido de aumento de quem fica sobrecarregado. */
   services?: boolean
+  /** Turismo e lazer: reservas com sinal para o mês seguinte, política de cancelamento e overbooking. */
+  tourism?: boolean
 }
 
 export interface ModeConfig {
@@ -52,6 +64,8 @@ export interface ModeConfig {
   /** Regras especiais em frases curtas (configuração, explicação e manual). */
   rules: string[]
   mechanics: ModeMechanics
+  /** Modos com datas: o que muda a procura em cada mês do ano (janeiro = 1). */
+  calendarDates?: Record<number, string>
   /** Negócios do modo; o primeiro é o de quem não envia as decisões no mês 1. */
   businesses: BusinessId[]
   /** Eventos que podem ser sorteados (a ordem importa para o sorteio). */
@@ -683,6 +697,7 @@ export const MODES: Record<ModeId, ModeConfig> = {
       'O relatório mostra o giro do estoque e quantos dias de venda o estoque que sobrou aguenta.',
     ],
     mechanics: { calendar: true, retail: true },
+    calendarDates: RETAIL_DATES,
     businesses: ['supermercado', 'farmacia', 'loja_roupas', 'papelaria', 'material_construcao'],
     events: [
       'atacarejo_abriu',
@@ -841,6 +856,104 @@ export const MODES: Record<ModeId, ModeConfig> = {
         summary: 'Preço −30% no mês com procura +60%. Cuidado com a capacidade.',
         text: () =>
           'Neste mês seu preço cai 30% e a procura sobe 60%; reputação +2. Garanta funcionários para atender, senão a reputação cai e a equipe pode pedir aumento.',
+      },
+      reforma: {
+        label: 'Reformar o espaço',
+        summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
+      },
+    },
+  },
+  turismo: {
+    id: 'turismo',
+    label: 'Turismo e lazer',
+    icon: '🏖️',
+    tagline: 'Hotéis, pousadas, agências de viagens, bares e casas de shows vivendo de temporada, feriados e reservas.',
+    teaches: 'Sazonalidade e reservas.',
+    rules: [
+      'Cada mês da partida é um mês do calendário: férias, Carnaval, feriados e festas de fim de ano mudam a procura de cada negócio.',
+      `Parte dos clientes reserva com um mês de antecedência e paga ${Math.round(
+        TOURISM.deposit * 100,
+      )}% de sinal. Quem reservou e não cancelou chega primeiro.`,
+      'Política flexível atrai mais reservas, mas cancelam mais e o sinal volta; na rígida, o sinal de quem cancela fica com a empresa.',
+      `Overbooking (até ${Math.round(
+        TOURISM.maxOverbooking * 100,
+      )}%): aceitar mais reservas que a capacidade. Quem chega sem vaga recebe o sinal de volta e uma compensação, e a avaliação cai.`,
+    ],
+    mechanics: { calendar: true, tourism: true },
+    calendarDates: TOURISM_DATES,
+    businesses: ['hotel', 'pousada', 'agencia_viagens', 'bar', 'casa_shows'],
+    events: [
+      'feriadao_emendado',
+      'crise',
+      'chuvas_na_temporada',
+      'dolar_alto_turismo',
+      'festival_na_cidade',
+      'salario',
+      'temporada_cruzeiros',
+      'app_hospedagem',
+      'juros_altos',
+      'noticias_violencia',
+      'passagens_caras',
+      'grande_evento',
+      'juros_baixos',
+      'blitz_lei_seca',
+      'turistas_estrangeiros',
+      'surto_dengue',
+      'impostos',
+      'inflacao',
+    ],
+    dilemmas: ['pedido', 'influenciador', 'aumento', 'sustentavel', 'fundo', 'promocao', 'reforma'],
+    exchange: { name: 'Bolsa do Turismo', index: 'Índice do Turismo', indexShort: 'ITR' },
+    reputationLabel: 'Avaliação',
+    stars: true,
+    luckText: {
+      viral: { label: 'Viralizou num perfil de viagens' },
+      cliente_vip: { label: 'Excursão fechou pacote' },
+      elogio: { label: 'Selo de excelência num site de viagens' },
+      desconto: { label: 'Fornecedor deu desconto', description: 'Custo por cliente −20% no mês. Chance de 5%.' },
+      doente: { label: 'Funcionário doente' },
+      quebra: { label: 'Ar-condicionado quebrou' },
+      furto: { label: 'Furto de equipamento' },
+      avaliacao: { label: 'Avaliação ruim num site de viagens' },
+      demissao: { label: 'Funcionário pediu demissão' },
+      multa: { label: 'Multa da vigilância sanitária' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Grupo de uma empresa',
+        summary: 'Uma empresa quer vagas extras para um grupo com 20% de desconto. Quem aceitar e não atender tudo paga multa.',
+        acceptLabel: 'Aceitar o grupo',
+        text: (n, biz) =>
+          `Uma empresa quer ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada, além dos clientes normais. ` +
+          'O grupo usa a capacidade que sobrar depois de quem reservou e dos clientes sem reserva. ' +
+          `O que não atender custa ${money2(n.pedidoPenalty)} de multa por vaga e avaliação −5.`,
+      },
+      influenciador: {
+        label: 'Influenciador de viagens',
+        summary: 'Um influenciador cobra R$ 4.000: 60% de chance de a procura subir 30% no mês.',
+        text: (n) =>
+          `Pague ${money(n.influencerFee)} agora. Com 60% de chance a procura sobe 30% neste mês; se o post não engajar, o dinheiro é perdido.`,
+      },
+      aumento: {
+        label: 'Equipe pede aumento na temporada',
+        summary: 'A equipe pede 10% de aumento. Recusar pode causar greve.',
+        text: () =>
+          'Aceitar: salários +10% neste mês, atendimento por funcionário +5% e avaliação +2. Recusar: 35% de chance de greve, com atendimento por funcionário −30% neste mês.',
+      },
+      sustentavel: {
+        label: 'Selo de turismo sustentável',
+        summary: 'Custo por cliente +10% no mês em troca de avaliação +4.',
+        text: () => 'Adotar práticas sustentáveis certificadas: custo por cliente +10% neste mês e avaliação +4.',
+      },
+      fundo: {
+        label: 'Rede hoteleira quer investir',
+        summary: 'Uma rede oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      promocao: {
+        label: 'Pacote promocional',
+        summary: 'Preço −30% no mês com procura +60%. Cuidado com a capacidade.',
+        text: () =>
+          'Neste mês seu preço cai 30% e a procura sobe 60%; avaliação +2. Garanta funcionários para atender, senão a avaliação cai.',
       },
       reforma: {
         label: 'Reformar o espaço',

@@ -266,6 +266,43 @@ export const SERVICES = {
   qualitySalary: { economica: 0.9, padrao: 1, premium: 1.3 } as Record<Quality, number>,
 }
 
+/** Turismo e lazer: reservas com sinal, política de cancelamento e overbooking. */
+export const TOURISM = {
+  /** Sinal pago na reserva. */
+  deposit: 0.3,
+  /** Overbooking de até 30% da capacidade. */
+  maxOverbooking: 0.3,
+  /** Flexível: mais reservas, mais cancelamentos e o sinal volta. Rígida: menos reservas e o sinal fica. */
+  policy: {
+    flexivel: { cancelMult: 1.5, bookingMult: 1.2 },
+    rigida: { cancelMult: 0.6, bookingMult: 0.8 },
+  } as Record<'flexivel' | 'rigida', { cancelMult: number; bookingMult: number }>,
+  /** Quem chega sem vaga recebe o sinal de volta e 50% do preço de compensação; reputação −1 a cada 4% (até −6). */
+  compensation: 0.5,
+  /** Flexível: metade das vagas canceladas fica parada no mês (cancelamento em cima da hora). */
+  lateCancelHold: 0.5,
+  overbookReputationPer: 0.04,
+  maxOverbookReputation: 6,
+  /** Salários pela qualidade: equipe premium ganha mais, na econômica menos. */
+  qualitySalary: { economica: 0.9, padrao: 1, premium: 1.3 } as Record<Quality, number>,
+}
+
+/** Turismo: o que muda a procura em cada mês do ano (janeiro = 1). */
+export const TOURISM_DATES: Record<number, string> = {
+  1: 'Férias de verão',
+  2: 'Carnaval',
+  3: 'Fim do verão',
+  4: 'Páscoa e Tiradentes',
+  5: 'Baixa temporada',
+  6: 'Festas juninas',
+  7: 'Férias de julho',
+  8: 'Baixa temporada',
+  9: 'Feriado da Independência',
+  10: 'Feriado de 12 de outubro',
+  11: 'Feriados de novembro',
+  12: 'Festas de fim de ano',
+}
+
 export const FIRST_DILEMMA_ROUND = 2
 /** Reformas somadas aumentam a procura em no máximo 25%. */
 export const MAX_BONUS_ATTRACTION = 1.25
@@ -388,6 +425,11 @@ export interface BusinessConfig {
   sellThrough?: number
   /** Serviços: parte dos clientes novos atendidos que vira mensalista. */
   memberShare?: number
+  /** Turismo: parte da procura que reserva com um mês de antecedência e parte das reservas que cancela. */
+  bookingShare?: number
+  cancelRate?: number
+  /** Turismo: quanto a qualidade muda o custo por cliente (1 = normal; 0,25 = um quarto do efeito). */
+  qualityCostSpread?: number
 }
 
 const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
@@ -1556,6 +1598,134 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     memberShare: 0.75,
     marketSize: 150,
   },
+  hotel: {
+    id: 'hotel',
+    label: 'Hotel',
+    unitLabel: 'estadias',
+    spaceLabel: 'Aluguel do prédio',
+    online: false,
+    refPrice: 340,
+    baseDemand: 150,
+    unitCost: 90,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 3000,
+    capacityPerEmployee: 25,
+    maxEmployees: 30,
+    setupCost: 60_000,
+    space: { kind: 'rent', mult: 2.2 },
+    relocationFee: 15_000,
+    revenueMultiple: 0.15,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.05,
+    season: [1.35, 1.45, 0.85, 1, 0.75, 0.8, 1.3, 0.8, 0.85, 1, 0.95, 1.4],
+    bookingShare: 0.6,
+    cancelRate: 0.15,
+  },
+  pousada: {
+    id: 'pousada',
+    label: 'Pousada',
+    unitLabel: 'estadias',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 330,
+    baseDemand: 200,
+    unitCost: 110,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 2600,
+    capacityPerEmployee: 22,
+    maxEmployees: 30,
+    setupCost: 25_000,
+    space: { kind: 'rent', mult: 1.2 },
+    relocationFee: 8000,
+    revenueMultiple: 0.15,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.07,
+    season: [1.4, 1.5, 0.85, 1, 0.75, 0.8, 1.3, 0.75, 0.85, 0.95, 0.9, 1.4],
+    bookingShare: 0.55,
+    cancelRate: 0.12,
+    qualityCostSpread: 0.6,
+  },
+  agencia_viagens: {
+    id: 'agencia_viagens',
+    label: 'Agência de viagens',
+    unitLabel: 'pacotes',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 2400,
+    baseDemand: 70,
+    unitCost: 1850,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 3200,
+    capacityPerEmployee: 14,
+    maxEmployees: 30,
+    setupCost: 12_000,
+    space: { kind: 'rent', mult: 0.6 },
+    relocationFee: 4000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.06,
+    season: [1.2, 1.1, 0.85, 1, 0.8, 1.2, 1.35, 0.8, 0.85, 1, 1, 1.25],
+    bookingShare: 0.8,
+    cancelRate: 0.1,
+    qualityCostSpread: 0.7,
+  },
+  bar: {
+    id: 'bar',
+    label: 'Bar',
+    unitLabel: 'clientes',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 45,
+    baseDemand: 1500,
+    unitCost: 27,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 2100,
+    capacityPerEmployee: 300,
+    maxEmployees: 30,
+    setupCost: 25_000,
+    space: { kind: 'rent', mult: 1 },
+    relocationFee: 6000,
+    revenueMultiple: 0.2,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.06,
+    season: [1.25, 1.4, 1.05, 1, 0.9, 0.95, 1, 0.9, 0.95, 1, 1.05, 1.3],
+    bookingShare: 0.1,
+    cancelRate: 0.2,
+    qualityCostSpread: 0.8,
+  },
+  casa_shows: {
+    id: 'casa_shows',
+    label: 'Casa de shows',
+    unitLabel: 'ingressos',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 90,
+    baseDemand: 650,
+    unitCost: 55,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 2300,
+    capacityPerEmployee: 300,
+    maxEmployees: 30,
+    setupCost: 50_000,
+    space: { kind: 'rent', mult: 2 },
+    relocationFee: 12_000,
+    revenueMultiple: 0.15,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.1,
+    season: [1.1, 1.3, 0.9, 1, 0.85, 1.1, 1.2, 0.9, 0.95, 1, 1.05, 1.35],
+    bookingShare: 0.6,
+    cancelRate: 0.05,
+  },
 }
 
 export interface LocationConfig {
@@ -1899,6 +2069,54 @@ export const LOCATIONS: Record<LocationId, LocationConfig> = {
     volatility: 0.05,
     noCrossPenalty: true,
   },
+  orla: {
+    id: 'orla',
+    label: 'Orla da praia',
+    online: false,
+    movement: 1.3,
+    rent: 7000,
+    priceSensitivity: 0.8,
+    qualitySensitivity: 1.2,
+    loyalty: 0.6,
+    volatility: 0.08,
+    noCrossPenalty: true,
+  },
+  serra: {
+    id: 'serra',
+    label: 'Serra',
+    online: false,
+    movement: 0.8,
+    rent: 3000,
+    priceSensitivity: 0.9,
+    qualitySensitivity: 1.3,
+    loyalty: 1.2,
+    volatility: 0.06,
+    noCrossPenalty: true,
+  },
+  centro_historico: {
+    id: 'centro_historico',
+    label: 'Centro histórico',
+    online: false,
+    movement: 1,
+    rent: 4500,
+    priceSensitivity: 1.1,
+    qualitySensitivity: 1,
+    loyalty: 0.8,
+    volatility: 0.05,
+    noCrossPenalty: true,
+  },
+  area_eventos: {
+    id: 'area_eventos',
+    label: 'Perto da arena de eventos',
+    online: false,
+    movement: 1.1,
+    rent: 5000,
+    priceSensitivity: 1,
+    qualitySensitivity: 0.9,
+    loyalty: 0.7,
+    volatility: 0.1,
+    noCrossPenalty: true,
+  },
 }
 
 export const LOCATION_IDS: LocationId[] = [
@@ -1929,6 +2147,10 @@ export const LOCATION_IDS: LocationId[] = [
   'bairro_residencial',
   'avenida',
   'perto_escolas',
+  'orla',
+  'serra',
+  'centro_historico',
+  'area_eventos',
 ]
 
 export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> = {
@@ -1980,4 +2202,9 @@ export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> =
   escola_idiomas: { rua_comercial: 1.1, shopping_center: 1, bairro_residencial: 0.9, perto_escolas: 1.3 },
   clinica: { rua_comercial: 1.2, shopping_center: 0.9, bairro_residencial: 1, avenida: 0.9 },
   limpeza: { rua_comercial: 1, bairro_residencial: 1.1, avenida: 1.2 },
+  hotel: { orla: 1.3, serra: 0.9, centro_historico: 1.1, area_eventos: 1 },
+  pousada: { orla: 1.2, serra: 1.35, centro_historico: 1 },
+  agencia_viagens: { orla: 1, centro_historico: 1.1, area_eventos: 0.9 },
+  bar: { orla: 1.2, serra: 0.7, centro_historico: 1.1, area_eventos: 1.2 },
+  casa_shows: { orla: 0.9, centro_historico: 1, area_eventos: 1.35 },
 }

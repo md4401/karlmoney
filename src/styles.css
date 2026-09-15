@@ -546,6 +546,16 @@ select option {
   border-bottom-color: rgba(95, 201, 176, 0.4);
 }
 
+.app[data-mode='turismo'] {
+  --accent: #58b7f0;
+  --accent-soft: rgba(88, 183, 240, 0.12);
+}
+
+.app[data-mode='turismo'] .topbar,
+.app[data-mode='turismo'] .tape {
+  border-bottom-color: rgba(88, 183, 240, 0.4);
+}
+
 /* Matéria-prima: cotações */
 .quote-table {
   display: grid;

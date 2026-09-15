@@ -111,6 +111,12 @@ const HEADER = [
   'Carga da equipe',
   'Pedido de aumento',
   'Salários pelos aumentos e pela qualidade',
+  'Reservas para o mês',
+  'Reservas canceladas',
+  'Sem vaga (overbooking)',
+  'Reservas para o próximo mês',
+  'Política de cancelamento',
+  'Overbooking (%)',
 ]
 
 function cell(value: string | number): string {
@@ -233,6 +239,12 @@ export function buildCsv(state: GameState): string {
           r.services?.load ?? '',
           r.services?.raiseRequested ? (r.services.raiseAccepted ? 'aceito' : 'recusado') : '',
           r.services?.extraSalaries ?? '',
+          r.tourism?.booked ?? '',
+          r.tourism?.cancelled ?? '',
+          r.tourism?.overbooked ?? '',
+          r.tourism?.newBookings ?? '',
+          r.tourism ? (r.tourism.policy === 'flexivel' ? 'flexível' : 'rígida') : '',
+          r.tourism ? r.tourism.overbooking * 100 : '',
         ]
           .map(cell)
           .join(';'),

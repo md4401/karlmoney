@@ -773,6 +773,29 @@ export function botDecision(input: BotInput): Decision {
   }
   // Serviços: médio e difícil aceitam o pedido de aumento; o fácil recusa metade das vezes.
   if (mode.mechanics.services) decision.raise = level === 'facil' && random() < 0.5 ? 'decline' : 'accept'
+  // Turismo: médio e difícil usam a política flexível e pouco overbooking. O fácil sorteia, mas erra menos o tamanho da
+  // equipe que nos outros modos, não vende abaixo de 90% da referência e não faz premium sem preço de premium.
+  if (mode.mechanics.tourism) {
+    decision.overbooking = level === 'facil' ? [0, 0.1][Math.floor(random() * 2)] : 0.05
+    decision.cancelPolicy = level === 'facil' && random() < 0.5 ? 'rigida' : 'flexivel'
+    if (level === 'facil') {
+      decision.price = Math.max(decision.price, roundPrice(biz.refPrice * 0.9))
+      if (decision.quality === 'premium' && decision.price < biz.refPrice * 1.15) decision.quality = 'padrao'
+      decision.employees = Math.min(
+        biz.maxEmployees,
+        Math.max(
+          1,
+          Math.ceil((estimate * (0.75 + random() * 0.55)) / (biz.capacityPerEmployee * QUALITY[decision.quality].capacityMult)),
+        ),
+      )
+    }
+    // Agência e pousada repassam quase todo o custo: premium quase não dá margem, então médio e difícil ficam no padrão.
+    if (level !== 'facil' && (biz.qualityCostSpread ?? 1) < 0.8 && decision.quality === 'premium') {
+      decision.quality = 'padrao'
+      decision.price = biz.refPrice
+      decision.employees = Math.min(biz.maxEmployees, Math.max(1, Math.ceil(target / biz.capacityPerEmployee)))
+    }
+  }
 
   const dilemma = settings.dilemmas ? state.dilemmas[round] : undefined
   if (dilemma && dilemma !== 'none') {

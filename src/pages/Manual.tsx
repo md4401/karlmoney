@@ -47,6 +47,8 @@ import {
   START_REPUTATION,
   TAX_RATE,
   TECH,
+  TOURISM,
+  TOURISM_DATES,
 } from '../engine/config'
 import { MONTH_NAMES } from '../engine/calendar'
 import { dilemmaDef } from '../engine/dilemmas'
@@ -109,6 +111,11 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   escola_idiomas: ['Alunos ficam meses e cancelam pouco', 'Professores caros'],
   clinica: ['Preço alto por paciente', 'Salários e investimento altos'],
   limpeza: ['Contratos longos e abertura barata', 'Cada funcionário atende poucos contratos'],
+  hotel: ['Reservas garantem boa parte do mês', 'Aluguel e investimento altos'],
+  pousada: ['Muito procurada na serra e na praia', 'Temporada forte e baixa temporada fraca'],
+  agencia_viagens: ['Abertura barata e muitos clientes reservam', 'Margem pequena em cada pacote'],
+  bar: ['Muitos clientes e pouca reserva a gerir', 'Preço baixo e procura que cai no inverno'],
+  casa_shows: ['Ingressos vendidos antes e poucos cancelamentos', 'Investimento alto e shows que variam muito'],
 }
 
 const BOT_DETAILS: Record<BotLevel, string> = {
@@ -117,7 +124,7 @@ const BOT_DETAILS: Record<BotLevel, string> = {
   medio:
     'Escolhe um bom local para o negócio que sorteou e se planeja pela procura do mês anterior (com 5% de folga e os eventos das notícias), com preço de referência e marketing fixo. Usa os apps de entrega e compra fachada no Crime; pega empréstimo para não fechar o mês no vermelho.',
   dificil:
-    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa, a hora de vender a produção, o desconto por volume que dá mais lucro a liquidação que gira o estoque parado e a resposta aos pedidos de aumento.',
+    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa, a hora de vender a produção, o desconto por volume que dá mais lucro a liquidação que gira o estoque parado, a resposta aos pedidos de aumento e o overbooking das reservas.',
 }
 
 const TOC: [string, string][] = [
@@ -210,6 +217,62 @@ ataque: ${money(CRIME.attackCost)}; contra cada rival do mesmo local, chance de 
         {MODES.crime.businesses.map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].heat ?? 0}`).join(' · ')}
         . Trocar de fachada vende a antiga pela metade do preço.
       </p>
+    </>
+  )
+}
+
+/** Números das regras especiais do modo Turismo e lazer. */
+function TourismNumbers() {
+  return (
+    <>
+      <div className="formula">
+        {`procura = procura base × temporada do negócio no mês (tabela) × local × eventos × …
+reservas: parte da procura (tabela) reserva com um mês de antecedência e paga ${pct(TOURISM.deposit)} de sinal
+  pedidas = procura do mês × temporada do mês seguinte ÷ temporada do mês × parte que reserva × política
+  aceitas = até capacidade × (1 + overbooking) · overbooking de 0 a ${pct(TOURISM.maxOverbooking)} · no último mês não há reservas
+política flexível: reservas ×${num(TOURISM.policy.flexivel.bookingMult)}, cancelamento ×${num(
+          TOURISM.policy.flexivel.cancelMult,
+        )} e o sinal volta para quem cancela; ${pct(TOURISM.lateCancelHold)} das vagas canceladas ficam paradas no mês
+política rígida: reservas ×${num(TOURISM.policy.rigida.bookingMult)}, cancelamento ×${num(
+          TOURISM.policy.rigida.cancelMult,
+        )} e o sinal de quem cancela fica como receita
+no mês: quem reservou e não cancelou chega primeiro; a vaga que sobra atende quem não reservou
+sem vaga (overbooking): o sinal volta, a empresa paga ${pct(TOURISM.compensation)} do preço de compensação e a avaliação cai
+o sinal entra no caixa na reserva e é dívida com o cliente (sai do valuation) até ele chegar`}
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Negócio</th>
+              <th>Reservam antes</th>
+              <th>Cancelam</th>
+              {MONTH_NAMES.map((name) => (
+                <th key={name}>{name.slice(0, 3)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {MODES.turismo.businesses.map((id) => {
+              const b = BUSINESSES[id]
+              return (
+                <tr key={id}>
+                  <td className="left">
+                    <strong>{b.label}</strong>
+                    <div className="sub">{b.unitLabel}</div>
+                  </td>
+                  <td>{pct(b.bookingShare ?? 0)}</td>
+                  <td>{pct(b.cancelRate ?? 0)}</td>
+                  {(b.season ?? []).map((value, i) => (
+                    <td key={i}>×{num(value)}</td>
+                  ))}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p>Datas: {MONTH_NAMES.map((name, i) => `${name}, ${TOURISM_DATES[i + 1]}`).join('; ')}.</p>
     </>
   )
 }
@@ -733,6 +796,7 @@ export default function Manual() {
                 {id === 'industria' && <IndustryNumbers />}
                 {id === 'varejo' && <RetailNumbers />}
                 {id === 'servicos' && <ServicesNumbers />}
+                {id === 'turismo' && <TourismNumbers />}
               </div>
             )
           })}
@@ -1069,6 +1133,11 @@ export default function Manual() {
             <li>
               <strong>Serviços.</strong> Não há compra de estoque. Quando a equipe pede aumento (depois de um mês com a
               carga alta), a empresa responde se aceita ou recusa.
+            </li>
+            <li>
+              <strong>Turismo e lazer.</strong> Não há compra de estoque. A empresa escolhe a política de cancelamento das
+              novas reservas (flexível ou rígida) e o overbooking (de 0 a {pct(TOURISM.maxOverbooking)}), e o organizador
+              escolhe o mês de início da partida.
             </li>
           </ul>
 

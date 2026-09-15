@@ -19,6 +19,7 @@ import {
   START_CASH,
   RETAIL,
   TECH,
+  TOURISM,
   type BusinessConfig,
   type LocationConfig,
 } from './config'
@@ -257,6 +258,8 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     volumeDiscount: 0,
     promo: 0,
     raise: 'accept',
+    overbooking: 0,
+    cancelPolicy: 'flexivel',
     dilemma: 'decline',
   }
 }
@@ -283,6 +286,7 @@ export function sanitizeDecision(
   const commodities = MODES[mode].mechanics.commodities === true
   const industry = MODES[mode].mechanics.industry === true
   const retail = MODES[mode].mechanics.retail === true
+  const tourism = MODES[mode].mechanics.tourism === true
   const machines = industry
     ? Math.round(clamp(finite(raw.machines, biz.startMachines ?? 1), 1, INDUSTRY.maxMachines))
     : 0
@@ -324,6 +328,8 @@ export function sanitizeDecision(
       : 0,
     promo: retail ? Math.round(clamp(finite(raw.promo, 0), 0, RETAIL.maxPromo) * 100) / 100 : 0,
     raise: raw.raise === 'decline' ? 'decline' : 'accept',
+    overbooking: tourism ? Math.round(clamp(finite(raw.overbooking, 0), 0, TOURISM.maxOverbooking) * 100) / 100 : 0,
+    cancelPolicy: raw.cancelPolicy === 'rigida' ? 'rigida' : 'flexivel',
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }
 }

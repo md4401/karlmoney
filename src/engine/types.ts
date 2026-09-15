@@ -56,6 +56,12 @@ export type BusinessId =
   | 'escola_idiomas'
   | 'clinica'
   | 'limpeza'
+  // Turismo e lazer
+  | 'hotel'
+  | 'pousada'
+  | 'agencia_viagens'
+  | 'bar'
+  | 'casa_shows'
 
 export type LocationId =
   | 'shopping'
@@ -89,8 +95,16 @@ export type LocationId =
   | 'bairro_residencial'
   | 'avenida'
   | 'perto_escolas'
+  // Turismo e lazer
+  | 'orla'
+  | 'serra'
+  | 'centro_historico'
+  | 'area_eventos'
 
 export type Quality = 'economica' | 'padrao' | 'premium'
+
+/** Turismo: política de cancelamento das reservas. */
+export type CancelPolicy = 'flexivel' | 'rigida'
 
 export type Intensity = 'leve' | 'normal' | 'forte'
 
@@ -231,6 +245,19 @@ export type EventId =
   | 'gripe_forte'
   | 'fiscalizacao_servicos'
   | 'pecas_importadas'
+  // Turismo e lazer
+  | 'dolar_alto_turismo'
+  | 'feriadao_emendado'
+  | 'chuvas_na_temporada'
+  | 'festival_na_cidade'
+  | 'temporada_cruzeiros'
+  | 'noticias_violencia'
+  | 'app_hospedagem'
+  | 'passagens_caras'
+  | 'blitz_lei_seca'
+  | 'grande_evento'
+  | 'turistas_estrangeiros'
+  | 'surto_dengue'
 
 export type EventChoice = EventId | 'none'
 
@@ -261,6 +288,7 @@ export type ModeId =
   | 'industria'
   | 'varejo'
   | 'servicos'
+  | 'turismo'
 
 /** Crime: empresa de fachada que lava o dinheiro sujo. */
 export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
@@ -338,6 +366,9 @@ export interface Decision {
   promo: number
   /** Serviços: resposta ao pedido de aumento da equipe (só vale no mês em que ela pede). */
   raise: 'accept' | 'decline'
+  /** Turismo: reservas aceitas além da capacidade (de 0 a 0,3) e política de cancelamento das novas reservas. */
+  overbooking: number
+  cancelPolicy: CancelPolicy
   /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
   dilemma: 'accept' | 'decline'
 }
@@ -399,6 +430,11 @@ export interface TeamState {
   salaryMult?: number
   raiseRound?: number
   lastRaiseRound?: number
+  /** Turismo: reservas para o mês seguinte, sinal recebido delas, preço e política com que foram feitas. */
+  bookings?: number
+  bookingDeposits?: number
+  bookingPrice?: number
+  bookingPolicy?: CancelPolicy
 }
 
 /** Varejo: um lote do estoque, com o valor pelo custo (já sem as perdas) e os meses que passou na loja. */
@@ -595,6 +631,33 @@ export interface ServicesResult {
   nextRaiseRequest: boolean
 }
 
+export interface TourismResult {
+  /** Mês do calendário (1 a 12) e procura da temporada (1 = normal). */
+  month: number
+  season: number
+  /** Reservas feitas no mês passado para este mês: canceladas, que chegaram, atendidas e sem vaga (overbooking). */
+  booked: number
+  cancelled: number
+  arrived: number
+  servedBooked: number
+  overbooked: number
+  /** Sinal devolvido (cancelamentos na flexível e quem ficou sem vaga), sinal que ficou (rígida) e compensação. */
+  refunds: number
+  keptDeposits: number
+  compensation: number
+  /** Flexível: vagas que ficaram paradas por cancelamento em cima da hora. */
+  heldByCancellations: number
+  /** Clientes sem reserva: procuraram e foram atendidos. */
+  walkIns: number
+  servedWalkIns: number
+  /** Reservas para o mês seguinte: pedidas, aceitas e o sinal recebido. */
+  requests: number
+  newBookings: number
+  newDeposits: number
+  policy: CancelPolicy
+  overbooking: number
+}
+
 /** Resultado do modo Matéria-prima. */
 export interface CommodityResult {
   /** Produção começada no mês e o mês em que fica pronta. */
@@ -689,6 +752,7 @@ export interface MonthResult {
   industry?: IndustryResult
   retail?: RetailResult
   services?: ServicesResult
+  tourism?: TourismResult
 }
 
 export interface RankingRow {

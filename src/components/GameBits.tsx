@@ -9,7 +9,6 @@ import {
   INTENSITY,
   MAX_ROUNDS,
   MIN_ROUNDS,
-  RETAIL_DATES,
 } from '../engine/config'
 import { dilemmaAllowed, dilemmaDef } from '../engine/dilemmas'
 import { clamp } from '../engine/rules'
@@ -97,7 +96,7 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
         <div className="news quotes">
           <div className="news-kicker">
             Calendário · {MONTH_NAMES[calendarMonth(state.settings, round) - 1]}:{' '}
-            {RETAIL_DATES[calendarMonth(state.settings, round)]}
+            {modeConfig(state.settings.mode).calendarDates?.[calendarMonth(state.settings, round)]}
           </div>
           <div className="quote-table">
             {modeConfig(state.settings.mode).businesses.map((id) => {

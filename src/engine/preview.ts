@@ -24,6 +24,7 @@ import { commodityPreview, type CommodityPreview } from './sectors/commodities'
 import { industryPreview, type IndustryPreview } from './sectors/industry'
 import { retailPreview, type RetailPreview } from './sectors/retail'
 import { servicesPreview, type ServicesPreview } from './sectors/services'
+import { tourismPreview, type TourismPreview } from './sectors/tourism'
 import { platformFeeRate, returningCustomers } from './sectors/online'
 import {
   bribeHeat,
@@ -116,6 +117,8 @@ export interface MonthPreview {
   retail?: RetailPreview
   /** Serviços: mensalistas, cancelamento e pedido de aumento. */
   services?: ServicesPreview
+  /** Turismo: reservas para este mês e o limite de reservas para o próximo. */
+  tourism?: TourismPreview
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -283,6 +286,15 @@ export function previewMonth(
     retail: shop,
     services: MODES[ctx.settings.mode].mechanics.services
       ? servicesPreview(team, decision, round, priceRatio, mods)
+      : undefined,
+    tourism: MODES[ctx.settings.mode].mechanics.tourism
+      ? tourismPreview(
+          team,
+          decision,
+          round,
+          ctx.settings,
+          Math.floor(decision.employees * biz.capacityPerEmployee * QUALITY[decision.quality].capacityMult),
+        )
       : undefined,
   }
 }

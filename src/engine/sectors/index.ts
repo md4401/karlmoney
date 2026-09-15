@@ -6,6 +6,7 @@ import { INDUSTRY_RULES } from './industry'
 import { ONLINE_RULES } from './online'
 import { RETAIL_RULES } from './retail'
 import { SERVICES_RULES } from './services'
+import { TOURISM_RULES } from './tourism'
 
 /**
  * Etapas próprias do modo no fechamento do mês. Os modos sem etapas próprias usam só as regras gerais.
@@ -23,6 +24,8 @@ export function sectorRules(mode: ModeId): SectorRules | undefined {
       return RETAIL_RULES
     case 'servicos':
       return SERVICES_RULES
+    case 'turismo':
+      return TOURISM_RULES
     default:
       return undefined
   }

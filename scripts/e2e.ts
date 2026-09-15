@@ -490,6 +490,9 @@ async function modeGame(mode: ModeId) {
           promo: i % 3 === 2 ? 0.2 : 0,
           // Serviços: metade das empresas recusa os pedidos de aumento.
           raise: i % 2 === 0 ? 'accept' : 'decline',
+          // Turismo: metade das empresas faz overbooking; uma em cada três usa a política rígida.
+          overbooking: i % 2 === 1 ? 0.2 : 0,
+          cancelPolicy: i % 3 === 0 ? 'rigida' : 'flexivel',
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
         })
       }),
@@ -538,6 +541,22 @@ async function modeGame(mode: ModeId) {
       Object.values(game.state.teams).every((t) => t.front === 'lavajato'),
       'fachada comprada no mês 2 continua no mês 3',
     )
+  }
+  if (info.mechanics.tourism) {
+    check(
+      results.every((r) => r.tourism !== undefined && r.tourism.month === ((10 + r.round - 1) % 12) + 1),
+      'temporada de novembro a janeiro nos resultados',
+    )
+    check(
+      results.every((r) => r.tourism!.arrived === r.tourism!.booked - r.tourism!.cancelled),
+      'reservas: chegaram = reservadas − canceladas',
+    )
+    const lastRound = Math.max(...results.map((r) => r.round))
+    check(
+      results.filter((r) => r.round === lastRound).every((r) => r.tourism!.newBookings === 0),
+      'sem reservas para depois do último mês',
+    )
+    check(Object.values(game.state.teams).every((t) => (t.bookings ?? 0) === 0), 'nenhuma reserva pendente no fim')
   }
   if (info.mechanics.services) {
     check(results.every((r) => r.services !== undefined), 'resultado de clientes e equipe em todos os meses')

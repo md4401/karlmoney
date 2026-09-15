@@ -1018,3 +1018,51 @@ anteriores mudou: 48 partidas gravadas antes e depois (bots e decisões sorteada
     48 meses. Pontos médios de 3 a 12 meses: oficina 77 a 87, clínica 72 a 80, salão 67 a 78, limpeza 69 a 77, escola
     67 a 74 e academia 60 a 75. Em 24 e 48 meses a academia sobe (73 a 75) e a clínica cai (40 a 50);
   - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 42, 35 e 27; médio 67, 64 e 63; difícil 76, 73 e 75.
+
+### 14.7 Turismo e lazer
+- **Negócios:** hotel, pousada, agência de viagens, bar e casa de shows.
+  - Locais próprios, sem penalidade entre negócios diferentes: orla da praia, serra, centro histórico e perto da arena
+    de eventos.
+  - Bolsa do Turismo, Índice do Turismo (ITR); a reputação se chama avaliação e aparece em estrelas.
+- **Calendário:** usa o do Varejo (`startMonth`). As datas do modo (férias de verão, Carnaval, Páscoa, festas juninas,
+  férias de julho, feriados e festas de fim de ano) ficam em `calendarDates` do modo, e as notícias mostram as de cada
+  modo. A temporada vai de ×0,75 a ×1,5 na pousada e muda menos no bar e na casa de shows.
+- **Decisões:** as de sempre (sem estoque), mais a política de cancelamento das novas reservas (flexível ou rígida) e o
+  overbooking (0 a 30%).
+- **Reservas** (`bookings`, `bookingDeposits`, `bookingPrice` e `bookingPolicy`):
+  - parte da procura reserva com um mês de antecedência (bar 10%, pousada 55%, hotel e casa de shows 60%, agência
+    80%) e paga 30% de sinal. No mês 1 ninguém reservou; no último mês não há reservas;
+  - pedidas = procura do mês × temporada do mês seguinte ÷ temporada do mês × parte que reserva × política; aceitas =
+    até a capacidade do mês × (1 + overbooking);
+  - no mês seguinte, parte cancela; quem chega tem vaga primeiro e paga o preço da reserva. A vaga que sobra atende quem
+    não reservou;
+  - o sinal entra no caixa na reserva e é dívida com o cliente (sai do valuation) até ele chegar.
+- **Política:** flexível tem reservas ×1,2, cancelamento ×1,5, devolve o sinal e metade das vagas canceladas fica
+  parada no mês (cancelamento em cima da hora). Rígida tem reservas ×0,8, cancelamento ×0,6 e o sinal de quem cancela
+  fica como receita.
+- **Overbooking:** quem chega sem vaga recebe o sinal de volta e 50% do preço de compensação; avaliação −1 a cada 4%
+  dos que chegaram (até −6), além da perda normal por não atender.
+- **Qualidade:** salários ×0,9 na econômica e ×1,3 no premium. Na agência (0,7), na pousada (0,6) e no bar (0,8) a
+  qualidade muda menos o custo por cliente, porque boa parte dele é repassada.
+- **Telas:** painéis "Temporada e reservas" e "Reservas para o próximo mês"; seção "Temporada e reservas" no relatório;
+  colunas novas na planilha.
+- **Eventos:** 12 novos (dólar alto, feriadão emendado, chuva na temporada, festival de música, cruzeiros, notícias de
+  violência, app de hospedagem, passagens caras, lei seca, grande evento esportivo, turistas estrangeiros e dengue) e 6
+  do Clássico.
+- **Bots:** médio e difícil usam a política flexível, 5% de overbooking e ficam no padrão na agência e na pousada. O
+  fácil sorteia a política e 0 ou 10% de overbooking, mas não vende abaixo de 90% da referência.
+- **Primeiras versões descartadas no balanceamento:**
+  - procura e margem altas demais: um hotel sozinho na orla valia R$ 17,8 mi em 6 meses (margem de 61%);
+  - com a qualidade mudando só um quarto do custo da agência, o premium dava 345%; no bar, com 60%, dava 151%;
+  - sem as vagas paradas na flexível, a rígida nunca compensava (86% a 93%);
+  - o bot difícil escolhia premium na agência e na pousada e terminava com prejuízo em 10% a 20% das partidas.
+- **Balanceamento** (empresa sozinha, gestão equilibrada, média dos meses de início janeiro, abril, julho e outubro, 6
+  meses; `npm run balance -- turismo <mês>` para um mês de início):
+  - valuation média: pousada R$ 1,16 mi, bar R$ 1,05 mi, agência R$ 1 mi, casa de shows R$ 986 mil e hotel R$ 712 mil;
+  - política rígida: 72% (casa de shows, onde quase ninguém cancela) a 100% (bar). Overbooking: 99% a 109% (vale mais
+    na agência). Econômica barata: 57% a 88%. Premium: 93% a 114%;
+  - contratar sem olhar o calendário: 47% a 81%. Poucos funcionários (60% da procura): 2% a 19%;
+  - 30 equipes, 6 sorteios (começo em outubro e em abril, de 3 a 48 meses): valuation mediana de R$ 1,06 mi a R$ 1,88
+    mi e nenhuma equipe com prejuízo; pontos médios da casa de shows 63 a 74, bar 59 a 69, agência 58 a 69, pousada
+    45 a 68 e hotel 45 a 53;
+  - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 53, 45 e 40; médio 54, 48 e 50; difícil 61, 55 e 61.

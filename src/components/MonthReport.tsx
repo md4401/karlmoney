@@ -43,6 +43,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const industry = result.industry
   const retail = result.retail
   const services = result.services
+  const tourism = result.tourism
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -207,6 +208,39 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
             ['Estoque no fim do mês', `${int(retail.stockUnits)} · ${money(retail.stockValue)}`],
             ['Giro no mês', `${times(retail.turnover)}×`, 'strong'],
             ['Dias de estoque', int(retail.daysOfStock)],
+          ]}
+        />
+      )}
+      {tourism && (
+        <Section
+          title="Temporada e reservas"
+          rows={[
+            ['Calendário', `${MONTH_NAMES[tourism.month - 1]} · procura ×${times(tourism.season)}`],
+            ['Reservas para este mês', int(tourism.booked)],
+            ['Cancelaram', int(tourism.cancelled), tourism.cancelled > 0 ? 'down' : undefined],
+            tourism.heldByCancellations > 0 && [
+              'Vagas paradas (cancelamento em cima da hora)',
+              int(tourism.heldByCancellations),
+              'down',
+            ],
+            ['Chegaram com reserva', `${int(tourism.servedBooked)} atendidos de ${int(tourism.arrived)}`],
+            tourism.overbooked > 0 && [
+              'Sem vaga (overbooking)',
+              `${int(tourism.overbooked)} · compensação ${money(tourism.compensation)}`,
+              'down',
+            ],
+            ['Sem reserva', `${int(tourism.servedWalkIns)} atendidos de ${int(tourism.walkIns)}`],
+            tourism.refunds > 0 && ['Sinal devolvido', money(-tourism.refunds)],
+            tourism.keptDeposits > 0 && ['Sinal que ficou (cancelamentos)', money(tourism.keptDeposits), 'up'],
+            [
+              'Reservas para o próximo mês',
+              `${int(tourism.newBookings)} de ${int(tourism.requests)} pedidas · sinal ${money(tourism.newDeposits)}`,
+              'strong',
+            ],
+            [
+              'Regras das reservas',
+              `${tourism.policy === 'flexivel' ? 'flexível' : 'rígida'} · overbooking ${Math.round(tourism.overbooking * 100)}%`,
+            ],
           ]}
         />
       )}
