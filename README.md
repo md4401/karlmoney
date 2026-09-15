@@ -2,7 +2,7 @@
 
 Jogo web de educação empreendedora. De 2 a 30 equipes administram um negócio por 2 a 48 meses (durações
 rápida, média, longa ou personalizada), cada uma com 1 a 5 celulares. O organizador escolhe o modo de jogo
-(Clássico, Alimentação, Tecnologia ou Crime, cada um com negócios, eventos e regras próprios), liga um timer opcional em cada mês
+(Clássico, Alimentação, Tecnologia, Crime ou Online, cada um com negócios, eventos e regras próprios), liga um timer opcional em cada mês
 e controla a partida pelo próprio celular. O ritmo se ajusta à duração (rápidas mais fáceis, reta final das
 longas mais difícil) e o ranking mostra valuation, lucro, caixa, reputação e pontos. Dá para jogar sozinho contra
 bots (fácil, médio ou difícil) ou completar uma partida de pessoas com bots. Eventos com duração, sorte e azar por equipe, seguro e dilemas mensais,
@@ -19,7 +19,7 @@ notícias do mês e formulário de decisões) e explicação passo a passo para 
 - **Banco:** Supabase (`supabase/migrations`). Tabelas com RLS; escrita só por funções que conferem
   o token do organizador ou da equipe. Celulares conectados de cada equipe via Realtime Presence.
 - **Motor do jogo:** TypeScript puro em `src/engine`. Roda no celular do organizador ao fechar o mês.
-  Números do jogo em `config.ts`; eventos em `events.ts`; sorte e azar em `luck.ts`; dilemas em `dilemmas.ts`; modos de jogo em `modes.ts`; bots em `bots.ts`.
+  Números do jogo em `config.ts`; eventos em `events.ts`; sorte e azar em `luck.ts`; dilemas em `dilemmas.ts`; modos de jogo em `modes.ts`, com as etapas próprias de cada modo em `sectors/`; bots em `bots.ts`.
 - **Bolsa:** `src/lib/market.ts` gera códigos das ações, cotações (valuation ÷ 10 mil ações) e o índice;
   `src/components/Market.tsx` desenha letreiro, gráficos e altas/baixas; `src/components/Intro.tsx` é a
   explicação passo a passo.
@@ -31,7 +31,7 @@ npm install
 npm run dev          # site local em http://localhost:5173
 npm test             # testes do motor e da planilha
 npm run balance      # simulação de balanceamento (outro modo: npm run balance -- crime)
-npm run bots         # partidas só de bots para comparar os níveis
+npm run bots         # partidas só de bots para comparar os níveis (um modo: npm run bots -- online)
 npm run e2e -- 30    # partida completa com 30 equipes no Supabase real
 npm run build        # checagem de tipos + build de produção
 ```

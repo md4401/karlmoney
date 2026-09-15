@@ -138,6 +138,13 @@ export function churnRate(
   return clamp(biz.churn * TECH.qualityChurn[quality] * price * loyalty * churnMod, TECH.minChurn, TECH.maxChurn)
 }
 
+/** Quanto o marketing multiplica a procura. No online, `organic` é a parte que aparece sem marketing. */
+export function marketingAttraction(online: boolean, mktEffective: number, efficiency = 1, organic = 0.3): number {
+  return online
+    ? organic + 0.6 * Math.log(1 + mktEffective / 1500) * efficiency
+    : 1 + 0.35 * Math.log(1 + mktEffective / 2000) * efficiency
+}
+
 export function spaceCost(biz: BusinessConfig, loc: LocationConfig): number {
   return biz.space.kind === 'fixed' ? biz.space.amount : Math.round(loc.rent * biz.space.mult)
 }

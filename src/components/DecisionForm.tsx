@@ -86,10 +86,32 @@ export function DecisionForm({
   const biz = BUSINESSES[decision.business]
   const mode = modeConfig(ctx.settings.mode)
   const crime = mode.mechanics.crime === true
+  const online = mode.mechanics.adAuction === true
   const currentFront = team?.front ?? 'nenhuma'
   const rivals = others.filter((t) => t.location === decision.location).length
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
   const numbers = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
+  const customers = team?.customers ?? 0
+  const onlineHint = online
+    ? [
+        customers > 0
+          ? `Devem voltar cerca de ${int(preview.returningCustomers)} dos ${int(customers)} clientes atendidos no mês passado, sem anúncio. Eles também precisam de capacidade${
+              biz.hasStock ? ' e estoque' : ''
+            }.`
+          : 'Todos os clientes deste mês são novos. A partir do próximo, parte dos atendidos volta a comprar sem anúncio.',
+        lastResult?.online &&
+          (lastResult.decision.marketing > 0 && lastResult.online.newCustomers > 0
+            ? `No mês passado vieram ${int(lastResult.online.newCustomers)} clientes novos, e o anúncio custou ${money2(
+                lastResult.online.costPerCustomer,
+              )} por cliente novo.`
+            : `No mês passado vieram ${int(lastResult.online.newCustomers)} clientes novos.`),
+        `A plataforma fica com ${percent(preview.platformFeeRate)} das vendas${
+          biz.adRevenue ? `, e cada membro rende ${money2(biz.adRevenue)} de anúncios ao canal` : ''
+        }.`,
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : ''
 
   useEffect(() => {
     if (!saved || sameTime(saved.at, baseAt)) return
@@ -224,6 +246,16 @@ export function DecisionForm({
                         <b>{percent(b.churn)}</b>
                       </>
                     )}
+                    {online && (
+                      <>
+                        <span>Taxa da plataforma</span>
+                        <b>{percent(b.platformFee ?? 0)}</b>
+                        <span>Clientes que voltam</span>
+                        <b>{percent(b.repeatRate ?? 0)}</b>
+                        <span>Procura sem anúncio</span>
+                        <b>{level(b.organicReach ?? 0.3, 0.25, 0.5)}</b>
+                      </>
+                    )}
                   </span>
                 </button>
               )
@@ -295,6 +327,7 @@ export function DecisionForm({
               ? ` · assinantes ${int(lastResult.tech.subscribers)} (cancelaram ${int(lastResult.tech.cancelled)})`
               : ''}
             {lastResult.crime ? ` · atenção ${lastResult.crime.heat}${lastResult.crime.raid ? ' · teve batida' : ''}` : ''}
+            {lastResult.online ? ` · voltaram ${int(lastResult.online.returning)}` : ''}
           </p>
         )}
         <div className="fields">
@@ -344,14 +377,29 @@ export function DecisionForm({
             />
           )}
           <NumberField
-            label="Marketing"
+            label={online ? 'Anúncios' : 'Marketing'}
             prefix="R$"
             step={500}
             value={draft.marketing}
             onChange={(marketing) => update({ marketing })}
+            hint={
+              !online
+                ? undefined
+                : lastResult?.online
+                  ? `No mês passado os anúncios custaram ×${decimal(lastResult.online.adIndex)} do normal: as empresas gastaram ${money(
+                      lastResult.online.adSpend,
+                    )} em média.`
+                  : 'Os anúncios ficam mais caros quando as empresas gastam mais com eles, em média.'
+            }
           />
         </div>
       </Panel>
+
+      {online && (
+        <Panel title="Clientes e anúncios">
+          <p className="hint">{onlineHint}</p>
+        </Panel>
+      )}
 
       {crime && (
         <Panel title="Polícia" right={<span className="hint">Atenção {int(preview.heat)}/100</span>}>
@@ -567,7 +615,7 @@ export function DecisionForm({
           ) : (
             <Line label="Custo por cliente atendido" value={money2(preview.variableCostPerUnit)} />
           )}
-          <Line label="Marketing" value={money(-preview.marketing)} />
+          <Line label={online ? 'Anúncios' : 'Marketing'} value={money(-preview.marketing)} />
           {preview.interest + preview.amortization > 0 && (
             <Line label="Parcelas e juros" value={money(-(preview.interest + preview.amortization))} />
           )}
@@ -595,7 +643,8 @@ export function DecisionForm({
           <p className="hint">
             Os valores já consideram os eventos do mês. Sobre a receita: impostos de {percent(preview.taxRate)}
             {biz.hasStock ? '' : ' + custo por cliente atendido'}
-            {preview.appShare > 0 ? ` + taxa de ${percent(preview.appFeeRate)} sobre as vendas feitas pelos apps` : ''}.
+            {preview.appShare > 0 ? ` + taxa de ${percent(preview.appFeeRate)} sobre as vendas feitas pelos apps` : ''}
+            {preview.platformFeeRate > 0 ? ` + taxa da plataforma de ${percent(preview.platformFeeRate)}` : ''}.
           </p>
         )}
         {preview.cashAfterSpend < 0 && (

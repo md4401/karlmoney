@@ -29,6 +29,8 @@ const APPS = MODES[MODE].mechanics.deliveryApps === true
 const CRIME_MODE = MODES[MODE].mechanics.crime === true
 const crimeDecision = (round: number): Partial<Decision> =>
   CRIME_MODE ? { launder: 1_000_000, security: 2000, front: round >= 2 ? 'lavajato' : 'nenhuma' } : {}
+/** Online: há uma estratégia sem anúncios. */
+const ADS = MODES[MODE].mechanics.adAuction === true
 console.log(`\nModo: ${MODES[MODE].label}`)
 
 interface Strategy {
@@ -56,6 +58,15 @@ const STRATEGIES: Strategy[] = [
         {
           name: 'só balcão',
           base: (b: BusinessId) => ({ price: BUSINESSES[b].refPrice, quality: 'padrao' as const, marketing: 3000, apps: false }),
+          sizing: 1.05,
+        },
+      ]
+    : []),
+  ...(ADS
+    ? [
+        {
+          name: 'sem anúncios',
+          base: (b: BusinessId) => ({ price: BUSINESSES[b].refPrice, quality: 'padrao' as const, marketing: 0 }),
           sizing: 1.05,
         },
       ]

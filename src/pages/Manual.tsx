@@ -26,6 +26,7 @@ import {
   MAX_TEAMS,
   MIN_TEAMS,
   MKT_CARRYOVER,
+  ONLINE,
   PRICE_RATIO_MAX,
   PRICE_RATIO_MIN,
   QUALITY,
@@ -76,6 +77,11 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   contrabando: ['Mercadoria procurada no porto e na fronteira', 'Estoque caro e atenção alta'],
   agiotagem: ['Sem estoque e com cliente que volta', 'Calotes custam caro'],
   desmanche: ['Cada carro vale muito', 'Poucos carros por funcionário'],
+  loja_virtual: ['Margem boa e clientes que voltam', 'Quase todo cliente novo vem de anúncio'],
+  marketplace: ['A plataforma traz compradores sem anúncio', 'Taxa alta e cliente que compara preço'],
+  curso_online: ['Sem estoque e com margem alta', 'Começa devagar e pouca gente compra de novo'],
+  canal_videos: ['Membros ficam e ainda rendem anúncios', 'Começa pequeno e a plataforma fica com 30%'],
+  dropshipping: ['Investimento baixo e sem estoque', 'Margem apertada; entrega demorada tira avaliação'],
 }
 
 const BOT_DETAILS: Record<BotLevel, string> = {
@@ -84,7 +90,7 @@ const BOT_DETAILS: Record<BotLevel, string> = {
   medio:
     'Escolhe um bom local para o negócio que sorteou e se planeja pela procura do mês anterior (com 5% de folga e os eventos das notícias), com preço de referência e marketing fixo. Usa os apps de entrega e compra fachada no Crime; pega empréstimo para não fechar o mês no vermelho.',
   dificil:
-    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças e ataques.',
+    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques e o gasto com anúncios que mais compensa.',
 }
 
 const TOC: [string, string][] = [
@@ -176,6 +182,64 @@ ataque: ${money(CRIME.attackCost)}; contra cada rival do mesmo local, chance de 
         Atenção por mês de cada negócio:{' '}
         {MODES.crime.businesses.map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].heat ?? 0}`).join(' · ')}
         . Trocar de fachada vende a antiga pela metade do preço.
+      </p>
+    </>
+  )
+}
+
+/** Números das regras especiais do modo Online. */
+function OnlineNumbers() {
+  return (
+    <>
+      <div className="formula">
+        {`preço dos anúncios = √(gasto médio das empresas com anúncios ÷ ${int(ONLINE.refAdSpend)}) × eventos   (de ×${num(
+          ONLINE.minAdIndex,
+        )} a ×${num(ONLINE.maxAdIndex)})
+anúncios na procura = procura sem anúncio do negócio + 0,6 × ln(1 + anúncio efetivo ÷ preço dos anúncios ÷ 1.500) × eventos
+  anúncio efetivo = anúncios do mês + ${pct(MKT_CARRYOVER)} do efetivo do mês anterior
+loja virtual, loja em marketplace e revenda sem estoque disputam os mesmos compradores
+clientes que voltam = atendidos do mês anterior × volta do negócio × (0,8 + avaliação ÷ 250) × qualidade (até ${pct(
+          ONLINE.maxReturnRate,
+        )})
+  qualidade: econômica ×${num(ONLINE.qualityReturn.economica)} · padrão ×1 · premium ×${num(ONLINE.qualityReturn.premium)}
+  entram na procura sem disputar com a concorrência, mas precisam de capacidade e estoque
+taxa da plataforma = parte da receita (eventos podem mudar)
+revenda sem estoque: avaliação ${ONLINE.slowDeliveryRating} por mês pela entrega demorada (no premium, não perde)
+anúncio por cliente novo = anúncios do mês ÷ (atendidos − clientes que voltaram)`}
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Negócio</th>
+              <th>Taxa da plataforma</th>
+              <th>Clientes que voltam</th>
+              <th>Procura sem anúncio</th>
+              <th>Receita de anúncios</th>
+            </tr>
+          </thead>
+          <tbody>
+            {MODES.online.businesses.map((id) => {
+              const b = BUSINESSES[id]
+              return (
+                <tr key={id}>
+                  <td className="left">
+                    <strong>{b.label}</strong>
+                  </td>
+                  <td>{pct(b.platformFee ?? 0)}</td>
+                  <td>{pct(b.repeatRate ?? 0)}</td>
+                  <td>{num(b.organicReach ?? 0.3)}</td>
+                  <td>{b.adRevenue ? `${money2(b.adRevenue)} por membro` : '—'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Na loja em marketplace o cliente compara preços: a sensibilidade a preço é{' '}
+        {num(BUSINESSES.marketplace.priceSensitivity ?? 1)}× a do local. Sem anúncio, os negócios online do Clássico e da
+        Tecnologia têm 0,3 de procura; no modo Online, vale a coluna acima.
       </p>
     </>
   )
@@ -346,6 +410,7 @@ export default function Manual() {
                 {id === 'alimentacao' && <FoodNumbers />}
                 {id === 'tecnologia' && <TechNumbers />}
                 {id === 'crime' && <CrimeNumbers />}
+                {id === 'online' && <OnlineNumbers />}
               </div>
             )
           })}
@@ -642,7 +707,8 @@ export default function Manual() {
             <li>
               <strong>Marketing.</strong> Aumenta a procura, com retorno cada vez menor. {pct(MKT_CARRYOVER)} do efeito
               continua no mês seguinte. No online, sem marketing só 30% da procura aparece. Mais marketing também aumenta
-              a chance de um post viral.
+              a chance de um post viral. No modo Online, marketing é anúncio: fica mais caro quando todas as empresas
+              anunciam, e a procura sem anúncio depende do negócio.
             </li>
             <li>
               <strong>Trocar de local</strong> (mês 2 em diante). Cobra uma taxa: {money(BUSINESSES.cafeteria.relocationFee)}{' '}
@@ -1127,10 +1193,12 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
        × 0 enquanto o produto está em desenvolvimento (Tecnologia)
 atratividade = preço × qualidade × marketing × reputação
 
-preço       = (preço ÷ referência) ^ (−sensibilidade a preço do local × eventos × ritmo)
+preço       = (preço ÷ referência) ^ (−sensibilidade a preço do local × negócio × eventos × ritmo)
+              negócio: loja em marketplace ×${num(BUSINESSES.marketplace.priceSensitivity ?? 1)}, os outros ×1
 qualidade   = 1 + (atração − 1) × exigência de qualidade do local
 marketing   = físico: 1 + 0,35 × ln(1 + marketing efetivo ÷ 2.000) × eventos
               online: 0,3 + 0,6 × ln(1 + marketing efetivo ÷ 1.500) × eventos
+              modo Online: procura sem anúncio do negócio no lugar de 0,3, e marketing efetivo ÷ preço dos anúncios
               marketing efetivo = marketing do mês + ${pct(MKT_CARRYOVER)} do efetivo do mês anterior
 reputação   = 1 + (reputação − 50) ÷ 100 × fidelidade do local × peso do modo (Alimentação ×2)   (mínimo 0,3)`}
           </div>
@@ -1147,7 +1215,8 @@ reputação   = 1 + (reputação − 50) ÷ 100 × fidelidade do local × peso d
               {pct(1 - CROSS_TYPE_FLOOR)}.
             </li>
             <li>
-              <strong>Online:</strong> só concorre com equipes do mesmo tipo de negócio.
+              <strong>Online:</strong> só concorre com equipes do mesmo tipo de negócio. No modo Online, loja virtual, loja
+              em marketplace e revenda sem estoque disputam os mesmos compradores.
             </li>
             <li>
               <strong>Tamanho da cidade:</strong> com mais de {CITY_BASE_TEAMS} equipes, a procura de todos cresce × √(equipes
@@ -1160,17 +1229,20 @@ reputação   = 1 + (reputação − 50) ÷ 100 × fidelidade do local × peso d
             {`capacidade = funcionários (−1 se alguém ficou doente) × atendimento por funcionário × qualidade
              × dilema (aumento aceito +5% · greve −30%)
 atendidos  = menor valor entre procura, capacidade e estoque disponível
-             (assinaturas: procura = assinantes que continuam + novos)`}
+             (assinaturas: procura = assinantes que continuam + novos)
+             (modo Online: procura = clientes que voltam + novos)`}
           </div>
 
           <h3>4. Resultado do mês</h3>
           <div className="formula">
             {`receita = atendidos × preço (−30% na promoção)
 lucro   = receita + receita extra − impostos (${pct(TAX_RATE)} ± eventos) − espaço − salários − mercadoria
-          − marketing − juros − troca de local − seguro − imprevistos e dilema − taxa dos apps (Alimentação)`}
+          − marketing − juros − troca de local − seguro − imprevistos e dilema − taxa dos apps (Alimentação)
+          − taxa da plataforma (Online)`}
           </div>
           <p>
-            Receita extra vem do pedido grande entregue e de clientes corporativos. Mercadoria: negócios com estoque pagam
+            Receita extra vem do pedido grande entregue, de clientes corporativos e, no canal de vídeos, dos anúncios.
+            Mercadoria: negócios com estoque pagam
             o que compraram; os sem estoque pagam o custo por cliente atendido. Qualidade e eventos multiplicam esse custo. Na reta final das partidas longas, salários e aluguel sobem (veja{' '}
             <a href="#ritmo">Ritmo pela duração</a>).
           </p>

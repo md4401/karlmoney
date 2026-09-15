@@ -1,6 +1,6 @@
 /**
  * Partidas só de bots em cada modo, para comparar os níveis de dificuldade.
- * Uso: npm run bots
+ * Uso: npm run bots [-- modo]
  */
 import { BOT_LEVELS, BOT_LEVEL_IDS, botDecisionsFor } from '../src/engine/bots'
 import { DEFAULT_SETTINGS, FIRST_DILEMMA_ROUND } from '../src/engine/config'
@@ -14,6 +14,9 @@ import type { BotLevel, GameState, ModeId, TeamRef } from '../src/engine/types'
 
 const TEAMS = 30
 const SEEDS = ['a', 'b', 'c', 'd']
+/** Só um modo (opcional). */
+const ONLY = process.argv[2] as ModeId | undefined
+if (ONLY && !MODE_IDS.includes(ONLY)) throw new Error(`Modo desconhecido: ${ONLY}. Use um destes: ${MODE_IDS.join(', ')}`)
 
 /** 30 bots (10 de cada nível), com eventos, dilemas, sorte e azar. */
 function play(mode: ModeId, rounds: number, seed: string): GameState {
@@ -35,7 +38,7 @@ function play(mode: ModeId, rounds: number, seed: string): GameState {
 
 const rows: Record<string, string | number>[] = []
 for (const rounds of [3, 6, 12]) {
-  for (const mode of MODE_IDS) {
+  for (const mode of MODE_IDS.filter((m) => !ONLY || m === ONLY)) {
     const totals = Object.fromEntries(BOT_LEVEL_IDS.map((l) => [l, { points: 0, n: 0, wins: 0, losers: 0 }])) as Record<
       BotLevel,
       { points: number; n: number; wins: number; losers: number }

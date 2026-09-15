@@ -73,6 +73,12 @@ const HEADER = [
   'Propina denunciada',
   'Seguranças',
   'Ataque (vitórias/derrotas)',
+  'Clientes novos',
+  'Clientes que voltaram',
+  'Anúncio por cliente novo',
+  'Preço dos anúncios',
+  'Taxa da plataforma',
+  'Receita de anúncios',
 ]
 
 function cell(value: string | number): string {
@@ -157,6 +163,12 @@ export function buildCsv(state: GameState): string {
           r.crime ? (r.crime.bribeReported ? 'sim' : 'não') : '',
           r.crime?.security ?? '',
           r.crime?.attack && !r.crime.attack.noRivals ? `${r.crime.attack.wins}/${r.crime.attack.losses}` : '',
+          r.online?.newCustomers ?? '',
+          r.online?.returning ?? '',
+          r.online?.costPerCustomer ?? '',
+          r.online ? Math.round(r.online.adIndex * 100) / 100 : '',
+          r.online?.platformFee ?? '',
+          r.online?.adRevenue ?? '',
         ]
           .map(cell)
           .join(';'),

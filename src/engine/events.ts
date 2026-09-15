@@ -45,6 +45,12 @@ export interface GameEvent {
   launderFeeAdd?: number
   /** Crime: efeito dos ataques na procura. */
   warMult?: number
+  /** Online: preço dos anúncios. */
+  adPriceMult?: number
+  /** Online: soma na taxa da plataforma (0,04 = +4 p.p.). */
+  platformFeeAdd?: number
+  /** Online: receita de anúncios do canal de vídeos. */
+  adRevenueMult?: number
 }
 
 export const EVENTS: Record<EventId, GameEvent> = {
@@ -476,6 +482,108 @@ export const EVENTS: Record<EventId, GameEvent> = {
     effects: 'Agiotagem: custo por empréstimo (calotes) +40%',
     costBusiness: { agiotagem: 1.4 },
   },
+  // Online
+  anuncios_caros: {
+    id: 'anuncios_caros',
+    label: 'Eleições disputam os anúncios',
+    duration: 1,
+    effects: 'Anúncios 40% mais caros',
+    adPriceMult: 1.4,
+  },
+  black_friday_online: {
+    id: 'black_friday_online',
+    label: 'Black Friday',
+    duration: 1,
+    effects:
+      'Procura: loja virtual, loja em marketplace e revenda +40% · clientes 20% mais sensíveis a preço · anúncios 30% mais caros',
+    demandBusiness: { loja_virtual: 1.4, marketplace: 1.4, dropshipping: 1.4 },
+    elasticityMult: 1.2,
+    adPriceMult: 1.3,
+  },
+  taxa_plataformas: {
+    id: 'taxa_plataformas',
+    label: 'Plataformas sobem as taxas',
+    duration: 2,
+    effects: 'Taxa da plataforma +4 pontos (ex.: 14% vira 18%)',
+    platformFeeAdd: 0.04,
+  },
+  frete_gratis_marketplace: {
+    id: 'frete_gratis_marketplace',
+    label: 'Frete grátis nos marketplaces',
+    duration: 1,
+    effects: 'Procura: loja em marketplace +35% · loja virtual −10%',
+    demandBusiness: { marketplace: 1.35, loja_virtual: 0.9 },
+  },
+  greve_correios: {
+    id: 'greve_correios',
+    label: 'Greve dos Correios',
+    duration: 1,
+    effects: 'Procura: loja virtual, loja em marketplace e revenda −20% · revenda sem estoque: avaliação −4',
+    demandBusiness: { loja_virtual: 0.8, marketplace: 0.8, dropshipping: 0.8 },
+    reputation: { businesses: ['dropshipping'], byQuality: { economica: -4, padrao: -4, premium: -4 } },
+  },
+  taxa_importados: {
+    id: 'taxa_importados',
+    label: 'Taxa sobre compras internacionais',
+    duration: 3,
+    effects: 'Revenda sem estoque: custo por pedido +25% e procura −10%',
+    costBusiness: { dropshipping: 1.25 },
+    demandBusiness: { dropshipping: 0.9 },
+  },
+  videos_curtos: {
+    id: 'videos_curtos',
+    label: 'Febre dos vídeos curtos',
+    duration: 2,
+    effects: 'Canal de vídeos: procura +30% e valuation +20%',
+    demandBusiness: { canal_videos: 1.3 },
+    valuationMult: { canal_videos: 1.2 },
+  },
+  anunciantes_cortam: {
+    id: 'anunciantes_cortam',
+    label: 'Anunciantes cortam verbas',
+    duration: 2,
+    effects: 'Canal de vídeos: receita de anúncios −40% · anúncios 15% mais baratos para todos',
+    adRevenueMult: 0.6,
+    adPriceMult: 0.85,
+  },
+  ia_ensina: {
+    id: 'ia_ensina',
+    label: 'Inteligência artificial ensina de graça',
+    duration: 2,
+    effects: 'Curso online: procura −20% · avaliação +2 no premium',
+    demandBusiness: { curso_online: 0.8 },
+    reputation: { businesses: ['curso_online'], byQuality: { premium: 2 } },
+  },
+  ano_novo_estudos: {
+    id: 'ano_novo_estudos',
+    label: 'Promessa de ano novo: estudar mais',
+    duration: 1,
+    effects: 'Curso online: procura +40%',
+    demandBusiness: { curso_online: 1.4 },
+  },
+  golpes_internet: {
+    id: 'golpes_internet',
+    label: 'Onda de golpes na internet',
+    duration: 1,
+    effects: 'Procura de todos −10% · avaliação: econômica −4, premium +2',
+    demandAll: 0.9,
+    reputation: { byQuality: { economica: -4, premium: 2 } },
+  },
+  dolar_online: {
+    id: 'dolar_online',
+    label: 'Dólar dispara',
+    duration: 2,
+    effects: 'Custo do produto: revenda sem estoque +25% · loja virtual e loja em marketplace +15%',
+    costBusiness: { dropshipping: 1.25, loja_virtual: 1.15, marketplace: 1.15 },
+  },
+  algoritmo_online: {
+    id: 'algoritmo_online',
+    label: 'Mudança no algoritmo das redes',
+    duration: 2,
+    effects: 'Anúncios rendem 30% menos · canal de vídeos: procura −15%',
+    marketingMult: 0.7,
+    demandBusiness: { canal_videos: 0.85 },
+  },
 }
 
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[]
@@ -553,6 +661,10 @@ export interface Modifiers {
   bribeEffect: number
   launderFeeAdd: number
   war: number
+  /** Online: preço dos anúncios, soma na taxa da plataforma e receita de anúncios. */
+  adPrice: number
+  platformFeeAdd: number
+  adRevenue: number
 }
 
 /** Junta os efeitos dos eventos ativos para uma equipe, já com a intensidade da partida. */
@@ -585,6 +697,9 @@ export function modifiersFor(
     bribeEffect: 1,
     launderFeeAdd: 0,
     war: 1,
+    adPrice: 1,
+    platformFeeAdd: 0,
+    adRevenue: 1,
   }
   for (const ev of events) {
     mods.demand *= scale(ev.demandAll) * scale(ev.demandBusiness?.[business]) * scale(ev.demandLocation?.[location])
@@ -605,6 +720,9 @@ export function modifiersFor(
     mods.bribeEffect *= scale(ev.bribeEffectMult)
     mods.launderFeeAdd += (ev.launderFeeAdd ?? 0) * k
     mods.war *= scale(ev.warMult)
+    mods.adPrice *= scale(ev.adPriceMult)
+    mods.platformFeeAdd += (ev.platformFeeAdd ?? 0) * k
+    mods.adRevenue *= scale(ev.adRevenueMult)
     if (ev.reputation && (!ev.reputation.businesses || ev.reputation.businesses.includes(business))) {
       mods.reputation += Math.round((ev.reputation.byQuality[quality] ?? 0) * k)
     }

@@ -20,6 +20,7 @@ import { activeEvents, modifiersFor } from './events'
 import type { MonthContext } from './game'
 import { MODES } from './modes'
 import { paceFor } from './pace'
+import { platformFeeRate, returningCustomers } from './sectors/online'
 import {
   bribeHeat,
   bribeRisk,
@@ -99,6 +100,9 @@ export interface MonthPreview {
   bribeHeat: number
   /** Crime: propina, seguranças e ataque. */
   crimeCosts: number
+  /** Online: parte das vendas que fica com a plataforma e clientes do mês anterior que devem voltar. */
+  platformFeeRate: number
+  returningCustomers: number
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -227,5 +231,9 @@ export function previewMonth(
     bribeRisk: bribeRisk(decision.bribe, mods.bribeRisk),
     bribeHeat: bribeHeat(decision.bribe, mods.bribeEffect),
     crimeCosts,
+    platformFeeRate: MODES[ctx.settings.mode].mechanics.adAuction ? platformFeeRate(biz, mods.platformFeeAdd) : 0,
+    returningCustomers: MODES[ctx.settings.mode].mechanics.adAuction
+      ? returningCustomers(biz, team, decision.quality)
+      : 0,
   }
 }

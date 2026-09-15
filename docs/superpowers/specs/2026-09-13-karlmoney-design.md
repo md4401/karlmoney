@@ -770,3 +770,68 @@ Pontos médios no fim da partida:
 - O fácil termina com prejuízo acumulado em 23% a 70% das partidas.
 - No Clássico de 6 meses, médio e difícil ficam perto (59 e 60). Antes do ajuste, o difícil abria food truck demais
   (capacidade máxima de 4 funcionários) e ficava atrás do médio.
+
+## 14. Versão 8 — modos Online a Economia completa
+
+Pedido: criar os modos d a l da lista de ideias (Online, Matéria-prima, Indústria, Varejo, Serviços, Turismo e lazer,
+Transporte e logística, Construção e imóveis e Economia completa). A resposta foi "Começe", então valeram todas as
+recomendações:
+- um modo por vez, na ordem da lista, publicado quando estiver pronto e testado; Economia completa por último;
+- nos modos com datas, o organizador escolhe o mês de início (padrão: o mês atual);
+- Matéria-prima: cotação no começo do mês com previsão que pode errar, preço que cai até 15% quando todos vendem muito
+  e venda antecipada;
+- Turismo e lazer: reservas com sinal, cancelamentos, política de cancelamento e overbooking;
+- Construção e imóveis: financiamento próprio de até 70% do custo, com parcelas que passam do fim da partida;
+- Economia completa: mercado automático entre equipes, com fornecedor e comprador de fora, e três cadeias (alimentos,
+  roupas e móveis).
+
+### 14.1 Etapas do fechamento por modo
+O fechamento do mês ganhou pontos de encaixe para os modos novos (`src/engine/sector.ts`). Nenhum número dos modos
+anteriores mudou: 48 partidas gravadas antes e depois (bots e decisões sorteadas nos 4 modos) deram o mesmo resultado.
+- `prepare`: ajusta cada equipe preparada (procura base e atratividade).
+- `market`: calcula o mercado do mês com todas as equipes (ex.: preço dos anúncios).
+- `group`: junta negócios diferentes na mesma disputa por clientes.
+- `settle`: troca ou ajusta a operação do mês (a operação geral é `operate`, em `src/engine/operation.ts`) e, depois do
+  caixa, devolve reputação, patrimônio, estado da equipe e seção do resultado.
+- Cada modo novo fica em `src/engine/sectors/<modo>.ts`; `sectorRules(modo)` escolhe as etapas.
+
+### 14.2 Online
+- **Negócios:** loja virtual, loja em marketplace, curso online, canal de vídeos e revenda sem estoque, todos no local
+  "Online". Bolsa Digital, Índice Digital (IDG); a reputação se chama avaliação e aparece também em estrelas.
+- **Mesmo mercado do país:** loja virtual, loja em marketplace e revenda sem estoque disputam os mesmos compradores
+  (`market: 'produtos'`). Curso e canal têm clientes próprios.
+- **Leilão de anúncios:** preço dos anúncios = √(gasto médio das empresas com anúncios ÷ 3.000) × eventos, de ×0,6 a
+  ×2,5. O anúncio efetivo é dividido por esse preço.
+  - Procura sem anúncio de cada negócio (`organicReach`, no lugar dos 0,3 do online): loja virtual 0,2, marketplace
+    0,8, curso 0,3, canal 0,5 e revenda 0,2.
+- **Clientes que voltam:** atendidos do mês anterior × volta do negócio × (0,8 + avaliação ÷ 250) × qualidade
+  (econômica ×0,85, premium ×1,15), até 85%.
+  - Entram na procura sem disputar a concorrência, mas precisam de capacidade e estoque.
+  - Volta de cada negócio: loja virtual 25%, marketplace 10%, curso 10%, canal 60% e revenda 8%.
+  - O relatório mostra clientes novos, os que voltaram e quanto o anúncio custou por cliente novo.
+- **Taxa da plataforma** sobre a receita: loja virtual 5%, marketplace 14%, curso 10%, canal 30% e revenda 8%.
+- **Outros:**
+  - o canal ganha R$ 3 de anúncios por membro atendido (entra na receita extra);
+  - na loja em marketplace o cliente é 1,3× mais sensível a preço;
+  - a revenda sem estoque perde 2 de avaliação por mês pela entrega demorada (no premium, não perde).
+- **Telas:**
+  - nos cartões dos negócios, taxa da plataforma, clientes que voltam e procura sem anúncio;
+  - o campo Marketing vira "Anúncios", com o preço dos anúncios e o gasto médio do mês anterior;
+  - painel "Clientes e anúncios" com os clientes que devem voltar e o custo do anúncio por cliente novo;
+  - seção "Clientes e anúncios" no relatório e colunas novas na planilha.
+- **Eventos:** 13 novos (eleições disputam os anúncios, Black Friday, plataformas sobem as taxas, frete grátis nos
+  marketplaces, greve dos Correios, taxa sobre compras internacionais, febre dos vídeos curtos, anunciantes cortam verbas,
+  inteligência artificial ensina de graça, promessa de ano novo, golpes na internet, dólar e algoritmo das redes) e 6 do
+  Clássico.
+- **Bots:** o difícil testa gastos com anúncios de R$ 0 a R$ 12.000 com o motor do jogo e fica com o que deixa mais
+  dinheiro, contando os clientes que voltam nos meses que faltam.
+- **Balanceamento** (30 equipes, 6 sorteios, gestão equilibrada com R$ 3.000 de anúncios, pontos médios):
+  - com sorte e azar, 6 meses: loja virtual 87, loja em marketplace 87, curso 74, canal 66 e revenda 49;
+  - 3 meses: marketplace 91, loja virtual 84, curso 74, revenda 58 e canal 51;
+  - 24 a 48 meses: o canal lidera (95 a 97), como a startup no Clássico, porque os membros se acumulam;
+  - sozinho, 6 meses: sem anúncios a loja virtual lucra R$ 6 mil (R$ 102 mil com R$ 3.000 por mês); o marketplace, que
+    traz compradores sem anúncio, lucra R$ 55 mil (R$ 114 mil com anúncios); gastar R$ 15.000 por mês rende menos que
+    R$ 3.000 em todos os negócios;
+  - a revenda sem estoque é a mais fraca, como o food truck: margem apertada e avaliação caindo, mas o investimento
+    inicial é o menor (R$ 3.000);
+  - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 42, 35 e 30; médio 50, 53 e 57; difícil 74, 77 e 74.

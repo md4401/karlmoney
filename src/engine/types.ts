@@ -25,6 +25,12 @@ export type BusinessId =
   | 'contrabando'
   | 'agiotagem'
   | 'desmanche'
+  // Online
+  | 'loja_virtual'
+  | 'marketplace'
+  | 'curso_online'
+  | 'canal_videos'
+  | 'dropshipping'
 
 export type LocationId =
   | 'shopping'
@@ -107,6 +113,20 @@ export type EventId =
   | 'informante'
   | 'moda_carros'
   | 'calote'
+  // Online
+  | 'anuncios_caros'
+  | 'black_friday_online'
+  | 'taxa_plataformas'
+  | 'frete_gratis_marketplace'
+  | 'greve_correios'
+  | 'taxa_importados'
+  | 'videos_curtos'
+  | 'anunciantes_cortam'
+  | 'ia_ensina'
+  | 'ano_novo_estudos'
+  | 'golpes_internet'
+  | 'dolar_online'
+  | 'algoritmo_online'
 
 export type EventChoice = EventId | 'none'
 
@@ -127,7 +147,7 @@ export type LuckId =
   | 'multa'
 
 /** Modo de jogo: muda os negócios, os locais, os eventos e algumas regras. */
-export type ModeId = 'classico' | 'alimentacao' | 'tecnologia' | 'crime'
+export type ModeId = 'classico' | 'alimentacao' | 'tecnologia' | 'crime' | 'online'
 
 /** Crime: empresa de fachada que lava o dinheiro sujo. */
 export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
@@ -229,6 +249,8 @@ export interface TeamState {
   heat?: number
   /** Crime: empresa de fachada. */
   front?: FrontId
+  /** Online: clientes atendidos no mês anterior (parte deles volta a comprar). */
+  customers?: number
 }
 
 export interface LuckOutcome {
@@ -307,6 +329,21 @@ export interface CrimeResult {
   lostDefense: number
 }
 
+/** Resultado do modo Online. */
+export interface OnlineResult {
+  /** Atendidos que voltaram sem anúncio e atendidos novos. */
+  returning: number
+  newCustomers: number
+  /** Gasto com anúncios ÷ clientes novos (0 sem anúncio ou sem cliente novo). */
+  costPerCustomer: number
+  /** Preço dos anúncios no mês (1 = normal) e gasto médio das empresas com anúncios. */
+  adIndex: number
+  adSpend: number
+  /** Taxa paga à plataforma e receita de anúncios (canal de vídeos). */
+  platformFee: number
+  adRevenue: number
+}
+
 export interface MonthResult {
   teamId: string
   name: string
@@ -353,6 +390,7 @@ export interface MonthResult {
   food?: FoodResult
   tech?: TechResult
   crime?: CrimeResult
+  online?: OnlineResult
 }
 
 export interface RankingRow {

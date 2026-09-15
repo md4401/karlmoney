@@ -523,6 +523,18 @@ async function modeGame(mode: ModeId) {
       'fachada comprada no mês 2 continua no mês 3',
     )
   }
+  if (info.mechanics.adAuction) {
+    check(
+      results.every(
+        (r) => r.online !== undefined && r.online.adIndex > 0 && r.online.returning + r.online.newCustomers === r.served,
+      ),
+      'todas as empresas têm clientes novos, clientes que voltaram e o preço dos anúncios do mês',
+    )
+    const fees = results.filter((r) => (r.online?.platformFee ?? 0) > 0)
+    check(fees.length > 0, `${fees.length} resultados pagaram a taxa da plataforma`)
+    const back = results.filter((r) => r.round > 1 && (r.online?.returning ?? 0) > 0)
+    check(back.length > 0, `${back.length} resultados com clientes que voltaram sem anúncio`)
+  }
   if (info.mechanics.subscriptions) {
     const [, second, third] = game.state.history
     const carried = Object.values(third.results).filter((r) => (r.tech?.subscribersStart ?? 0) > 0)

@@ -496,6 +496,16 @@ select option {
   border-image: repeating-linear-gradient(-45deg, #ffd400 0 14px, #14110a 14px 28px) 4;
 }
 
+.app[data-mode='online'] {
+  --accent: #b98cff;
+  --accent-soft: rgba(185, 140, 255, 0.12);
+}
+
+.app[data-mode='online'] .topbar,
+.app[data-mode='online'] .tape {
+  border-bottom-color: rgba(185, 140, 255, 0.4);
+}
+
 .heat-bar {
   height: 10px;
   margin-bottom: 8px;

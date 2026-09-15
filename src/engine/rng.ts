@@ -9,6 +9,23 @@ function hashSeed(seed: string): number {
   return (h ^ (h >>> 16)) >>> 0
 }
 
+/** O que o sorteio do fechamento precisa saber do mês. */
+export interface MonthSeed {
+  gameId: string
+  round: number
+  /** false desliga os sorteios. */
+  randomness?: boolean
+  /** Substitui os sorteios (usado nos testes). */
+  random?: (stream: string) => () => number
+}
+
+/** Sorteio de um fluxo do fechamento: a mesma partida, o mesmo mês e o mesmo fluxo dão sempre o mesmo resultado. */
+export function monthRandom(input: MonthSeed, stream: string): () => number {
+  if (input.random) return input.random(stream)
+  if (input.randomness === false) return () => 0.99
+  return seededRandom(`${input.gameId}:${input.round}:${stream}`)
+}
+
 /** Gerador determinístico (mulberry32) a partir de uma string. */
 export function seededRandom(seed: string): () => number {
   let a = hashSeed(seed)

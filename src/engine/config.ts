@@ -160,6 +160,19 @@ export const CRIME = {
   frontOrder: ['nenhuma', 'lavajato', 'bistro', 'cambio'] as FrontId[],
 }
 
+/** Modo Online: leilão de anúncios, clientes que voltam e taxa das plataformas. */
+export const ONLINE = {
+  /** Preço dos anúncios = √(gasto médio das empresas com anúncios ÷ referência) × eventos, de ×0,6 a ×2,5. */
+  refAdSpend: 3000,
+  minAdIndex: 0.6,
+  maxAdIndex: 2.5,
+  /** Clientes que voltam = atendidos do mês anterior × volta do negócio × (0,8 + avaliação ÷ 250) × qualidade. */
+  qualityReturn: { economica: 0.85, padrao: 1, premium: 1.15 } as Record<Quality, number>,
+  maxReturnRate: 0.85,
+  /** Revenda sem estoque: entrega demorada tira avaliação todo mês (menos no premium). */
+  slowDeliveryRating: -2,
+}
+
 export const FIRST_DILEMMA_ROUND = 2
 /** Reformas somadas aumentam a procura em no máximo 25%. */
 export const MAX_BONUS_ATTRACTION = 1.25
@@ -250,6 +263,20 @@ export interface BusinessConfig {
   launchBoost?: number
   /** Crime: atenção da polícia que o negócio atrai por mês (× movimento em relação à procura base). */
   heat?: number
+  /** Grupo de clientes: negócios do mesmo grupo e local disputam os mesmos clientes (padrão: o próprio negócio). */
+  market?: string
+  /** Multiplica a sensibilidade a preço do local (clientes que comparam preços). */
+  priceSensitivity?: number
+  /** Online: procura que aparece sem anúncio (no lugar dos 0,3 dos negócios online). */
+  organicReach?: number
+  /** Online: parte dos atendidos do mês anterior que volta a comprar sem anúncio. */
+  repeatRate?: number
+  /** Online: parte das vendas que fica com a plataforma. */
+  platformFee?: number
+  /** Online: receita de anúncios por cliente atendido. */
+  adRevenue?: number
+  /** Online: entrega demorada tira avaliação todo mês (menos no premium). */
+  slowDelivery?: boolean
 }
 
 const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
@@ -760,6 +787,137 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     volatility: 0.1,
     heat: 6,
   },
+  loja_virtual: {
+    id: 'loja_virtual',
+    label: 'Loja virtual',
+    unitLabel: 'pedidos',
+    spaceLabel: 'Site e plataforma',
+    online: true,
+    refPrice: 120,
+    baseDemand: 450,
+    unitCost: 60,
+    hasStock: true,
+    stockLoss: 0.03,
+    salary: 3500,
+    capacityPerEmployee: 300,
+    maxEmployees: 30,
+    setupCost: 12_000,
+    space: { kind: 'fixed', amount: 1200 },
+    relocationFee: 0,
+    revenueMultiple: 0.15,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.08,
+    market: 'produtos',
+    organicReach: 0.2,
+    repeatRate: 0.25,
+    platformFee: 0.05,
+  },
+  marketplace: {
+    id: 'marketplace',
+    label: 'Loja em marketplace',
+    unitLabel: 'pedidos',
+    spaceLabel: 'Plano do marketplace',
+    online: true,
+    refPrice: 115,
+    baseDemand: 450,
+    unitCost: 55,
+    hasStock: true,
+    stockLoss: 0.03,
+    salary: 3200,
+    capacityPerEmployee: 350,
+    maxEmployees: 30,
+    setupCost: 6000,
+    space: { kind: 'fixed', amount: 400 },
+    relocationFee: 0,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.3,
+    ramp: [0.9, 1, 1, 1, 1, 1],
+    volatility: 0.06,
+    market: 'produtos',
+    priceSensitivity: 1.3,
+    organicReach: 0.8,
+    repeatRate: 0.1,
+    platformFee: 0.14,
+  },
+  curso_online: {
+    id: 'curso_online',
+    label: 'Curso online',
+    unitLabel: 'alunos',
+    spaceLabel: 'Plataforma de cursos',
+    online: true,
+    refPrice: 180,
+    baseDemand: 150,
+    unitCost: 25,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 4500,
+    capacityPerEmployee: 150,
+    maxEmployees: 30,
+    setupCost: 15_000,
+    space: { kind: 'fixed', amount: 600 },
+    relocationFee: 0,
+    revenueMultiple: 0.25,
+    profitMultiple: 2.5,
+    ramp: [0.5, 0.75, 0.9, 1, 1, 1],
+    volatility: 0.12,
+    organicReach: 0.3,
+    repeatRate: 0.1,
+    platformFee: 0.1,
+  },
+  canal_videos: {
+    id: 'canal_videos',
+    label: 'Canal de vídeos',
+    unitLabel: 'membros',
+    spaceLabel: 'Equipamento e edição',
+    online: true,
+    refPrice: 15,
+    baseDemand: 800,
+    unitCost: 1,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 4000,
+    capacityPerEmployee: 2000,
+    maxEmployees: 30,
+    setupCost: 8000,
+    space: { kind: 'fixed', amount: 800 },
+    relocationFee: 0,
+    revenueMultiple: 0.3,
+    profitMultiple: 1.8,
+    ramp: [0.3, 0.5, 0.7, 0.85, 1, 1],
+    volatility: 0.25,
+    organicReach: 0.5,
+    repeatRate: 0.6,
+    platformFee: 0.3,
+    adRevenue: 3,
+  },
+  dropshipping: {
+    id: 'dropshipping',
+    label: 'Revenda sem estoque',
+    unitLabel: 'pedidos',
+    spaceLabel: 'Loja e aplicativos',
+    online: true,
+    refPrice: 90,
+    baseDemand: 550,
+    unitCost: 45,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 3000,
+    capacityPerEmployee: 500,
+    maxEmployees: 30,
+    setupCost: 3000,
+    space: { kind: 'fixed', amount: 500 },
+    relocationFee: 0,
+    revenueMultiple: 0.06,
+    profitMultiple: 2,
+    ramp: STANDARD_RAMP,
+    volatility: 0.12,
+    market: 'produtos',
+    organicReach: 0.2,
+    repeatRate: 0.08,
+    platformFee: 0.08,
+    slowDelivery: true,
+  },
 }
 
 export interface LocationConfig {
@@ -967,4 +1125,9 @@ export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> =
   contrabando: { porto: 1.5, centro_velho: 1.1, industrial: 1, fronteira: 1.4 },
   agiotagem: { porto: 0.9, centro_velho: 1.4, vida_noturna: 0.9, industrial: 1.1, fronteira: 0.8 },
   desmanche: { porto: 1.1, centro_velho: 0.8, industrial: 1.5, fronteira: 1.2 },
+  loja_virtual: { online: 1 },
+  marketplace: { online: 1 },
+  curso_online: { online: 1 },
+  canal_videos: { online: 1 },
+  dropshipping: { online: 1 },
 }

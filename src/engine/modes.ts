@@ -27,6 +27,8 @@ export interface ModeMechanics {
   development?: boolean
   /** Polícia, dinheiro sujo, propina e guerra de território (sem seguro e sem impostos). */
   crime?: boolean
+  /** Online: anúncios mais caros quando todos anunciam, clientes que voltam e taxa das plataformas. */
+  adAuction?: boolean
 }
 
 export interface ModeConfig {
@@ -374,6 +376,97 @@ export const MODES: Record<ModeId, ModeConfig> = {
         text: (n) =>
           `Invista ${money(n.reformCost)} agora (vira equipamento). ` +
           'A partir do próximo mês a procura fica 8% maior (até +25% somando reformas).',
+      },
+    },
+  },
+  online: {
+    id: 'online',
+    label: 'Online',
+    icon: '🛒',
+    tagline: 'Lojas virtuais, marketplaces, cursos e canais de vídeo disputando clientes do país inteiro.',
+    teaches: 'Quanto custa conquistar cada cliente e quanto vale o cliente que volta.',
+    rules: [
+      'Sem aluguel: todos vendem para o país inteiro. Loja virtual, loja em marketplace e revenda sem estoque disputam os mesmos compradores.',
+      'O anúncio fica mais caro quando todo mundo anuncia: o preço sobe com o gasto médio das empresas com anúncios.',
+      `A plataforma fica com parte das vendas: de ${Math.round(
+        (BUSINESSES.loja_virtual.platformFee ?? 0) * 100,
+      )}% na loja virtual a ${Math.round((BUSINESSES.canal_videos.platformFee ?? 0) * 100)}% no canal de vídeos.`,
+      'Parte dos clientes volta a comprar sem anúncio, e o resultado mostra quanto o anúncio custou por cliente novo.',
+    ],
+    mechanics: { adAuction: true },
+    businesses: ['loja_virtual', 'marketplace', 'curso_online', 'canal_videos', 'dropshipping'],
+    events: [
+      'anuncios_caros',
+      'crise',
+      'black_friday_online',
+      'taxa_plataformas',
+      'frete_gratis_marketplace',
+      'salario',
+      'greve_correios',
+      'juros_altos',
+      'juros_baixos',
+      'impostos',
+      'taxa_importados',
+      'videos_curtos',
+      'anunciantes_cortam',
+      'ia_ensina',
+      'ano_novo_estudos',
+      'golpes_internet',
+      'dolar_online',
+      'algoritmo_online',
+      'inflacao',
+    ],
+    dilemmas: ALL_DILEMMAS,
+    exchange: { name: 'Bolsa Digital', index: 'Índice Digital', indexShort: 'IDG' },
+    reputationLabel: 'Avaliação',
+    stars: true,
+    luckText: {
+      viral: { label: 'Vídeo da empresa viralizou' },
+      cliente_vip: { label: 'Compra grande de uma empresa' },
+      elogio: { label: 'Influenciador elogiou' },
+      desconto: { label: 'Fornecedor deu desconto' },
+      quebra: { label: 'Site fora do ar' },
+      furto: { label: 'Extravio nas entregas' },
+      demissao: { label: 'Funcionário pediu demissão' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Compra grande de uma empresa',
+        summary: 'Uma empresa quer um lote extra com 20% de desconto. Quem aceitar e não entregar tudo paga multa.',
+        acceptLabel: 'Aceitar a compra',
+        text: (n, biz) =>
+          `Uma empresa quer ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada, além dos seus clientes normais. ` +
+          `Você precisa de capacidade${biz.hasStock ? ' e estoque' : ''} sobrando. ` +
+          `O que não entregar custa ${money2(n.pedidoPenalty)} de multa por unidade e avaliação −5.`,
+      },
+      influenciador: {
+        label: 'Publi com influenciador',
+        summary: 'Um influenciador cobra R$ 4.000 por uma publi: 60% de chance de a procura subir 30% no mês.',
+      },
+      aumento: {
+        text: () =>
+          'Aceitar: salários +10% neste mês, capacidade +5% e avaliação +2. Recusar: 35% de chance de greve, com capacidade −30% neste mês.',
+      },
+      sustentavel: {
+        label: 'Embalagem sem plástico',
+        summary: 'Custo do produto +10% no mês em troca de avaliação +4.',
+        text: () => 'Trocar as embalagens por papel: custo do produto +10% neste mês e avaliação +4.',
+      },
+      fundo: {
+        label: 'Fundo de venture capital',
+        summary: 'Um fundo de venture capital oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      promocao: {
+        label: 'Cupom de desconto',
+        summary: 'Uma plataforma propõe preço −30% no mês com procura +60%. Cuidado com a capacidade.',
+        text: (_n, biz) =>
+          `Neste mês seu preço cai 30% e a procura sobe 60%; avaliação +2. Garanta funcionários${
+            biz.hasStock ? ' e estoque' : ''
+          } para atender, senão a avaliação cai.`,
+      },
+      reforma: {
+        label: 'Site novo',
+        summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
       },
     },
   },

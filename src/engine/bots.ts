@@ -12,6 +12,7 @@ import {
   QUALITY_IDS,
   START_CASH,
   START_REPUTATION,
+  TAX_RATE,
   type BusinessConfig,
   type LocationConfig,
 } from './config'
@@ -21,6 +22,7 @@ import { monthContext, normalizeState } from './game'
 import { MODES, type ModeConfig } from './modes'
 import { previewMonth } from './preview'
 import { seededRandom } from './rng'
+import { returnRate } from './sectors/online'
 import {
   allowedLocations,
   clamp,
@@ -28,12 +30,13 @@ import {
   deliveryApps,
   devEffortFor,
   frontUpgradeCost,
+  marketingAttraction,
   monthsUntilEnd,
   rampAt,
   sanitizeDecision,
   spaceCost,
 } from './rules'
-import { closeMonth, marketingAttraction } from './simulate'
+import { closeMonth } from './simulate'
 import type {
   BotLevel,
   BusinessId,
@@ -154,10 +157,20 @@ function openingScore(business: BusinessId, location: LocationId, state: GameSta
   if (loc.online) demand *= 0.9
   // Assinaturas se acumulam mês a mês: valem mais do que a procura de um mês.
   if (biz.churn && MODES[mode].mechanics.subscriptions) demand *= Math.min(rounds / 2, 0.5 / biz.churn)
+  // Online: a procura sem anúncio depende do negócio, e os clientes que voltam somam aos novos.
+  const online = MODES[mode].mechanics.adAuction === true
+  if (online) {
+    const rate = biz.repeatRate ?? 0
+    demand *= ((biz.organicReach ?? 0.3) + 0.66) / 0.96
+    demand *= Math.min(1 / (1 - rate), 1 + (rate * (rounds - 1)) / 2)
+  }
   // Negócio com poucos funcionários não atende mais do que a capacidade máxima.
   demand = Math.min(demand, biz.maxEmployees * biz.capacityPerEmployee * 0.9)
   const staff = Math.ceil(demand / biz.capacityPerEmployee) * biz.salary
-  let profit = demand * (biz.refPrice - biz.unitCost) - staff - spaceCost(biz, loc)
+  const unitProfit = online
+    ? biz.refPrice * (1 - (biz.platformFee ?? 0)) + (biz.adRevenue ?? 0) - biz.unitCost
+    : biz.refPrice - biz.unitCost
+  let profit = demand * unitProfit - staff - spaceCost(biz, loc)
   profit -= (devEffortFor(biz, rounds, mode) * biz.salary) / rounds
   if (level === 'dificil' && MODES[mode].mechanics.crime) profit -= (biz.heat ?? 0) * 800
   return profit / (biz.setupCost + 20_000)
@@ -263,12 +276,13 @@ function formulaDemand(
     settings.intensity,
   )
   const priceRatio = clamp(decision.price / biz.refPrice, PRICE_RATIO_MIN, PRICE_RATIO_MAX)
-  const price = Math.pow(priceRatio, -loc.priceSensitivity * mods.elasticity)
+  const price = Math.pow(priceRatio, -loc.priceSensitivity * (biz.priceSensitivity ?? 1) * mods.elasticity)
   const quality = 1 + (QUALITY[decision.quality].attraction - 1) * loc.qualitySensitivity
   const marketing = marketingAttraction(
     loc.online,
     decision.marketing + MKT_CARRYOVER * (team?.mktEffective ?? 0),
     mods.marketing,
+    biz.organicReach,
   )
   const reputation = team?.reputation ?? START_REPUTATION
   const weight = MODES[settings.mode].mechanics.reputationWeight ?? 1
@@ -342,6 +356,30 @@ function probeEstimate(input: BotInput, state: GameState, team: TeamState | null
     randomness: false,
   })
   return probe.history[probe.history.length - 1].results[input.teamId]?.demand ?? 0
+}
+
+/**
+ * Online (difícil): o gasto com anúncios que deixa mais dinheiro, contando que parte dos clientes novos volta nos
+ * meses que faltam.
+ */
+function bestAdSpend(input: BotInput, state: GameState, team: TeamState | null, decision: Decision): number {
+  const biz = BUSINESSES[decision.business]
+  const quality = QUALITY[decision.quality]
+  const rate = returnRate(biz, team?.reputation ?? START_REPUTATION, decision.quality)
+  const later = monthsUntilEnd(input.round, state.settings.rounds) - 1
+  const lifetime = rate > 0 ? 1 + (rate * (1 - rate ** later)) / (1 - rate) : 1
+  const margin =
+    decision.price * (1 - (biz.platformFee ?? 0) - TAX_RATE) +
+    (biz.adRevenue ?? 0) * (1 - TAX_RATE) -
+    biz.unitCost * quality.costMult -
+    biz.salary / (biz.capacityPerEmployee * quality.capacityMult)
+  let best = { spend: 0, value: -Infinity }
+  for (const spend of [0, 1500, 3000, 5000, 8000, 12_000]) {
+    const demand = probeEstimate(input, state, team, { ...decision, marketing: spend })
+    const value = demand * margin * lifetime - spend
+    if (value > best.value) best = { spend, value }
+  }
+  return best.spend
 }
 
 function chooseDilemma(
@@ -456,6 +494,7 @@ export function botDecision(input: BotInput): Decision {
     marketing: chooseMarketing(level, loc, mode, random),
   }
   decision.apps = wantsApps(level, biz, loc, team, last, mode, random)
+  if (level === 'dificil' && mode.mechanics.adAuction) decision.marketing = bestAdSpend(input, state, team, decision)
 
   // Funcionários e estoque para a procura estimada.
   const estimate =

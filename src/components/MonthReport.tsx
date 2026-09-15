@@ -13,6 +13,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** Reputação 0–100 em estrelas: 72 → "3,6". */
 const starText = (reputation: number) => String(Math.round(reputation / 2) / 10).replace('.', ',')
 
+/** Multiplicador com vírgula: 1.25 → "1,25". */
+const times = (value: number) => String(Math.round(value * 100) / 100).replace('.', ',')
+
 function Section({ title, rows }: { title: string; rows: (Row | false)[] }) {
   return (
     <section className="report-section">
@@ -34,6 +37,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const tech = result.tech
   const subscriptions = tech !== undefined && tech.subscribers + tech.subscribersStart > 0
   const crime = result.crime
+  const online = result.online
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -59,7 +63,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           ['Qualidade', QUALITY[d.quality].label],
           ['Funcionários', int(d.employees)],
           biz.hasStock && ['Estoque comprado', int(d.stock)],
-          ['Marketing', money(d.marketing)],
+          [online ? 'Anúncios' : 'Marketing', money(d.marketing)],
           d.insurance && ['Seguro', 'contratado'],
           food !== undefined && !biz.deliveryOnly && ['Apps de entrega', d.apps ? 'sim' : 'não'],
           !result.submitted && [
@@ -91,6 +95,8 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           subscriptions && ['Cancelaram', int(tech.cancelled), tech.cancelled > 0 ? 'down' : undefined],
           subscriptions && ['Novos assinantes', int(tech.newSubscribers), 'up'],
           subscriptions && ['Assinantes no fim', int(tech.subscribers), 'strong'],
+          online !== undefined && ['Clientes que voltaram', int(online.returning)],
+          online !== undefined && ['Clientes novos', int(online.newCustomers), 'up'],
         ]}
       />
       <Section
@@ -106,11 +112,12 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           [biz.spaceLabel, money(-result.rent)],
           ['Salários', money(-result.salaries)],
           [biz.hasStock ? 'Mercadoria' : 'Custo variável', money(-result.goods)],
-          ['Marketing', money(-result.marketing)],
+          [online ? 'Anúncios' : 'Marketing', money(-result.marketing)],
           result.interest > 0 && ['Juros', money(-result.interest)],
           result.relocationFee > 0 && ['Troca de local', money(-result.relocationFee)],
           insuranceCost > 0 && ['Seguro', money(-insuranceCost)],
           food !== undefined && food.appFee > 0 && ['Taxa dos apps', money(-food.appFee)],
+          online !== undefined && online.platformFee > 0 && ['Taxa da plataforma', money(-online.platformFee)],
           crime !== undefined &&
             crime.bribe + crime.security + (crime.attack?.cost ?? 0) > 0 && [
               'Propina, seguranças e ataque',
@@ -120,6 +127,25 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           ['Lucro / prejuízo', signedMoney(result.profit), result.profit >= 0 ? 'up' : 'down'],
         ]}
       />
+      {online && (
+        <Section
+          title="Clientes e anúncios"
+          rows={[
+            ['Anúncios', money(d.marketing)],
+            ['Preço dos anúncios', `×${times(online.adIndex)} do normal`],
+            ['Gasto médio das empresas', money(online.adSpend)],
+            [
+              'Anúncio por cliente novo',
+              d.marketing <= 0
+                ? 'sem anúncio'
+                : online.newCustomers > 0
+                  ? money2(online.costPerCustomer)
+                  : 'nenhum cliente novo',
+            ],
+            online.adRevenue > 0 && ['Receita de anúncios (na receita extra)', money(online.adRevenue), 'up'],
+          ]}
+        />
+      )}
       {crime && (
         <Section
           title="Submundo"
