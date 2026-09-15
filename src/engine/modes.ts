@@ -1,5 +1,5 @@
 import { int, money, money2 } from '../lib/format'
-import { BUSINESSES, COMMODITY, DELIVERY_APPS } from './config'
+import { BUSINESSES, COMMODITY, DELIVERY_APPS, INDUSTRY } from './config'
 import type { DilemmaDef } from './dilemmas'
 import type { BusinessId, DilemmaId, EventId, LuckId, ModeId } from './types'
 
@@ -31,6 +31,8 @@ export interface ModeMechanics {
   adAuction?: boolean
   /** Matéria-prima: cotação do mercado, produção que leva meses, armazenagem e venda antecipada. */
   commodities?: boolean
+  /** Indústria: máquinas, matéria-prima com desconto em compra grande e desconto por volume no atacado. */
+  industry?: boolean
 }
 
 export interface ModeConfig {
@@ -559,6 +561,104 @@ export const MODES: Record<ModeId, ModeConfig> = {
         summary: 'Investir 30% do investimento inicial para produzir 8% mais por trabalhador em todos os meses seguintes.',
         text: (n) =>
           `Invista ${money(n.reformCost)} agora (vira equipamento). A partir do próximo mês cada trabalhador produz 8% mais (até +25% somando).`,
+      },
+    },
+  },
+  industria: {
+    id: 'industria',
+    label: 'Indústria',
+    icon: '🏭',
+    tagline: 'Fábricas de roupas, móveis, bebidas e alimentos vendendo no atacado para as lojas.',
+    teaches: 'Custo de produção e ganho de escala.',
+    rules: [
+      'Cada unidade produzida gasta uma unidade de matéria-prima: compre antes de produzir. Compra grande tem desconto.',
+      'As máquinas limitam a produção: a fábrica produz o menor valor entre o que funcionários e máquinas conseguem. Máquina usada é vendida pela metade do preço.',
+      `No atacado, o desconto por volume (até ${Math.round(
+        INDUSTRY.maxVolumeDiscount * 100,
+      )}%) traz pedidos grandes, que pagam o preço com desconto.`,
+      'O relatório mostra o custo de cada unidade produzida: produzindo mais, o aluguel e as máquinas pesam menos em cada unidade.',
+    ],
+    mechanics: { industry: true },
+    businesses: ['fabrica_roupas', 'fabrica_moveis', 'fabrica_bebidas', 'fabrica_alimentos'],
+    events: [
+      'algodao_caro',
+      'crise',
+      'energia_cara',
+      'varejo_aquecido',
+      'madeira_cara',
+      'salario',
+      'importados_baratos',
+      'verao_forte',
+      'juros_altos',
+      'embalagens_caras',
+      'inverno_rigoroso',
+      'black_friday_industria',
+      'trigo_caro',
+      'greve_transportes',
+      'maquinas_baratas',
+      'juros_baixos',
+      'credito_industria',
+      'fiscalizacao_trabalho',
+      'apagao_industria',
+      'reforma_casa',
+      'impostos',
+      'inflacao',
+    ],
+    dilemmas: ALL_DILEMMAS,
+    exchange: { name: 'Bolsa da Indústria', index: 'Índice Industrial', indexShort: 'IIN' },
+    reputationLabel: 'Reputação',
+    luckText: {
+      viral: { label: 'Produto virou moda nas lojas' },
+      cliente_vip: { label: 'Pedido extra de uma rede de lojas' },
+      elogio: { label: 'Prêmio de qualidade do setor' },
+      desconto: { label: 'Fornecedor deu desconto', description: 'Matéria-prima e energia usadas −20% no mês. Chance de 5%.' },
+      doente: { label: 'Operário doente' },
+      quebra: { label: 'Máquina quebrou' },
+      furto: { label: 'Roubo de carga' },
+      avaliacao: { label: 'Lote com defeito devolvido' },
+      demissao: { label: 'Operário pediu demissão' },
+      multa: { label: 'Multa ambiental' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Pedido de uma rede de lojas',
+        summary: 'Uma rede de lojas quer um lote extra com 20% de desconto. Quem aceitar e não entregar tudo paga multa.',
+        acceptLabel: 'Aceitar o pedido',
+        text: (n, biz) =>
+          `Uma rede quer ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada, além dos pedidos normais. ` +
+          'O lote sai dos produtos prontos que sobrarem. ' +
+          `O que não entregar custa ${money2(n.pedidoPenalty)} de multa por unidade e reputação −5.`,
+      },
+      influenciador: {
+        label: 'Estande na feira do setor',
+        summary: 'Um estande na feira custa R$ 4.000: 60% de chance de os pedidos subirem 30% no mês.',
+        text: (n) =>
+          `Pague ${money(n.influencerFee)} agora. Com 60% de chance os pedidos sobem 30% neste mês; se a feira for fraca, o dinheiro é perdido.`,
+      },
+      aumento: {
+        label: 'Operários pedem aumento',
+        summary: 'Os operários pedem 10% de aumento. Recusar pode causar greve.',
+        text: () =>
+          'Aceitar: salários +10% neste mês, produção por operário +5% e reputação +2. Recusar: 35% de chance de greve, com produção por operário −30% neste mês.',
+      },
+      sustentavel: {
+        label: 'Energia solar na fábrica',
+        summary: 'Matéria-prima e energia +10% no mês em troca de reputação +4.',
+        text: () => 'Contratar energia solar e fornecedores certificados: matéria-prima e energia +10% neste mês e reputação +4.',
+      },
+      fundo: {
+        label: 'Fundo de private equity',
+        summary: 'Um fundo oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      promocao: {
+        label: 'Liquidação para os lojistas',
+        summary: 'Preço −30% no mês com pedidos +60%. Cuidado com a produção.',
+        text: () =>
+          'Neste mês seu preço cai 30% e os pedidos sobem 60%; reputação +2. Garanta matéria-prima, máquinas e funcionários para produzir, senão a reputação cai.',
+      },
+      reforma: {
+        label: 'Modernizar a fábrica',
+        summary: 'Investir 30% do investimento inicial para ter +8% de pedidos em todos os meses seguintes.',
       },
     },
   },

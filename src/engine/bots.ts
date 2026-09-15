@@ -5,6 +5,7 @@ import {
   COMMODITY,
   CRIME,
   DELIVERY_APPS,
+  INDUSTRY,
   LOCATIONS,
   MKT_CARRYOVER,
   PRICE_RATIO_MAX,
@@ -179,13 +180,17 @@ function openingScore(business: BusinessId, location: LocationId, state: GameSta
   // Negócio com poucos funcionários não atende mais do que a capacidade máxima.
   demand = Math.min(demand, biz.maxEmployees * biz.capacityPerEmployee * 0.9)
   const staff = Math.ceil(demand / biz.capacityPerEmployee) * biz.salary
+  const industry = MODES[mode].mechanics.industry === true
   const unitProfit = online
     ? biz.refPrice * (1 - (biz.platformFee ?? 0)) + (biz.adRevenue ?? 0) - biz.unitCost
-    : biz.refPrice - biz.unitCost
+    : industry
+      ? biz.refPrice * (1 - TAX_RATE) - biz.unitCost - (biz.rawCost ?? 0)
+      : biz.refPrice - biz.unitCost
   let profit = demand * unitProfit - staff - spaceCost(biz, loc)
   profit -= (devEffortFor(biz, rounds, mode) * biz.salary) / rounds
   if (level === 'dificil' && MODES[mode].mechanics.crime) profit -= (biz.heat ?? 0) * 800
-  return profit / (biz.setupCost + 20_000)
+  const machines = industry ? (biz.startMachines ?? 0) * (biz.machinePrice ?? 0) : 0
+  return profit / (biz.setupCost + 20_000 + machines)
 }
 
 /** Mês 1: o fácil sorteia; o médio sorteia o negócio e escolhe um bom local; o difícil fica entre os 4 melhores. */
@@ -368,6 +373,118 @@ function probeEstimate(input: BotInput, state: GameState, team: TeamState | null
     randomness: false,
   })
   return probe.history[probe.history.length - 1].results[input.teamId]?.demand ?? 0
+}
+
+/**
+ * Indústria: máquinas, matéria-prima e produção para os pedidos esperados. O fácil erra as quantidades e sorteia o
+ * desconto por volume; o médio produz para os pedidos do mês anterior e dá 5% de desconto quando a margem permite; o
+ * difícil escolhe o desconto que dá mais lucro e compra matéria-prima em lote grande quando sobra caixa.
+ */
+function industryDecision(
+  input: BotInput,
+  state: GameState,
+  team: TeamState | null,
+  opening: { business: BusinessId; location: LocationId },
+  random: () => number,
+): Decision {
+  const { round, level } = input
+  const { settings } = state
+  const mode = MODES[settings.mode]
+  const biz = BUSINESSES[opening.business]
+  const loc = LOCATIONS[opening.location]
+  const hard = level === 'dificil'
+  const last = lastResult(state, input.teamId)
+  const decision: Decision = {
+    ...defaultDecision(opening.business, opening.location),
+    ...choosePricing(level, biz, loc, last, false, false, random),
+    marketing: chooseMarketing(level, loc, mode, random),
+    volumeDiscount: 0,
+  }
+  // Fácil: com a margem fina da fábrica, preço muito baixo ou premium sem preço de premium dão prejuízo certo.
+  if (level === 'facil') {
+    decision.price = Math.max(decision.price, roundPrice(biz.refPrice * 0.9))
+    if (decision.quality === 'premium' && decision.price < biz.refPrice * 1.15) decision.quality = 'padrao'
+  }
+
+  // Pedidos normais esperados (sem os pedidos grandes do desconto por volume).
+  const normal = hard
+    ? probeEstimate(input, state, team, decision)
+    : simpleEstimate(input, state, team, decision, last) *
+      (last && last.demand > 0 ? 1 - (last.industry?.bigDemand ?? 0) / last.demand : 1)
+  const quality = QUALITY[decision.quality]
+  const unitCost =
+    (biz.rawCost ?? 0) * quality.costMult + biz.unitCost + biz.salary / (biz.capacityPerEmployee * quality.capacityMult)
+  const margin = (price: number) => price * (1 - TAX_RATE) - unitCost
+  if (level === 'facil') decision.volumeDiscount = [0, 0.1, 0.2][Math.floor(random() * 3)]
+  else if (!hard) decision.volumeDiscount = margin(decision.price * 0.95) > 0 ? 0.05 : 0
+  else {
+    let best = { discount: 0, value: normal * margin(decision.price) }
+    for (const discount of [0.1, 0.15, 0.2]) {
+      const value =
+        normal * margin(decision.price) + normal * discount * INDUSTRY.bigBuyers * margin(decision.price * (1 - discount))
+      if (value > best.value) best = { discount, value }
+    }
+    decision.volumeDiscount = best.discount
+  }
+
+  // Produção, máquinas, funcionários e matéria-prima para os pedidos esperados.
+  const expected = normal * (1 + decision.volumeDiscount * INDUSTRY.bigBuyers)
+  const target = expected * (level === 'facil' ? 0.7 + random() * 0.7 : 1.05)
+  const produce = Math.max(0, Math.ceil(target - (team?.stockUnits ?? 0)))
+  const perEmployee = biz.capacityPerEmployee * quality.capacityMult
+  decision.produce = produce
+  decision.machines = Math.min(INDUSTRY.maxMachines, Math.max(1, Math.ceil(produce / (biz.machineOutput ?? 1))))
+  decision.employees = Math.max(1, Math.ceil(produce / perEmployee))
+  const rawNeeded = Math.max(0, produce - (team?.rawUnits ?? 0))
+  // A menor compra que já tem desconto.
+  const lot = Math.min(...INDUSTRY.bulkTiers.map((t) => t.from)) * biz.baseDemand
+  decision.stock =
+    level === 'facil'
+      ? Math.round(rawNeeded * (0.85 + random() * 0.4))
+      : hard &&
+          rawNeeded > 0 &&
+          (biz.rawLoss ?? 0) < 0.03 &&
+          monthsUntilEnd(round, settings.rounds) >= 3 &&
+          (team?.cash ?? START_CASH) > lot * (biz.rawCost ?? 0) * 1.5
+        ? Math.max(rawNeeded, lot)
+        : rawNeeded
+
+  const dilemma = settings.dilemmas ? state.dilemmas[round] : undefined
+  if (dilemma && dilemma !== 'none') {
+    decision.dilemma = chooseDilemma(dilemma, {
+      level,
+      random,
+      biz,
+      team,
+      decision,
+      target,
+      perEmployee,
+      round,
+      rounds: settings.rounds,
+      remaining: 0,
+    })
+    if (hard && dilemma === 'pedido' && decision.dilemma === 'accept') {
+      const { lote } = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
+      decision.produce += lote
+      decision.stock += lote
+      decision.machines = Math.min(INDUSTRY.maxMachines, Math.max(decision.machines, Math.ceil(decision.produce / (biz.machineOutput ?? 1))))
+      decision.employees = Math.max(decision.employees, Math.ceil(decision.produce / perEmployee))
+    }
+  }
+
+  if (settings.luck) {
+    decision.insurance = hard ? settings.intensity === 'forte' : level === 'medio' && settings.intensity === 'forte'
+  }
+
+  // Médio e difícil pegam empréstimo se os gastos passarem do caixa mais o que devem vender.
+  if (level !== 'facil') {
+    const preview = previewMonth(team, decision, round, monthContext(state, round))
+    const sales = Math.min(preview.stockAvailable, expected) * decision.price * (1 - TAX_RATE)
+    const floor = hard ? 1000 : 0
+    const gap = preview.cashAfterSpend + sales * 0.8 - floor
+    if (gap < 0 && preview.maxLoan > 0) decision.loan = Math.min(preview.maxLoan, Math.ceil(-gap / 1000) * 1000)
+  }
+  return sanitizeDecision(decision, team, round, settings.rounds, settings.mode)
 }
 
 /**
@@ -587,6 +704,7 @@ export function botDecision(input: BotInput): Decision {
   const last = lastResult(state, teamId)
   const opening = team ? { business: team.business, location: team.location } : chooseOpening(input, state, random)
   if (mode.mechanics.commodities) return commodityDecision(input, state, team, opening, random)
+  if (mode.mechanics.industry) return industryDecision(input, state, team, opening, random)
   const biz = BUSINESSES[opening.business]
   const loc = LOCATIONS[opening.location]
   const subscription = Boolean(biz.churn && mode.mechanics.subscriptions)

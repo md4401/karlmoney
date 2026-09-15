@@ -16,6 +16,7 @@ import {
   EMERGENCY_RATE,
   FIRST_DILEMMA_ROUND,
   FOOD_PAIR_PENALTY,
+  INDUSTRY,
   INSURANCE_COVERAGE,
   DURATION_PRESETS,
   INTENSITY,
@@ -89,6 +90,10 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   mineradora: ['Pronto em 1 mês e sem perda no estoque', 'Salários altos e cotação que depende da China'],
   madeireira: ['Cotação estável e estoque que quase não perde', 'Leva 2 meses e tem fiscalização ambiental'],
   pesca: ['Pronto em 1 mês e investimento baixo', 'Perde 25% do estoque por mês: não dá para guardar'],
+  fabrica_roupas: ['Máquinas baratas e muito pedido perto da capital', 'Importados baratos apertam a margem'],
+  fabrica_moveis: ['Cada móvel vale muito, e o interior é bom lugar', 'Pouca produção por funcionário'],
+  fabrica_bebidas: ['Uma máquina produz muito, e o verão ajuda', 'Máquina cara e estoque que perde 3% ao mês'],
+  fabrica_alimentos: ['Pedidos estáveis o ano todo', 'Matéria-prima e produtos prontos que estragam'],
 }
 
 const BOT_DETAILS: Record<BotLevel, string> = {
@@ -97,7 +102,7 @@ const BOT_DETAILS: Record<BotLevel, string> = {
   medio:
     'Escolhe um bom local para o negócio que sorteou e se planeja pela procura do mês anterior (com 5% de folga e os eventos das notícias), com preço de referência e marketing fixo. Usa os apps de entrega e compra fachada no Crime; pega empréstimo para não fechar o mês no vermelho.',
   dificil:
-    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa e a hora de vender a produção.',
+    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa, a hora de vender a produção e o desconto por volume que dá mais lucro.',
 }
 
 const TOC: [string, string][] = [
@@ -189,6 +194,72 @@ ataque: ${money(CRIME.attackCost)}; contra cada rival do mesmo local, chance de 
         Atenção por mês de cada negócio:{' '}
         {MODES.crime.businesses.map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].heat ?? 0}`).join(' · ')}
         . Trocar de fachada vende a antiga pela metade do preço.
+      </p>
+    </>
+  )
+}
+
+/** Números das regras especiais do modo Indústria. */
+function IndustryNumbers() {
+  const [high, low] = INDUSTRY.bulkTiers
+  return (
+    <>
+      <div className="formula">
+        {`capacidade = menor valor entre funcionários × produção por funcionário × qualidade × eventos
+                      e máquinas × produção por máquina × eventos
+produzido = menor valor entre o que a equipe mandou produzir, a capacidade e a matéria-prima (cada unidade gasta 1)
+matéria-prima = preço × qualidade × eventos × local × (1 − desconto da compra grande)
+  compra de ${low.from}× a procura base do negócio ou mais: −${pct(low.discount)} · de ${high.from}× ou mais: −${pct(high.discount)}
+  o custo fica no estoque e vira despesa quando a matéria-prima é usada (ou se perde)
+máquinas: compra pelo preço do mês · usada sai por ${pct(INDUSTRY.resale)} do preço de uma nova
+  perdem ${pct(INDUSTRY.machineDepreciation)} do valor por mês · no máximo ${INDUSTRY.maxMachines}
+pedidos = normais (com a concorrência) + grandes · grandes = normais × desconto por volume × ${INDUSTRY.bigBuyers}
+  pedidos grandes pagam o preço × (1 − desconto por volume) · desconto de 0 a ${pct(INDUSTRY.maxVolumeDiscount)}
+custo por unidade produzida = (matéria-prima usada + energia + salários + aluguel + desgaste das máquinas) ÷ produzido
+valuation: máquinas pelo valor atual + matéria-prima pelo custo + produtos prontos pelo custo de produção
+no mesmo local, fábricas de negócios diferentes não disputam os pedidos`}
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Fábrica</th>
+              <th>Matéria-prima por unidade</th>
+              <th>Energia por unidade</th>
+              <th>Produz por funcionário</th>
+              <th>Máquina nova</th>
+              <th>Produz por máquina</th>
+              <th>Começa com</th>
+            </tr>
+          </thead>
+          <tbody>
+            {MODES.industria.businesses.map((id) => {
+              const b = BUSINESSES[id]
+              return (
+                <tr key={id}>
+                  <td className="left">
+                    <strong>{b.label}</strong>
+                    <div className="sub">{b.unitLabel}</div>
+                  </td>
+                  <td>{money2(b.rawCost ?? 0)}</td>
+                  <td>{money2(b.unitCost)}</td>
+                  <td>{int(b.capacityPerEmployee)}</td>
+                  <td>{money(b.machinePrice ?? 0)}</td>
+                  <td>{int(b.machineOutput ?? 0)}</td>
+                  <td>
+                    {b.startMachines ?? 1} {(b.startMachines ?? 1) === 1 ? 'máquina' : 'máquinas'}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Locais: {LOCATIONS.interior_incentivo.label.toLowerCase()} tem impostos{' '}
+        {Math.round((LOCATIONS.interior_incentivo.taxAdd ?? 0) * 100)} pontos;{' '}
+        {LOCATIONS.perto_porto.label.toLowerCase()} tem matéria-prima{' '}
+        {Math.round(((LOCATIONS.perto_porto.inputCost ?? 1) - 1) * 100)}%.
       </p>
     </>
   )
@@ -519,6 +590,7 @@ export default function Manual() {
                 {id === 'crime' && <CrimeNumbers />}
                 {id === 'online' && <OnlineNumbers />}
                 {id === 'materia_prima' && <CommodityNumbers />}
+                {id === 'industria' && <IndustryNumbers />}
               </div>
             )
           })}
@@ -842,6 +914,10 @@ export default function Manual() {
               <strong>Matéria-prima.</strong> No lugar de preço, qualidade, estoque e marketing, a equipe decide quantos
               trabalhadores ter, quanto começar a produzir, quanto vender pela cotação do mês e quanto vender antecipado
               (veja <a href="#modos">Modos de jogo</a>).
+            </li>
+            <li>
+              <strong>Indústria.</strong> Além de preço, qualidade e marketing, a fábrica decide quantas máquinas ter, quanta
+              matéria-prima comprar (no lugar do estoque), quanto produzir e o desconto por volume para os pedidos grandes.
             </li>
           </ul>
 

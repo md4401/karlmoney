@@ -299,7 +299,7 @@ function demandFor(p: Prepared, all: Prepared[], month: Month): number {
   const cityScale = Math.max(1, Math.sqrt(all.length / CITY_BASE_TEAMS))
   let demand = (cityScale * (1 + SAME_TYPE_GROWTH * (group.length - 1)) * meanPull * p.attraction) / totalAttraction
 
-  if (!LOCATIONS[location].online) {
+  if (!LOCATIONS[location].online && !LOCATIONS[location].noCrossPenalty) {
     let penalty = 1
     for (const q of all) {
       if (q.decision.location === location && q.decision.business !== business) {
@@ -370,7 +370,7 @@ function settle(
   stockLeft -= seizedStock
 
   // DRE
-  const taxes = crime ? 0 : Math.round((revenue + extraRevenue) * Math.max(0, TAX_RATE + p.mods.taxAdd))
+  const taxes = crime ? 0 : Math.round((revenue + extraRevenue) * Math.max(0, TAX_RATE + p.mods.taxAdd + (loc.taxAdd ?? 0)))
   const rent = Math.round(spaceCost(biz, loc) * p.mods.rent * pace.cost)
   const salaries = Math.round(
     d.employees * biz.salary * p.mods.salary * pace.cost * (accepted('aumento') ? RAISE.salaryMult : 1),

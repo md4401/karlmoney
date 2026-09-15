@@ -27,6 +27,7 @@ import {
 import type { Decision, MonthResult, TeamState } from '../engine/types'
 import { clock, int, money, money2, share, signedMoney } from '../lib/format'
 import { CommodityPanels } from './modes/CommodityPanels'
+import { IndustryPanels } from './modes/IndustryPanels'
 import { Line, Notice, NumberField, Panel, Segmented } from './ui'
 
 export interface SavedDecision {
@@ -90,6 +91,7 @@ export function DecisionForm({
   const crime = mode.mechanics.crime === true
   const online = mode.mechanics.adAuction === true
   const commodity = mode.mechanics.commodities === true
+  const industry = mode.mechanics.industry === true
   const currentFront = team?.front ?? 'nenhuma'
   const rivals = others.filter((t) => t.location === decision.location).length
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
@@ -102,7 +104,18 @@ export function DecisionForm({
           preview.commodity.open *
           (1 - preview.commodity.freightRate - preview.taxRate),
       )
-    : 0
+    : preview.industry
+      ? // Indústria: os pedidos do mês passado (ou a procura base no mês 1), até o que houver pronto.
+        Math.round(
+          Math.min(
+            preview.stockAvailable,
+            lastResult?.demand ??
+              biz.baseDemand * LOCATIONS[decision.location].movement * (AFFINITY[decision.business][decision.location] ?? 1),
+          ) *
+            decision.price *
+            (1 - preview.taxRate),
+        )
+      : 0
   const onlineHint = online
     ? [
         customers > 0
@@ -223,7 +236,9 @@ export function DecisionForm({
                     <b>{money(b.setupCost)}</b>
                     <span>{commodity ? 'Salário por trabalhador' : 'Salário por funcionário'}</span>
                     <b>{money(b.salary)}</b>
-                    <span>{commodity ? 'Produz por trabalhador' : 'Atende por funcionário'}</span>
+                    <span>
+                      {commodity ? 'Produz por trabalhador' : industry ? 'Produz por funcionário' : 'Atende por funcionário'}
+                    </span>
                     <b>{int(b.capacityPerEmployee)}</b>
                     <span>{commodity ? 'Máx. trabalhadores' : 'Máx. funcionários'}</span>
                     <b>{b.maxEmployees}</b>
@@ -285,6 +300,20 @@ export function DecisionForm({
                         <b>±{percent(b.volatility)} ao mês</b>
                       </>
                     )}
+                    {industry && (
+                      <>
+                        <span>Matéria-prima por unidade</span>
+                        <b>{money2(b.rawCost ?? 0)}</b>
+                        <span>Máquina nova</span>
+                        <b>
+                          {money(b.machinePrice ?? 0)} · produz {int(b.machineOutput ?? 0)}
+                        </b>
+                        <span>Começa com</span>
+                        <b>
+                          {b.startMachines ?? 1} {(b.startMachines ?? 1) === 1 ? 'máquina' : 'máquinas'}
+                        </b>
+                      </>
+                    )}
                   </span>
                 </button>
               )
@@ -335,6 +364,18 @@ export function DecisionForm({
                       <b>{level(loc.qualitySensitivity, 0.8, 1)}</b>
                       <span>Fidelidade</span>
                       <b>{level(loc.loyalty, 0.7, 1)}</b>
+                      {loc.taxAdd !== undefined && (
+                        <>
+                          <span>Impostos</span>
+                          <b>{Math.round(loc.taxAdd * 100)} pontos</b>
+                        </>
+                      )}
+                      {loc.inputCost !== undefined && (
+                        <>
+                          <span>Matéria-prima</span>
+                          <b>{Math.round((loc.inputCost - 1) * 100)}%</b>
+                        </>
+                      )}
                     </>
                   )}
                 </span>
@@ -414,12 +455,22 @@ export function DecisionForm({
           />
           {biz.hasStock && (
             <NumberField
-              label={mode.mechanics.spoilage ? 'Comprar comida (porções)' : 'Comprar estoque (unidades)'}
+              label={
+                industry
+                  ? 'Comprar matéria-prima (unidades)'
+                  : mode.mechanics.spoilage
+                    ? 'Comprar comida (porções)'
+                    : 'Comprar estoque (unidades)'
+              }
               step={50}
               value={draft.stock}
               onChange={(stock) => update({ stock })}
               hint={
-                mode.mechanics.spoilage
+                preview.industry
+                  ? `Em estoque: ${int(preview.industry.rawStock)} · ${money2(preview.industry.rawPrice)} cada${
+                      preview.industry.bulkDiscount > 0 ? ` (${percent(preview.industry.bulkDiscount)} de desconto)` : ''
+                    } · cada unidade produzida gasta 1`
+                  : mode.mechanics.spoilage
                   ? `Estraga no fim do mês: compre perto da procura · ${money2(
                       biz.unitCost * QUALITY[decision.quality].costMult,
                     )} cada`
@@ -447,6 +498,10 @@ export function DecisionForm({
           />
         </div>
       </Panel>
+      )}
+
+      {industry && (
+        <IndustryPanels draft={draft} decision={decision} preview={preview} lastResult={lastResult} update={update} />
       )}
 
       {online && (
@@ -666,7 +721,13 @@ export function DecisionForm({
           {biz.hasStock ? (
             <Line
               label={
-                commodity ? 'Insumos da produção' : mode.mechanics.spoilage ? 'Compra de comida' : 'Compra de estoque'
+                commodity
+                  ? 'Insumos da produção'
+                  : industry
+                    ? 'Matéria-prima e energia'
+                    : mode.mechanics.spoilage
+                      ? 'Compra de comida'
+                      : 'Compra de estoque'
               }
               value={money(-preview.goods)}
             />
@@ -682,6 +743,12 @@ export function DecisionForm({
           {preview.dilemmaCost > 0 && <Line label={`Dilema: ${dilemma?.label}`} value={money(-preview.dilemmaCost)} />}
           {preview.crimeCosts > 0 && <Line label="Propina, seguranças e ataque" value={money(-preview.crimeCosts)} />}
           {preview.frontCost > 0 && <Line label="Empresa de fachada" value={money(-preview.frontCost)} />}
+          {preview.industry && preview.industry.machineSpend !== 0 && (
+            <Line
+              label={preview.industry.machineSpend > 0 ? 'Máquinas novas' : 'Venda de máquinas usadas'}
+              value={money(-preview.industry.machineSpend)}
+            />
+          )}
           <Line total label="Total de gastos" value={money(-preview.totalSpend)} />
           <Line label="Caixa atual" value={money(preview.cashNow)} />
           {preview.inflow > 0 && <Line label="Dinheiro que entra" value={signedMoney(preview.inflow)} tone="up" />}
@@ -691,8 +758,14 @@ export function DecisionForm({
             value={money(preview.cashAfterSpend)}
             tone={preview.cashAfterSpend < 0 ? 'down' : undefined}
           />
-          {preview.commodity && (
-            <Line label="Vendas previstas pela cotação de hoje" value={signedMoney(expectedSales)} tone="up" />
+          {(preview.commodity || preview.industry) && (
+            <Line
+              label={
+                preview.commodity ? 'Vendas previstas pela cotação de hoje' : 'Vendas previstas (se os pedidos se repetirem)'
+              }
+              value={signedMoney(expectedSales)}
+              tone="up"
+            />
           )}
         </dl>
         {crime ? (

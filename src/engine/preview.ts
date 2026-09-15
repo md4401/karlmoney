@@ -21,6 +21,7 @@ import type { MonthContext } from './game'
 import { MODES } from './modes'
 import { paceFor } from './pace'
 import { commodityPreview, type CommodityPreview } from './sectors/commodities'
+import { industryPreview, type IndustryPreview } from './sectors/industry'
 import { platformFeeRate, returningCustomers } from './sectors/online'
 import {
   bribeHeat,
@@ -107,6 +108,8 @@ export interface MonthPreview {
   returningCustomers: number
   /** Matéria-prima: cotação, produção a caminho e o que dá para vender. */
   commodity?: CommodityPreview
+  /** Indústria: máquinas, capacidade, matéria-prima e energia. */
+  industry?: IndustryPreview
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -144,9 +147,15 @@ export function previewMonth(
   )
   const commodities = MODES[ctx.settings.mode].mechanics.commodities === true
   // Matéria-prima: o gasto é com os insumos do que começa a produzir.
+  // Indústria: o gasto é a matéria-prima comprada e a energia do que produzir.
+  const factory = MODES[ctx.settings.mode].mechanics.industry
+    ? industryPreview(team, decision, mods, { raise: accepted('aumento'), green: accepted('sustentavel') })
+    : undefined
   const goods = commodities
     ? Math.round(decision.produce * biz.unitCost * costMult)
-    : biz.hasStock ? Math.round(decision.stock * biz.unitCost * costMult) : 0
+    : factory
+      ? factory.rawPurchase + factory.energy
+      : biz.hasStock ? Math.round(decision.stock * biz.unitCost * costMult) : 0
   const interest = Math.round(bankDebt * bankRate + emergencyDebt * emergencyRate)
   const amortization = Math.round(bankDebt / monthsLeft) + Math.round(emergencyDebt / monthsLeft)
   const fee = relocationFee(team, decision.location)
@@ -174,7 +183,8 @@ export function previewMonth(
     insuranceCost +
     dilemmaCost +
     crimeCosts +
-    frontCost
+    frontCost +
+    (factory?.machineSpend ?? 0)
   const cashNow = team?.cash ?? START_CASH
   const inflow = decision.loan + decision.investment + dilemmaInflow
   const appsOn = deliveryApps(ctx.settings.mode, biz, { apps: true }, team?.reputation ?? START_REPUTATION, mods.appDemand)
@@ -184,7 +194,9 @@ export function previewMonth(
 
   return {
     decision,
-    capacity: commodities
+    capacity: factory
+      ? factory.capacity
+      : commodities
       ? Math.floor(
           productionCapacity(biz, decision.location, decision.employees, team?.bonusAttraction ?? 1) *
             (accepted('aumento') ? RAISE.capacityMult : 1),
@@ -195,7 +207,9 @@ export function previewMonth(
         QUALITY[decision.quality].capacityMult *
         (accepted('aumento') ? RAISE.capacityMult : 1),
     ),
-    stockAvailable: commodities
+    stockAvailable: factory
+      ? factory.finishedStock + factory.produced
+      : commodities
       ? (team?.stockUnits ?? 0)
       : biz.hasStock
         ? (team?.stockUnits ?? 0) + decision.stock
@@ -221,7 +235,7 @@ export function previewMonth(
     maxLoan: maxLoan(team, round, rounds),
     maxInvestment: maxInvestment(team, round, rounds),
     debtNow: bankDebt + emergencyDebt,
-    taxRate: crime ? 0 : Math.max(0, TAX_RATE + mods.taxAdd),
+    taxRate: crime ? 0 : Math.max(0, TAX_RATE + mods.taxAdd + (loc.taxAdd ?? 0)),
     bankRate,
     appBoost: appsOn.boost,
     appShare: decision.apps ? appsOn.share : 0,
@@ -253,5 +267,6 @@ export function previewMonth(
       ? returningCustomers(biz, team, decision.quality)
       : 0,
     commodity: commodities ? commodityPreview(team, decision, round, ctx) : undefined,
+    industry: factory,
   }
 }

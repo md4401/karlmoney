@@ -197,6 +197,23 @@ export const COMMODITY = {
   shortGameRounds: 4,
 }
 
+/** Modo Indústria: máquinas, matéria-prima, compra grande e desconto por volume no atacado. */
+export const INDUSTRY = {
+  maxMachines: 12,
+  /** Valor que cada máquina perde por mês (no valuation). */
+  machineDepreciation: 0.02,
+  /** Máquina vendida usada recebe esta parte do preço de uma nova. */
+  resale: 0.5,
+  /** Compra grande de matéria-prima: a partir de 6 e de 3 vezes a procura base do negócio (maior faixa primeiro). */
+  bulkTiers: [
+    { from: 6, discount: 0.1 },
+    { from: 3, discount: 0.05 },
+  ],
+  /** Desconto por volume: até 30%; cada 10% traz pedidos grandes de 20% dos pedidos normais. */
+  maxVolumeDiscount: 0.3,
+  bigBuyers: 2,
+}
+
 export const FIRST_DILEMMA_ROUND = 2
 /** Reformas somadas aumentam a procura em no máximo 25%. */
 export const MAX_BONUS_ATTRACTION = 1.25
@@ -305,6 +322,13 @@ export interface BusinessConfig {
   harvestLag?: number
   /** Matéria-prima: armazenagem por unidade em estoque, por mês. */
   storageCost?: number
+  /** Indústria: matéria-prima por unidade produzida e parte dela que se perde no estoque por mês. */
+  rawCost?: number
+  rawLoss?: number
+  /** Indústria: quanto cada máquina produz por mês, quanto custa nova e com quantas a fábrica costuma começar. */
+  machineOutput?: number
+  machinePrice?: number
+  startMachines?: number
 }
 
 const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
@@ -1090,6 +1114,114 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     harvestLag: 1,
     storageCost: 0.5,
   },
+  fabrica_roupas: {
+    id: 'fabrica_roupas',
+    label: 'Fábrica de roupas',
+    unitLabel: 'peças',
+    spaceLabel: 'Galpão',
+    online: false,
+    refPrice: 45,
+    baseDemand: 1500,
+    unitCost: 2,
+    hasStock: true,
+    stockLoss: 0.02,
+    salary: 2600,
+    capacityPerEmployee: 400,
+    maxEmployees: 30,
+    setupCost: 18_000,
+    space: { kind: 'rent', mult: 1 },
+    relocationFee: 8000,
+    revenueMultiple: 0.05,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.06,
+    rawCost: 26,
+    rawLoss: 0,
+    machineOutput: 800,
+    machinePrice: 8000,
+    startMachines: 2,
+  },
+  fabrica_moveis: {
+    id: 'fabrica_moveis',
+    label: 'Fábrica de móveis',
+    unitLabel: 'móveis',
+    spaceLabel: 'Galpão',
+    online: false,
+    refPrice: 700,
+    baseDemand: 90,
+    unitCost: 25,
+    hasStock: true,
+    stockLoss: 0.01,
+    salary: 3200,
+    capacityPerEmployee: 25,
+    maxEmployees: 30,
+    setupCost: 18_000,
+    space: { kind: 'rent', mult: 1.2 },
+    relocationFee: 10_000,
+    revenueMultiple: 0.05,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.05,
+    rawCost: 340,
+    rawLoss: 0,
+    machineOutput: 50,
+    machinePrice: 12_000,
+    startMachines: 2,
+  },
+  fabrica_bebidas: {
+    id: 'fabrica_bebidas',
+    label: 'Fábrica de bebidas',
+    unitLabel: 'caixas',
+    spaceLabel: 'Galpão',
+    online: false,
+    refPrice: 30,
+    baseDemand: 2500,
+    unitCost: 2,
+    hasStock: true,
+    stockLoss: 0.03,
+    salary: 2800,
+    capacityPerEmployee: 1200,
+    maxEmployees: 30,
+    setupCost: 18_000,
+    space: { kind: 'rent', mult: 1 },
+    relocationFee: 10_000,
+    revenueMultiple: 0.05,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.08,
+    rawCost: 18.5,
+    rawLoss: 0.02,
+    machineOutput: 3000,
+    machinePrice: 20_000,
+    startMachines: 1,
+  },
+  fabrica_alimentos: {
+    id: 'fabrica_alimentos',
+    label: 'Fábrica de alimentos',
+    unitLabel: 'fardos',
+    spaceLabel: 'Galpão',
+    online: false,
+    refPrice: 40,
+    baseDemand: 1800,
+    unitCost: 2,
+    hasStock: true,
+    stockLoss: 0.05,
+    salary: 2600,
+    capacityPerEmployee: 700,
+    maxEmployees: 30,
+    setupCost: 18_000,
+    space: { kind: 'rent', mult: 1 },
+    relocationFee: 8000,
+    revenueMultiple: 0.05,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.05,
+    rawCost: 25,
+    rawLoss: 0.05,
+    machineOutput: 1500,
+    machinePrice: 12_000,
+    startMachines: 2,
+  },
 }
 
 export interface LocationConfig {
@@ -1106,6 +1238,11 @@ export interface LocationConfig {
   heat?: number
   /** Matéria-prima: frete até o comprador, em parte do valor vendido. */
   freightRate?: number
+  /** Indústria: soma na alíquota de impostos (incentivo fiscal) e preço da matéria-prima (1 = normal). */
+  taxAdd?: number
+  inputCost?: number
+  /** Negócios diferentes no mesmo local não disputam clientes (zona industrial). */
+  noCrossPenalty?: boolean
 }
 
 export const LOCATIONS: Record<LocationId, LocationConfig> = {
@@ -1318,6 +1455,56 @@ export const LOCATIONS: Record<LocationId, LocationConfig> = {
     volatility: 0.05,
     freightRate: 0.02,
   },
+  polo_industrial: {
+    id: 'polo_industrial',
+    label: 'Polo industrial',
+    online: false,
+    movement: 1,
+    rent: 3000,
+    priceSensitivity: 1.2,
+    qualitySensitivity: 0.9,
+    loyalty: 1.2,
+    volatility: 0.04,
+    noCrossPenalty: true,
+  },
+  perto_capital: {
+    id: 'perto_capital',
+    label: 'Perto da capital',
+    online: false,
+    movement: 1.25,
+    rent: 6000,
+    priceSensitivity: 1.1,
+    qualitySensitivity: 1.1,
+    loyalty: 1,
+    volatility: 0.05,
+    noCrossPenalty: true,
+  },
+  interior_incentivo: {
+    id: 'interior_incentivo',
+    label: 'Interior com incentivo fiscal',
+    online: false,
+    movement: 0.85,
+    rent: 1500,
+    priceSensitivity: 1.2,
+    qualitySensitivity: 0.9,
+    loyalty: 1.2,
+    volatility: 0.04,
+    taxAdd: -0.03,
+    noCrossPenalty: true,
+  },
+  perto_porto: {
+    id: 'perto_porto',
+    label: 'Perto do porto',
+    online: false,
+    movement: 0.95,
+    rent: 2500,
+    priceSensitivity: 1.2,
+    qualitySensitivity: 1,
+    loyalty: 1,
+    volatility: 0.05,
+    inputCost: 0.92,
+    noCrossPenalty: true,
+  },
 }
 
 export const LOCATION_IDS: LocationId[] = [
@@ -1339,6 +1526,10 @@ export const LOCATION_IDS: LocationId[] = [
   'sudeste',
   'norte',
   'litoral',
+  'polo_industrial',
+  'perto_capital',
+  'interior_incentivo',
+  'perto_porto',
 ]
 
 export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> = {
@@ -1375,4 +1566,8 @@ export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> =
   mineradora: { centro_oeste: 0.8, sudeste: 1.2, norte: 1.3 },
   madeireira: { centro_oeste: 0.9, sul: 1.1, norte: 1.3 },
   pesca: { sul: 0.9, norte: 1, litoral: 1.3 },
+  fabrica_roupas: { polo_industrial: 1.1, perto_capital: 1.05, interior_incentivo: 0.9, perto_porto: 1 },
+  fabrica_moveis: { polo_industrial: 1, perto_capital: 1, interior_incentivo: 1.2, perto_porto: 0.8 },
+  fabrica_bebidas: { polo_industrial: 1, perto_capital: 1.1, interior_incentivo: 0.9, perto_porto: 1 },
+  fabrica_alimentos: { polo_industrial: 1.1, perto_capital: 1.05, interior_incentivo: 1, perto_porto: 0.9 },
 }

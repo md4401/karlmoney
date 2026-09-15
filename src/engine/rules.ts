@@ -3,6 +3,7 @@ import {
   BUSINESSES,
   COMMODITY,
   CRIME,
+  INDUSTRY,
   DELIVERY_APPS,
   INSURANCE_MIN,
   INSURANCE_RATE,
@@ -90,6 +91,23 @@ export function harvestLag(biz: BusinessConfig, rounds: number): number {
 /** Matéria-prima: quanto a equipe consegue começar a produzir no mês (a região muda a produtividade). */
 export function productionCapacity(biz: BusinessConfig, location: LocationId, employees: number, bonus = 1): number {
   return Math.floor(employees * biz.capacityPerEmployee * (AFFINITY[biz.id][location] ?? 0) * bonus)
+}
+
+/** Indústria: desconto na compra grande de matéria-prima (faixas de INDUSTRY.bulkTiers, em vezes a procura base). */
+export function bulkDiscount(biz: BusinessConfig, units: number): number {
+  return INDUSTRY.bulkTiers.find((t) => units >= t.from * biz.baseDemand)?.discount ?? 0
+}
+
+/** Indústria: produção possível pelos funcionários e pelas máquinas (vale a menor). */
+export function factoryCapacity(
+  biz: BusinessConfig,
+  employees: number,
+  machines: number,
+  quality: Quality,
+): { workers: number; machines: number; total: number } {
+  const workers = Math.floor(employees * biz.capacityPerEmployee * QUALITY[quality].capacityMult)
+  const byMachines = machines * (biz.machineOutput ?? 0)
+  return { workers, machines: byMachines, total: Math.min(workers, byMachines) }
 }
 
 /** Crime: custo para trocar de empresa de fachada (a antiga é vendida pela metade do preço). */
@@ -231,9 +249,11 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     security: 0,
     attack: false,
     front: 'nenhuma',
-    produce: biz.harvestLag ? biz.baseDemand : 0,
+    produce: biz.harvestLag || biz.machineOutput ? biz.baseDemand : 0,
     sell: biz.harvestLag ? biz.baseDemand : 0,
     forward: 0,
+    machines: biz.startMachines ?? 0,
+    volumeDiscount: 0,
     dilemma: 'decline',
   }
 }
@@ -258,6 +278,10 @@ export function sanitizeDecision(
   const crime = MODES[mode].mechanics.crime === true
   // Matéria-prima: o preço é a cotação do mercado; não há qualidade, marketing nem compra de estoque.
   const commodities = MODES[mode].mechanics.commodities === true
+  const industry = MODES[mode].mechanics.industry === true
+  const machines = industry
+    ? Math.round(clamp(finite(raw.machines, biz.startMachines ?? 1), 1, INDUSTRY.maxMachines))
+    : 0
   const employees = Math.round(clamp(finite(raw.employees, 1), 1, biz.maxEmployees))
   const currentFront = team?.front ?? 'nenhuma'
   const nextFront =
@@ -284,10 +308,16 @@ export function sanitizeDecision(
       ? Math.round(
           clamp(finite(raw.produce, 0), 0, productionCapacity(biz, location, employees, team?.bonusAttraction ?? 1)),
         )
-      : 0,
+      : industry
+        ? Math.round(clamp(finite(raw.produce, 0), 0, factoryCapacity(biz, employees, machines, quality).total))
+        : 0,
     sell: commodities ? Math.round(clamp(finite(raw.sell, 0), 0, MAX_STOCK)) : 0,
     // A venda antecipada é entregue no mês seguinte: não vale no último mês.
     forward: commodities && round < rounds ? Math.round(clamp(finite(raw.forward, 0), 0, MAX_STOCK)) : 0,
+    machines,
+    volumeDiscount: industry
+      ? Math.round(clamp(finite(raw.volumeDiscount, 0), 0, INDUSTRY.maxVolumeDiscount) * 100) / 100
+      : 0,
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }
 }

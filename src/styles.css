@@ -516,6 +516,16 @@ select option {
   border-bottom-color: rgba(217, 164, 65, 0.4);
 }
 
+.app[data-mode='industria'] {
+  --accent: #8fb3d9;
+  --accent-soft: rgba(143, 179, 217, 0.12);
+}
+
+.app[data-mode='industria'] .topbar,
+.app[data-mode='industria'] .tape {
+  border-bottom-color: rgba(143, 179, 217, 0.4);
+}
+
 /* Matéria-prima: cotações */
 .quote-table {
   display: grid;

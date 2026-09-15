@@ -2,6 +2,7 @@ import { MODES } from '../modes'
 import type { SectorRules } from '../sector'
 import type { GameState, ModeId } from '../types'
 import { COMMODITY_RULES, openQuotes } from './commodities'
+import { INDUSTRY_RULES } from './industry'
 import { ONLINE_RULES } from './online'
 
 /**
@@ -14,6 +15,8 @@ export function sectorRules(mode: ModeId): SectorRules | undefined {
       return ONLINE_RULES
     case 'materia_prima':
       return COMMODITY_RULES
+    case 'industria':
+      return INDUSTRY_RULES
     default:
       return undefined
   }

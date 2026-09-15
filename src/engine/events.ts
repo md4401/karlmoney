@@ -58,6 +58,10 @@ export interface GameEvent {
   quoteAll?: number
   /** Matéria-prima: frete. */
   freightMult?: number
+  /** Indústria: energia das fábricas, preço das máquinas novas e produção. */
+  energyMult?: number
+  machinePriceMult?: number
+  productionMult?: number
 }
 
 export const EVENTS: Record<EventId, GameEvent> = {
@@ -705,6 +709,122 @@ export const EVENTS: Record<EventId, GameEvent> = {
     effects: 'Madeireira e mineradora: reputação −5',
     reputation: { businesses: ['madeireira', 'mineradora'], byQuality: { economica: -5, padrao: -5, premium: -5 } },
   },
+  // Indústria
+  algodao_caro: {
+    id: 'algodao_caro',
+    label: 'Algodão mais caro',
+    duration: 2,
+    effects: 'Matéria-prima da fábrica de roupas +25%',
+    costBusiness: { fabrica_roupas: 1.25 },
+  },
+  madeira_cara: {
+    id: 'madeira_cara',
+    label: 'Madeira mais cara',
+    duration: 2,
+    effects: 'Matéria-prima da fábrica de móveis +20%',
+    costBusiness: { fabrica_moveis: 1.2 },
+  },
+  embalagens_caras: {
+    id: 'embalagens_caras',
+    label: 'Açúcar e latas mais caros',
+    duration: 2,
+    effects: 'Matéria-prima da fábrica de bebidas +20%',
+    costBusiness: { fabrica_bebidas: 1.2 },
+  },
+  trigo_caro: {
+    id: 'trigo_caro',
+    label: 'Trigo mais caro',
+    duration: 2,
+    effects: 'Matéria-prima da fábrica de alimentos +20%',
+    costBusiness: { fabrica_alimentos: 1.2 },
+  },
+  energia_cara: {
+    id: 'energia_cara',
+    label: 'Conta de luz mais cara',
+    duration: 3,
+    effects: 'Energia das fábricas +50%',
+    energyMult: 1.5,
+  },
+  varejo_aquecido: {
+    id: 'varejo_aquecido',
+    label: 'Lojas vendendo muito',
+    duration: 2,
+    effects: 'Pedidos dos lojistas +15%',
+    demandAll: 1.15,
+  },
+  importados_baratos: {
+    id: 'importados_baratos',
+    label: 'Importados baratos',
+    duration: 2,
+    effects: 'Pedidos: roupas e móveis −15% · lojistas 20% mais sensíveis a preço',
+    demandBusiness: { fabrica_roupas: 0.85, fabrica_moveis: 0.85 },
+    elasticityMult: 1.2,
+  },
+  verao_forte: {
+    id: 'verao_forte',
+    label: 'Verão forte',
+    duration: 1,
+    effects: 'Pedidos: bebidas +40% · alimentos +10%',
+    demandBusiness: { fabrica_bebidas: 1.4, fabrica_alimentos: 1.1 },
+  },
+  inverno_rigoroso: {
+    id: 'inverno_rigoroso',
+    label: 'Inverno rigoroso',
+    duration: 1,
+    effects: 'Pedidos: roupas +30% · bebidas −20%',
+    demandBusiness: { fabrica_roupas: 1.3, fabrica_bebidas: 0.8 },
+  },
+  black_friday_industria: {
+    id: 'black_friday_industria',
+    label: 'Black Friday',
+    duration: 1,
+    effects: 'Pedidos: roupas +30% · móveis +20% · lojistas 20% mais sensíveis a preço',
+    demandBusiness: { fabrica_roupas: 1.3, fabrica_moveis: 1.2 },
+    elasticityMult: 1.2,
+  },
+  greve_transportes: {
+    id: 'greve_transportes',
+    label: 'Greve dos caminhoneiros',
+    duration: 1,
+    effects: 'Pedidos de todos −15% (entregas atrasadas)',
+    demandAll: 0.85,
+  },
+  maquinas_baratas: {
+    id: 'maquinas_baratas',
+    label: 'Feira de máquinas com desconto',
+    duration: 1,
+    effects: 'Máquinas novas −25%',
+    machinePriceMult: 0.75,
+  },
+  credito_industria: {
+    id: 'credito_industria',
+    label: 'Crédito barato para a indústria',
+    duration: 2,
+    effects: 'Juros dos empréstimos −1 p.p. · máquinas novas −10%',
+    bankRateAdd: -0.01,
+    machinePriceMult: 0.9,
+  },
+  fiscalizacao_trabalho: {
+    id: 'fiscalizacao_trabalho',
+    label: 'Fiscalização do trabalho',
+    duration: 1,
+    effects: 'Reputação: econômica −5 · premium +2',
+    reputation: { byQuality: { economica: -5, premium: 2 } },
+  },
+  apagao_industria: {
+    id: 'apagao_industria',
+    label: 'Apagão na região',
+    duration: 1,
+    effects: 'Produção das fábricas −20%',
+    productionMult: 0.8,
+  },
+  reforma_casa: {
+    id: 'reforma_casa',
+    label: 'Onda de reformas em casa',
+    duration: 2,
+    effects: 'Pedidos de móveis +30%',
+    demandBusiness: { fabrica_moveis: 1.3 },
+  },
 }
 
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[]
@@ -790,6 +910,10 @@ export interface Modifiers {
   yield: number
   quote: number
   freight: number
+  /** Indústria: energia, preço das máquinas e produção. */
+  energy: number
+  machinePrice: number
+  production: number
 }
 
 /** Junta os efeitos dos eventos ativos para uma equipe, já com a intensidade da partida. */
@@ -828,6 +952,9 @@ export function modifiersFor(
     yield: 1,
     quote: 1,
     freight: 1,
+    energy: 1,
+    machinePrice: 1,
+    production: 1,
   }
   for (const ev of events) {
     mods.demand *= scale(ev.demandAll) * scale(ev.demandBusiness?.[business]) * scale(ev.demandLocation?.[location])
@@ -854,6 +981,9 @@ export function modifiersFor(
     mods.yield *= scale(ev.yieldBusiness?.[business])
     mods.quote *= scale(ev.quoteAll) * scale(ev.quoteBusiness?.[business])
     mods.freight *= scale(ev.freightMult)
+    mods.energy *= scale(ev.energyMult)
+    mods.machinePrice *= scale(ev.machinePriceMult)
+    mods.production *= scale(ev.productionMult)
     if (ev.reputation && (!ev.reputation.businesses || ev.reputation.businesses.includes(business))) {
       mods.reputation += Math.round((ev.reputation.byQuality[quality] ?? 0) * k)
     }

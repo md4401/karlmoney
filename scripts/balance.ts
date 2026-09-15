@@ -2,7 +2,7 @@
  * Simula estratégias em todos os negócios e locais para checar o balanceamento.
  * Uso: npm run balance [-- modo]   (classico, alimentacao, ...)
  */
-import { BUSINESSES, DEFAULT_ROUNDS, DEFAULT_SETTINGS } from '../src/engine/config'
+import { BUSINESSES, DEFAULT_ROUNDS, DEFAULT_SETTINGS, INDUSTRY, QUALITY } from '../src/engine/config'
 import { emptyGameState } from '../src/engine/game'
 import { MODES, MODE_IDS } from '../src/engine/modes'
 import { seededRandom } from '../src/engine/rng'
@@ -37,6 +37,8 @@ const crimeDecision = (round: number): Partial<Decision> =>
   CRIME_MODE ? { launder: 1_000_000, security: 2000, front: round >= 2 ? 'lavajato' : 'nenhuma' } : {}
 /** Online: há uma estratégia sem anúncios. */
 const ADS = MODES[MODE].mechanics.adAuction === true
+/** Indústria: as estratégias compram máquinas e matéria-prima para produzir a procura. */
+const INDUSTRY_MODE = MODES[MODE].mechanics.industry === true
 console.log(`\nModo: ${MODES[MODE].label}`)
 
 interface Strategy {
@@ -45,6 +47,8 @@ interface Strategy {
   /** Fração da demanda esperada que a equipe dimensiona (funcionários e estoque). */
   sizing: number
   loan?: number
+  /** Indústria: compra matéria-prima em lote grande (a menor compra com desconto) quando o estoque acaba. */
+  bulk?: boolean
 }
 
 const STRATEGIES: Strategy[] = [
@@ -65,6 +69,26 @@ const STRATEGIES: Strategy[] = [
           name: 'só balcão',
           base: (b: BusinessId) => ({ price: BUSINESSES[b].refPrice, quality: 'padrao' as const, marketing: 3000, apps: false }),
           sizing: 1.05,
+        },
+      ]
+    : []),
+  ...(INDUSTRY_MODE
+    ? [
+        {
+          name: 'desconto por volume 15%',
+          base: (b: BusinessId) => ({
+            price: BUSINESSES[b].refPrice,
+            quality: 'padrao' as const,
+            marketing: 3000,
+            volumeDiscount: 0.15,
+          }),
+          sizing: 1.05,
+        },
+        {
+          name: 'compra grande',
+          base: (b: BusinessId) => ({ price: BUSINESSES[b].refPrice, quality: 'padrao' as const, marketing: 3000 }),
+          sizing: 1.05,
+          bulk: true,
         },
       ]
     : []),
@@ -102,6 +126,23 @@ function staffFor(business: BusinessId, team: TeamState | null, demand: number, 
   const remaining = devEffortFor(biz, rounds, MODE) - (team?.devProgress ?? 0)
   const developers = remaining > 0 ? Math.ceil(remaining / (rounds <= 4 ? 1 : 2)) : 0
   return Math.min(biz.maxEmployees, Math.max(1, developers, Math.ceil(demand / biz.capacityPerEmployee)))
+}
+
+/** Indústria: máquinas, funcionários, matéria-prima e produção para a procura. */
+function factoryPlan(decision: Decision, demand: number, team: TeamState | null, bulk = false): Decision {
+  const biz = BUSINESSES[decision.business]
+  const produce = Math.max(0, Math.ceil(demand - (team?.stockUnits ?? 0)))
+  const needed = Math.max(0, produce - (team?.rawUnits ?? 0))
+  return {
+    ...decision,
+    produce,
+    machines: Math.min(INDUSTRY.maxMachines, Math.max(1, Math.ceil(produce / (biz.machineOutput ?? 1)))),
+    employees: Math.min(
+      biz.maxEmployees,
+      Math.max(1, Math.ceil(produce / (biz.capacityPerEmployee * QUALITY[decision.quality].capacityMult))),
+    ),
+    stock: bulk && needed > 0 ? Math.max(needed, Math.min(...INDUSTRY.bulkTiers.map((t) => t.from)) * biz.baseDemand) : needed,
+  }
 }
 
 function probeDemand(state: GameState, round: number, decision: Decision): number {
@@ -142,7 +183,9 @@ function play(business: BusinessId, location: LocationId, strategy: Strategy, ro
       event: 'none',
       state,
       teams: [{ id: 'x', name: 'x' }],
-      decisions: { x: decision },
+      decisions: {
+        x: INDUSTRY_MODE ? factoryPlan(decision, demand, state.teams.x ?? null, strategy.bulk) : decision,
+      },
       randomness: false,
     })
   }
@@ -223,6 +266,7 @@ function crowdState(n: number, seed: string, sizing = 1.05, options: CrowdOption
         employees: staffFor(t.business, state.teams[t.id] ?? null, demand, rounds),
         stock: biz.hasStock ? Math.max(0, Math.ceil(demand - (state.teams[t.id]?.stockUnits ?? 0))) : 0,
       }
+      if (INDUSTRY_MODE) decisions[t.id] = factoryPlan(decisions[t.id], demand, state.teams[t.id] ?? null)
     }
     state = closeMonth({
       gameId: `crowd-${seed}`,

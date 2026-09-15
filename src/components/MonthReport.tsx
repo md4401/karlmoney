@@ -39,6 +39,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const crime = result.crime
   const online = result.online
   const commodity = result.commodity
+  const industry = result.industry
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -63,7 +64,11 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           commodity === undefined && ['Preço', money2(d.price)],
           commodity === undefined && ['Qualidade', QUALITY[d.quality].label],
           [commodity ? 'Trabalhadores' : 'Funcionários', int(d.employees)],
-          biz.hasStock && commodity === undefined && ['Estoque comprado', int(d.stock)],
+          biz.hasStock && commodity === undefined && [industry ? 'Matéria-prima comprada' : 'Estoque comprado', int(d.stock)],
+          industry !== undefined && ['Máquinas', int(d.machines)],
+          industry !== undefined && ['Produzir', int(d.produce)],
+          industry !== undefined &&
+            d.volumeDiscount > 0 && ['Desconto por volume', `${Math.round(d.volumeDiscount * 100)}%`],
           commodity !== undefined && ['Começar a produzir', int(d.produce)],
           commodity !== undefined && ['Vender', int(d.sell)],
           commodity !== undefined && d.forward > 0 && ['Venda antecipada', int(d.forward)],
@@ -136,6 +141,39 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
         ]}
       />
       )}
+      {industry && (
+        <Section
+          title="Fábrica"
+          rows={[
+            [
+              'Máquinas',
+              `${industry.machines}${industry.machinesBought ? ` (comprou ${industry.machinesBought})` : ''}${
+                industry.machinesSold ? ` (vendeu ${industry.machinesSold})` : ''
+              }`,
+            ],
+            industry.machineCash !== 0 && [
+              industry.machineCash > 0 ? 'Compra de máquinas' : 'Venda de máquinas usadas',
+              signedMoney(-industry.machineCash),
+              industry.machineCash > 0 ? 'down' : 'up',
+            ],
+            ['Capacidade', `funcionários ${int(industry.workerCapacity)} · máquinas ${int(industry.machineCapacity)}`],
+            [
+              'Matéria-prima comprada',
+              `${int(industry.rawBought)} a ${money2(industry.rawPrice)}${
+                industry.bulkDiscount > 0 ? ` (−${Math.round(industry.bulkDiscount * 100)}%)` : ''
+              }`,
+            ],
+            ['Produzido', int(industry.produced), 'strong'],
+            ['Matéria-prima em estoque', int(industry.rawLeft)],
+            ['Custo por unidade produzida', money2(industry.unitCost), 'strong'],
+            industry.volumeDiscount > 0 && [
+              'Pedidos grandes',
+              `${int(industry.bigServed)} de ${int(industry.bigDemand)} com ${Math.round(industry.volumeDiscount * 100)}% de desconto`,
+            ],
+            ['Valor das máquinas', money(industry.machineValue)],
+          ]}
+        />
+      )}
       <Section
         title="Eventos e imprevistos"
         rows={happenings.length ? happenings : [['Nada aconteceu', '—']]}
@@ -148,7 +186,16 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           crime === undefined && ['Impostos', money(-result.taxes)],
           [biz.spaceLabel, money(-result.rent)],
           ['Salários', money(-result.salaries)],
-          [commodity ? 'Custo do que foi vendido' : biz.hasStock ? 'Mercadoria' : 'Custo variável', money(-result.goods)],
+          [
+            commodity
+              ? 'Custo do que foi vendido'
+              : industry
+                ? 'Matéria-prima e energia usadas'
+                : biz.hasStock
+                  ? 'Mercadoria'
+                  : 'Custo variável',
+            money(-result.goods),
+          ],
           commodity === undefined && [online ? 'Anúncios' : 'Marketing', money(-result.marketing)],
           result.interest > 0 && ['Juros', money(-result.interest)],
           result.relocationFee > 0 && ['Troca de local', money(-result.relocationFee)],

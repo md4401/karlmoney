@@ -882,3 +882,47 @@ anteriores mudou: 48 partidas gravadas antes e depois (bots e decisões sorteada
     R$ 31 mil;
   - parar de produzir o que ficaria pronto depois do fim leva a valuation mediana a R$ 548 mil;
   - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 53, 34 e 37; médio 66, 57 e 55; difícil 80, 73 e 74.
+
+### 14.4 Indústria
+- **Negócios:** fábrica de roupas, de móveis, de bebidas e de alimentos.
+  - Locais: polo industrial, perto da capital (mais pedidos e galpão mais caro), interior com incentivo fiscal
+    (impostos 3 pontos menores) e perto do porto (matéria-prima 8% mais barata). Fábricas de negócios diferentes no
+    mesmo local não disputam os pedidos.
+  - Bolsa da Indústria, Índice Industrial (IIN).
+- **Decisões:** preço, qualidade, marketing e funcionários, mais máquinas (1 a 12), matéria-prima comprada (no lugar
+  do estoque), quanto produzir e desconto por volume (0 a 30%).
+- **Produção:** o menor valor entre funcionários × produção por funcionário e máquinas × produção por máquina, até a
+  matéria-prima que houver (cada unidade gasta 1). A energia é paga por unidade produzida.
+- **Máquinas:** a fábrica começa com as máquinas do negócio (bebidas 1, as outras 2), sem pagar por elas. Compra pelo
+  preço do mês; a usada sai pela metade do preço de uma nova. Perdem 2% do valor por mês e entram no valuation pelo
+  valor atual.
+- **Matéria-prima:** comprar 3 vezes a procura base do negócio ou mais dá 5% de desconto; 6 vezes, 10%. O custo fica
+  no estoque e vira despesa quando a matéria-prima é usada ou se perde (bebidas 2% e alimentos 5% ao mês).
+- **Atacado:** pedidos = normais (com a concorrência) + grandes; grandes = normais × desconto × 2, pagando o preço com
+  o desconto.
+- **Custo por unidade produzida** (só no relatório): (matéria-prima usada + energia + salários + aluguel + desgaste das
+  máquinas) ÷ produzido.
+- **Valuation:** máquinas pelo valor atual, matéria-prima pelo custo e produtos prontos pelo custo de produção. O
+  múltiplo de receita é 0,05 (metade do Clássico), porque a margem é fina e o valor vem do lucro.
+- **Telas:**
+  - painéis "Fábrica" (máquinas, produção e o que limita a produção) e "Atacado";
+  - cartões dos locais com impostos e matéria-prima; resumo com máquinas compradas ou vendidas e vendas previstas;
+  - seção "Fábrica" no relatório e colunas novas na planilha.
+- **Eventos:** 16 novos (algodão, madeira, trigo e embalagens mais caros, conta de luz mais cara, apagão, lojas
+  vendendo muito, Black Friday, importados baratos, verão forte, inverno rigoroso, onda de reformas, greve dos
+  caminhoneiros, feira de máquinas com desconto, crédito barato para a indústria e fiscalização do trabalho) e 6 do
+  Clássico. Todos os dilemas, com textos de fábrica.
+- **Bots:** o fácil erra as quantidades e sorteia o desconto, mas não vende abaixo de 90% da referência nem faz
+  premium sem preço de premium. O médio produz para os pedidos do mês anterior e dá 5% de desconto quando a margem
+  permite. O difícil simula o mês, escolhe o desconto que dá mais lucro e compra lote grande quando sobra caixa e a
+  matéria-prima não estraga.
+- **Balanceamento** (`npm run balance -- industria`):
+  - na primeira versão, a margem era de 28% a 31% e uma fábrica sozinha valia de R$ 1,1 mi a R$ 3,1 mi em 6 meses; o
+    desconto por volume de 15% dava +55%. Ficaram: matéria-prima mais cara (roupas 26, móveis 340, bebidas 18,5 e
+    alimentos 25), múltiplo de receita 0,05, pedidos grandes ×2 (eram ×4), faixas de compra de 3 e 6 vezes (eram 2 e
+    4, com 8% e 15%) e menos pedidos perto da capital;
+  - sozinha, 6 meses, gestão equilibrada: R$ 641 mil a R$ 1,13 mi, com margem de 10% a 22%;
+  - 30 equipes, 6 sorteios, pontos médios: roupas 59, móveis 67, bebidas 66 e alimentos 65 (de 3 a 48 meses, ±2);
+  - desconto por volume de 15%: valuation +13% a +18%; de 30%: −3% a −22%. Compra grande: −2% a −21% (bebidas e
+    alimentos perdem a matéria-prima guardada). Produzir o dobro dá prejuízo;
+  - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 47, 42 e 28; médio 51, 47 e 51; difícil 63, 69 e 72.

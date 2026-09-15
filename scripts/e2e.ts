@@ -476,6 +476,8 @@ async function modeGame(mode: ModeId) {
           front: round >= 2 ? 'lavajato' : 'nenhuma',
           // Matéria-prima: a primeira equipe vende antecipado nos meses 1 e 2.
           forward: i === 0 && round < 3 ? 5 : 0,
+          // Indústria: metade das fábricas dá desconto por volume.
+          volumeDiscount: i % 2 === 1 ? 0.15 : 0,
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
         })
       }),
@@ -524,6 +526,19 @@ async function modeGame(mode: ModeId) {
       Object.values(game.state.teams).every((t) => t.front === 'lavajato'),
       'fachada comprada no mês 2 continua no mês 3',
     )
+  }
+  if (info.mechanics.industry) {
+    check(
+      results.every(
+        (r) =>
+          r.industry !== undefined &&
+          r.industry.produced <= r.industry.machines * (BUSINESSES[r.business].machineOutput ?? 0),
+      ),
+      'produção de todas as fábricas dentro do limite das máquinas',
+    )
+    check(Object.values(game.state.teams).every((t) => (t.machines ?? 0) >= 1), 'máquinas guardadas nas equipes')
+    const big = results.filter((r) => r.decision.volumeDiscount > 0 && (r.industry?.bigDemand ?? 0) > 0)
+    check(big.length > 0, `${big.length} resultados com pedidos grandes pelo desconto por volume`)
   }
   if (info.mechanics.commodities) {
     check(

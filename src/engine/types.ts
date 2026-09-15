@@ -38,6 +38,11 @@ export type BusinessId =
   | 'mineradora'
   | 'madeireira'
   | 'pesca'
+  // Indústria
+  | 'fabrica_roupas'
+  | 'fabrica_moveis'
+  | 'fabrica_bebidas'
+  | 'fabrica_alimentos'
 
 export type LocationId =
   | 'shopping'
@@ -60,6 +65,11 @@ export type LocationId =
   | 'sudeste'
   | 'norte'
   | 'litoral'
+  // Indústria
+  | 'polo_industrial'
+  | 'perto_capital'
+  | 'interior_incentivo'
+  | 'perto_porto'
 
 export type Quality = 'economica' | 'padrao' | 'premium'
 
@@ -156,6 +166,23 @@ export type EventId =
   | 'praga'
   | 'boom_construcao'
   | 'fiscalizacao_ambiental'
+  // Indústria
+  | 'algodao_caro'
+  | 'madeira_cara'
+  | 'embalagens_caras'
+  | 'trigo_caro'
+  | 'energia_cara'
+  | 'varejo_aquecido'
+  | 'importados_baratos'
+  | 'verao_forte'
+  | 'inverno_rigoroso'
+  | 'black_friday_industria'
+  | 'greve_transportes'
+  | 'maquinas_baratas'
+  | 'credito_industria'
+  | 'fiscalizacao_trabalho'
+  | 'apagao_industria'
+  | 'reforma_casa'
 
 export type EventChoice = EventId | 'none'
 
@@ -176,7 +203,7 @@ export type LuckId =
   | 'multa'
 
 /** Modo de jogo: muda os negócios, os locais, os eventos e algumas regras. */
-export type ModeId = 'classico' | 'alimentacao' | 'tecnologia' | 'crime' | 'online' | 'materia_prima'
+export type ModeId = 'classico' | 'alimentacao' | 'tecnologia' | 'crime' | 'online' | 'materia_prima' | 'industria'
 
 /** Crime: empresa de fachada que lava o dinheiro sujo. */
 export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
@@ -244,6 +271,10 @@ export interface Decision {
   sell: number
   /** Matéria-prima: venda antecipada, pela cotação de hoje, para entregar no mês seguinte. */
   forward: number
+  /** Indústria: máquinas da fábrica neste mês (comprar novas ou vender usadas). */
+  machines: number
+  /** Indústria: desconto para os pedidos grandes dos atacadistas (de 0 a 0,3). */
+  volumeDiscount: number
   /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
   dilemma: 'accept' | 'decline'
 }
@@ -293,6 +324,11 @@ export interface TeamState {
   /** Matéria-prima: venda antecipada a entregar no mês seguinte e o preço travado. */
   forwardUnits?: number
   forwardPrice?: number
+  /** Indústria: máquinas, valor delas, matéria-prima em estoque e o custo dela. */
+  machines?: number
+  machineValue?: number
+  rawUnits?: number
+  rawCost?: number
 }
 
 export interface LuckOutcome {
@@ -398,6 +434,33 @@ export interface MonthMarket {
   quotes?: Partial<Record<BusinessId, MarketQuote>>
 }
 
+/** Resultado do modo Indústria. */
+export interface IndustryResult {
+  /** Máquinas no mês, compradas e vendidas, dinheiro delas no mês (positivo: compra) e valor no fim. */
+  machines: number
+  machinesBought: number
+  machinesSold: number
+  machineCash: number
+  machineValue: number
+  /** Capacidade de produção pelos funcionários e pelas máquinas (vale a menor). */
+  workerCapacity: number
+  machineCapacity: number
+  /** Matéria-prima comprada, desconto da compra grande, preço pago por unidade, usada e em estoque no fim. */
+  rawBought: number
+  bulkDiscount: number
+  rawPrice: number
+  rawUsed: number
+  rawLeft: number
+  produced: number
+  energy: number
+  /** Custo por unidade produzida: matéria-prima, energia, salários, aluguel e desgaste das máquinas. */
+  unitCost: number
+  /** Desconto por volume e os pedidos grandes que ele trouxe: procura e atendidos. */
+  volumeDiscount: number
+  bigDemand: number
+  bigServed: number
+}
+
 /** Resultado do modo Matéria-prima. */
 export interface CommodityResult {
   /** Produção começada no mês e o mês em que fica pronta. */
@@ -489,6 +552,7 @@ export interface MonthResult {
   crime?: CrimeResult
   online?: OnlineResult
   commodity?: CommodityResult
+  industry?: IndustryResult
 }
 
 export interface RankingRow {

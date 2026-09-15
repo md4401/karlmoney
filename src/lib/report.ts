@@ -90,6 +90,13 @@ const HEADER = [
   'Frete',
   'Multa da venda antecipada',
   'Insumos pagos',
+  'Máquinas',
+  'Produzido',
+  'Matéria-prima comprada',
+  'Desconto na compra (%)',
+  'Custo por unidade produzida',
+  'Desconto por volume (%)',
+  'Pedidos grandes atendidos',
 ]
 
 function cell(value: string | number): string {
@@ -191,6 +198,13 @@ export function buildCsv(state: GameState): string {
           r.commodity?.freight ?? '',
           r.commodity?.forwardPenalty ?? '',
           r.commodity?.inputs ?? '',
+          r.industry?.machines ?? '',
+          r.industry?.produced ?? '',
+          r.industry?.rawBought ?? '',
+          r.industry ? r.industry.bulkDiscount * 100 : '',
+          r.industry?.unitCost ?? '',
+          r.industry ? r.industry.volumeDiscount * 100 : '',
+          r.industry ? `${r.industry.bigServed}/${r.industry.bigDemand}` : '',
         ]
           .map(cell)
           .join(';'),
