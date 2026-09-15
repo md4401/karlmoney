@@ -1,9 +1,10 @@
+import { BOT_BY, botDecisionsFor, botName, botNames } from '../engine/bots'
 import { FIRST_DILEMMA_ROUND } from '../engine/config'
 import { drawDilemma } from '../engine/dilemmas'
 import { drawEvent } from '../engine/events'
-import { reopenLastMonth, timerSecondsFor } from '../engine/game'
+import { normalizeState, reopenLastMonth, timerSecondsFor } from '../engine/game'
 import { closeMonth } from '../engine/simulate'
-import type { DilemmaChoice, EventChoice, GameSettings, GameState } from '../engine/types'
+import type { BotLevel, DilemmaChoice, EventChoice, GameSettings, GameState } from '../engine/types'
 import { api, type GameRow } from './api'
 
 export type EventOption = EventChoice | 'random'
@@ -42,6 +43,8 @@ export async function openRound(
   if (s.settings.timer.enabled) {
     await api.hostTimer(game.id, hostToken, 'start', timerSecondsFor(s.settings, next))
   }
+  // Os bots decidem logo que o mês abre.
+  await submitBotDecisions({ id: game.id, state }, hostToken, next)
   return { event, dilemma }
 }
 
@@ -55,15 +58,76 @@ export async function closeRound(game: HostGame, hostToken: string): Promise<Gam
     api.fetchTeams(game.id),
     api.getDecisions(game.id, hostToken, game.round),
   ])
+  const refs = teams.map((t) => ({ id: t.id, name: t.name }))
+  // Bot sem decisão (o aparelho do organizador fechou no meio): decide agora, igual decidiria ao abrir o mês.
+  const missingBots = new Set(teams.filter((t) => game.state.bots?.[t.id] && !decisions[t.id]).map((t) => t.id))
+  const botFallback = missingBots.size ? botDecisionsFor(game.id, game.state, game.round, refs, missingBots) : {}
   const state = closeMonth({
     gameId: game.id,
     round: game.round,
     state: game.state,
-    teams: teams.map((t) => ({ id: t.id, name: t.name })),
-    decisions,
+    teams: refs,
+    decisions: { ...botFallback, ...decisions },
   })
   await api.updateGame(game.id, hostToken, 'results', game.round, state)
   return state
+}
+
+/** Envia as decisões dos bots do mês aberto, como se cada bot tivesse enviado pelo celular. */
+export async function submitBotDecisions(
+  game: Pick<GameRow, 'id' | 'state'>,
+  hostToken: string,
+  round: number,
+  only?: Set<string>,
+): Promise<number> {
+  if (!Object.keys(game.state.bots ?? {}).length) return 0
+  const teams = await api.fetchTeams(game.id)
+  const refs = teams.map((t) => ({ id: t.id, name: t.name }))
+  const decisions = botDecisionsFor(game.id, game.state, round, refs, only)
+  await Promise.all(
+    Object.entries(decisions).map(async ([teamId, decision]) => {
+      const { token } = await api.teamToken(game.id, hostToken, teamId)
+      await api.submitDecision(teamId, token, round, decision, BOT_BY, 'bot')
+    }),
+  )
+  return Object.keys(decisions).length
+}
+
+/**
+ * Adiciona bots antes do mês 1 ou com o mês 1 aberto (como as equipes de pessoas). Nomes automáticos com 🤖, ou o
+ * nome escolhido quando é um bot só. Com o mês aberto, os bots novos já decidem. Devolve os nomes.
+ */
+export async function addBots(
+  game: HostGame & Pick<GameRow, 'code'>,
+  hostToken: string,
+  options: { count: number; level: BotLevel; name?: string },
+): Promise<string[]> {
+  const teams = await api.fetchTeams(game.id)
+  const names = options.name?.trim() ? [botName(options.name)] : botNames(teams.map((t) => t.name), options.count)
+  const added: { id: string; name: string }[] = []
+  try {
+    for (const name of names) {
+      const joined = await api.joinGame(game.code, name)
+      added.push({ id: joined.team_id, name: joined.name })
+    }
+  } finally {
+    if (added.length) {
+      // Parte do estado mais novo do servidor, para não perder bots adicionados logo antes.
+      const row = await api.fetchGame(game.code)
+      const current = row ? normalizeState(row.state) : game.state
+      const state: GameState = {
+        ...current,
+        bots: { ...current.bots, ...Object.fromEntries(added.map((b) => [b.id, { level: options.level }])) },
+      }
+      const status = row?.status ?? game.status
+      const round = row?.round ?? game.round
+      await api.updateGame(game.id, hostToken, status, round, state)
+      if (status === 'open') {
+        await submitBotDecisions({ id: game.id, state }, hostToken, round, new Set(added.map((b) => b.id)))
+      }
+    }
+  }
+  return added.map((b) => b.name)
 }
 
 export function updateSettings(game: HostGame, hostToken: string, settings: GameSettings) {

@@ -1,12 +1,13 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { BOT_LEVELS } from '../engine/bots'
 import { BUSINESSES, DURATION_PRESETS, FIRST_DILEMMA_ROUND, INTENSITY, MAX_ROUNDS, MIN_ROUNDS } from '../engine/config'
 import { dilemmaAllowed, dilemmaDef } from '../engine/dilemmas'
 import { clamp } from '../engine/rules'
 import { EVENTS, activeEvents } from '../engine/events'
 import { MODES, MODE_IDS, modeConfig } from '../engine/modes'
 import { describePace, paceFor, paceSummary } from '../engine/pace'
-import type { GameSettings, GameState, Intensity, ModeId } from '../engine/types'
+import type { BotConfig, GameSettings, GameState, Intensity, ModeId } from '../engine/types'
 import type { TeamRow } from '../lib/api'
 import type { DilemmaOption, EventOption } from '../lib/hostActions'
 import { TickerTag } from './Market'
@@ -235,7 +236,7 @@ function CommitNumber({
 }
 
 /** Modo de jogo: cada um tem negócios, eventos e regras próprios. */
-function ModeSettings({
+export function ModeSettings({
   mode,
   onChange,
   disabled,
@@ -283,7 +284,7 @@ function ModeSettings({
 type DurationId = (typeof DURATION_PRESETS)[number]['id'] | 'custom'
 
 /** Duração da partida: rápido, médio, longo ou personalizado. */
-function RoundsSettings({
+export function RoundsSettings({
   rounds,
   onChange,
   disabled,
@@ -474,6 +475,7 @@ export function TeamList({
   onRemove,
   onRecover,
   busy,
+  bots,
 }: {
   teams: TeamRow[]
   round: number
@@ -481,6 +483,8 @@ export function TeamList({
   onRemove?: (team: TeamRow) => void
   onRecover?: (team: TeamRow) => void
   busy?: boolean
+  /** Bots da partida: mostram o nível e não têm link de recuperação. */
+  bots?: Record<string, BotConfig>
 }) {
   if (!teams.length) return <p className="muted">Nenhuma equipe ainda.</p>
   // Durante o mês, quem ainda não enviou aparece primeiro.
@@ -492,6 +496,7 @@ export function TeamList({
     <ul className={`team-list ${teams.length > 8 ? 'many' : ''}`}>
       {sorted.map((t) => {
         const sent = round > 0 && t.submitted_round === round
+        const bot = bots?.[t.id]
         return (
           <li key={t.id}>
             <span className="stock-name">
@@ -504,7 +509,8 @@ export function TeamList({
                   {sent ? `✓ ${t.last_submit_by ?? 'enviou'}` : '… aguardando'}
                 </span>
               )}
-              {onRecover && (
+              {bot && <span className="chip bot">{BOT_LEVELS[bot.level].label}</span>}
+              {onRecover && !bot && (
                 <button type="button" className="btn small ghost" disabled={busy} onClick={() => onRecover(t)}>
                   Link
                 </button>

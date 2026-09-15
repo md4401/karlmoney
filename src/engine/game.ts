@@ -12,7 +12,7 @@ import { clamp } from './rules'
 import type { DilemmaChoice, EventChoice, GameSettings, GameState, RoundRecord } from './types'
 
 export function emptyGameState(settings: GameSettings = DEFAULT_SETTINGS): GameState {
-  return { version: 1, settings, events: {}, dilemmas: {}, teams: {}, history: [] }
+  return { version: 1, settings, events: {}, dilemmas: {}, teams: {}, history: [], bots: {} }
 }
 
 function whole(value: unknown, min: number, max: number, fallback: number): number {
@@ -47,6 +47,7 @@ export function normalizeState(raw: unknown): GameState {
     dilemmas: s.dilemmas ?? {},
     teams: s.teams ?? {},
     history: s.history ?? [],
+    bots: s.bots ?? {},
   }
 }
 

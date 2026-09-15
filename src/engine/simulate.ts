@@ -797,6 +797,7 @@ export function closeMonth(input: CloseMonthInput): GameState {
   return {
     version: 1,
     settings: state.settings,
+    bots: state.bots,
     events,
     dilemmas: { ...state.dilemmas, [round]: dilemma },
     teams,

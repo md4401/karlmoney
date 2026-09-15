@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Panel, Segmented, Shell } from '../components/ui'
+import { BOT_LEVELS, BOT_LEVEL_IDS } from '../engine/bots'
 import {
   AFFINITY,
   BANK_RATE,
@@ -46,7 +47,7 @@ import { EVENTS } from '../engine/events'
 import { LUCK_IDS, luckInfo } from '../engine/luck'
 import { MODES, MODE_IDS } from '../engine/modes'
 import { insurancePremium } from '../engine/rules'
-import type { BusinessId, Intensity, ModeId } from '../engine/types'
+import type { BotLevel, BusinessId, Intensity, ModeId } from '../engine/types'
 import { int, money, money2 } from '../lib/format'
 import { INDEX_BASE, IPO_PRICE, SHARES } from '../lib/market'
 
@@ -77,12 +78,22 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   desmanche: ['Cada carro vale muito', 'Poucos carros por funcionário'],
 }
 
+const BOT_DETAILS: Record<BotLevel, string> = {
+  facil:
+    'Abre um negócio qualquer num local qualquer, erra de −40% a +50% no estoque e nos funcionários e sorteia preço, qualidade, marketing e as respostas aos dilemas.',
+  medio:
+    'Escolhe um bom local para o negócio que sorteou e se planeja pela procura do mês anterior (com 5% de folga e os eventos das notícias), com preço de referência e marketing fixo. Usa os apps de entrega e compra fachada no Crime; pega empréstimo para não fechar o mês no vermelho.',
+  dificil:
+    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças e ataques.',
+}
+
 const TOC: [string, string][] = [
   ['visao', 'Visão geral'],
   ['modos', 'Modos de jogo'],
   ['bolsa', 'Bolsa e cotações'],
   ['organizador', 'Organizador'],
   ['equipes', 'Equipes'],
+  ['bots', 'Bots'],
   ['decisoes', 'Decisões do mês'],
   ['funcionarios', 'Funcionários'],
   ['negocios', 'Negócios'],
@@ -566,6 +577,47 @@ export default function Manual() {
             O botão <strong>?</strong> no topo da tela mostra de novo a explicação rápida do jogo, com o link para este
             manual (abre em outra aba, sem sair da partida).
           </p>
+        </Section>
+
+        <Section id="bots" title="Bots">
+          <p>
+            Bots são empresas controladas pelo computador. Eles decidem sozinhos quando cada mês abre, só com o que uma
+            equipe de pessoas sabe: o próprio resultado, as notícias do mês e o ranking. Não veem as decisões das outras
+            empresas. Aparecem com 🤖 no nome e entram no ranking, no pódio, no letreiro e na planilha.
+          </p>
+          <h3>Jogar sozinho</h3>
+          <p>
+            Na tela inicial, toque em <strong>Jogar contra bots</strong>. Escolha o nome da empresa, o modo, a duração,
+            quantos bots e a dificuldade. O celular abre o mês 1 e mostra as suas decisões. Quando terminar, toque em{' '}
+            <strong>Fechar mês</strong> e depois em <strong>Abrir mês</strong>. Não há timer; eventos e dilemas são
+            sorteados.
+          </p>
+          <h3>Bots numa partida com pessoas</h3>
+          <p>
+            Na tela do organizador, em <strong>Bots</strong>, escolha a dificuldade e quantos bots adicionar: antes do mês
+            1 ou com o mês 1 aberto, como as equipes de pessoas. Para tirar um bot, use <strong>Remover</strong>. Se o
+            celular do organizador também entrar numa equipe, a tela da equipe mostra os botões de abrir e fechar o mês.
+          </p>
+          <div className="table-wrap">
+            <table className="text-table">
+              <thead>
+                <tr>
+                  <th className="left">Nível</th>
+                  <th className="left">Como joga</th>
+                </tr>
+              </thead>
+              <tbody>
+                {BOT_LEVEL_IDS.map((id) => (
+                  <tr key={id}>
+                    <td className="left">
+                      <strong>{BOT_LEVELS[id].label}</strong>
+                    </td>
+                    <td className="left">{BOT_DETAILS[id]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Section>
 
         <Section id="decisoes" title="Decisões do mês">

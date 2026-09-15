@@ -1,3 +1,4 @@
+import { BOT_LEVELS } from '../engine/bots'
 import { BUSINESSES, CRIME, LOCATIONS, QUALITY } from '../engine/config'
 import { EVENTS, eventLabel } from '../engine/events'
 import { modeConfig } from '../engine/modes'
@@ -11,6 +12,7 @@ const HEADER = [
   'Posição',
   'Pontos',
   'Equipe',
+  'Bot',
   'Ação',
   'Negócio',
   'Local',
@@ -94,6 +96,7 @@ export function buildCsv(state: GameState): string {
           row.position,
           row.points,
           r.name,
+          state.bots?.[row.teamId] ? BOT_LEVELS[state.bots[row.teamId].level].label : '',
           tickers[row.teamId] ?? '',
           BUSINESSES[r.business].label,
           LOCATIONS[r.location].label,

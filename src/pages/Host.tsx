@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import { BotsPanel, type BotRequest } from '../components/Bots'
 import { EventSettings, MonthBanner, NextMonthControls, QrPanel, TeamList, joinUrl } from '../components/GameBits'
 import { Intro, hostSteps, useIntro } from '../components/Intro'
 import { GameTape, MarketSummary } from '../components/Market'
@@ -15,6 +16,7 @@ import { defaultBusiness } from '../engine/rules'
 import type { GameSettings } from '../engine/types'
 import { api, type TeamRow, type TimerAction } from '../lib/api'
 import {
+  addBots,
   backToOpen,
   backToResults,
   closeRound,
@@ -180,6 +182,16 @@ export default function Host() {
     run(() => updateSettings(g, hostToken, settings))
   }
 
+  function addBotTeams(request: BotRequest) {
+    run(() => addBots(g, hostToken, request))
+  }
+
+  const botsPanel = (
+    <Panel title="Bots">
+      <BotsPanel teams={teams} busy={busy} onAdd={addBotTeams} />
+    </Panel>
+  )
+
   const nextControls = (next: number) => (
     <NextMonthControls
       state={g.state}
@@ -260,6 +272,7 @@ export default function Host() {
                 teams={teams}
                 round={0}
                 tickers={market.tickers}
+                bots={g.state.bots}
                 onRemove={remove}
                 onRecover={recover}
                 busy={busy}
@@ -278,6 +291,7 @@ export default function Host() {
               </div>
             </Panel>
           </div>
+          {botsPanel}
           <Panel title="Configuração da partida">
             <EventSettings settings={g.state.settings} onChange={changeSettings} disabled={busy} allowRounds />
           </Panel>
@@ -330,12 +344,14 @@ export default function Host() {
                 teams={teams}
                 round={round}
                 tickers={market.tickers}
+                bots={g.state.bots}
                 onRemove={remove}
                 onRecover={recover}
                 busy={busy}
               />
             </div>
           </Panel>
+          {round === 1 && botsPanel}
           {round === 1 && (
             <Panel>
               <details>
@@ -467,6 +483,7 @@ export default function Host() {
               teams={teams}
               round={0}
               tickers={market.tickers}
+              bots={g.state.bots}
               onRecover={recover}
               onRemove={g.status === 'results' ? remove : undefined}
               busy={busy}

@@ -1115,6 +1115,13 @@ details[open] summary {
   border-color: rgba(47, 191, 113, 0.45);
 }
 
+.chip.bot {
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 .podium {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));

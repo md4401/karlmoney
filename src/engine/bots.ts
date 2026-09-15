@@ -1,0 +1,539 @@
+import {
+  AFFINITY,
+  BUSINESSES,
+  CITY_BASE_TEAMS,
+  CRIME,
+  DELIVERY_APPS,
+  LOCATIONS,
+  MKT_CARRYOVER,
+  PRICE_RATIO_MAX,
+  PRICE_RATIO_MIN,
+  QUALITY,
+  QUALITY_IDS,
+  START_CASH,
+  START_REPUTATION,
+  type BusinessConfig,
+  type LocationConfig,
+} from './config'
+import { dilemmaNumbers } from './dilemmas'
+import { activeEvents, modifiersFor } from './events'
+import { monthContext, normalizeState } from './game'
+import { MODES, type ModeConfig } from './modes'
+import { previewMonth } from './preview'
+import { seededRandom } from './rng'
+import {
+  allowedLocations,
+  clamp,
+  defaultDecision,
+  deliveryApps,
+  devEffortFor,
+  frontUpgradeCost,
+  monthsUntilEnd,
+  rampAt,
+  sanitizeDecision,
+  spaceCost,
+} from './rules'
+import { closeMonth, marketingAttraction } from './simulate'
+import type {
+  BotLevel,
+  BusinessId,
+  Decision,
+  DilemmaId,
+  FrontId,
+  GameState,
+  LocationId,
+  MonthResult,
+  Quality,
+  TeamRef,
+  TeamState,
+} from './types'
+
+export const BOT_LEVELS: Record<BotLevel, { label: string; description: string }> = {
+  facil: {
+    label: 'Fácil',
+    description: 'Erra no estoque, nos funcionários e no preço, e responde aos dilemas no chute.',
+  },
+  medio: {
+    label: 'Médio',
+    description: 'Planeja pela procura do mês anterior e usa o preço de referência.',
+  },
+  dificil: {
+    label: 'Difícil',
+    description: 'Calcula a procura como o jogo, ajusta preço e qualidade e escolhe bem os dilemas e as regras do modo.',
+  },
+}
+
+export const BOT_LEVEL_IDS = Object.keys(BOT_LEVELS) as BotLevel[]
+
+/** Quem enviou as decisões de um bot (aparece na lista de equipes). */
+export const BOT_BY = '🤖 Bot'
+
+export const BOT_NAMES = [
+  'Tubarão Veloz',
+  'Coruja Esperta',
+  'Leão Dourado',
+  'Raposa Ágil',
+  'Falcão Certeiro',
+  'Lobo Guará',
+  'Onça Pintada',
+  'Tatu Bola',
+  'Capivara Zen',
+  'Jacaré Sorridente',
+  'Tucano Brilhante',
+  'Pinguim Gelado',
+  'Polvo Rápido',
+  'Formiga Operária',
+  'Abelha Rainha',
+  'Castor Construtor',
+  'Golfinho Feliz',
+  'Urso Paciente',
+  'Gato Curioso',
+  'Cavalo-Marinho',
+  'Arara Azul',
+  'Sabiá Cantor',
+  'Mico-Leão',
+  'Boto Cor-de-Rosa',
+  'Pavão Vaidoso',
+  'Camaleão Sabido',
+  'Tigre Listrado',
+  'Panda Tranquilo',
+  'Coelho Saltitante',
+  'Esquilo Poupador',
+]
+
+/** Nome de bot: sempre começa com 🤖 e cabe no limite de 30 caracteres do nome da equipe. */
+export function botName(name: string): string {
+  const clean = name.replace(/^\s*🤖\s*/u, '').trim()
+  return `🤖 ${clean}`.slice(0, 30).trim()
+}
+
+/** Nomes automáticos que ainda não estão em uso na partida (sem diferenciar maiúsculas). */
+export function botNames(taken: string[], count: number): string[] {
+  const used = new Set(taken.map((n) => n.trim().toLowerCase()))
+  const names: string[] = []
+  for (let i = 0; names.length < count && i < BOT_NAMES.length * 10; i++) {
+    const copy = Math.floor(i / BOT_NAMES.length)
+    const name = botName(`${BOT_NAMES[i % BOT_NAMES.length]}${copy ? ` ${copy + 1}` : ''}`)
+    if (used.has(name.toLowerCase())) continue
+    used.add(name.toLowerCase())
+    names.push(name)
+  }
+  return names
+}
+
+export interface BotInput {
+  gameId: string
+  /** Estado antes de fechar o mês, com o evento e o dilema do mês. */
+  state: GameState
+  round: number
+  teamId: string
+  level: BotLevel
+  /** Empresas da partida (id e nome). */
+  teams: TeamRef[]
+  /** Mês 1: negócios e locais já escolhidos por outros bots, para não abrirem todos no mesmo lugar. */
+  taken?: { business: BusinessId; location: LocationId }[]
+}
+
+const roundPrice = (value: number) => Math.round(value * 100) / 100
+
+function lastResult(state: GameState, teamId: string): MonthResult | undefined {
+  for (let i = state.history.length - 1; i >= 0; i--) {
+    const result = state.history[i].results[teamId]
+    if (result) return result
+  }
+  return undefined
+}
+
+/** Nota de abrir o negócio no local: lucro por mês pelas tabelas do manual ÷ dinheiro que o negócio exige. */
+function openingScore(business: BusinessId, location: LocationId, state: GameState, level: BotLevel): number {
+  const { rounds, mode } = state.settings
+  const biz = BUSINESSES[business]
+  const loc = LOCATIONS[location]
+  let demand =
+    biz.baseDemand * loc.movement * (AFFINITY[business][location] ?? 0) * rampAt(biz.ramp, Math.min(3, rounds), rounds)
+  if (loc.online) demand *= 0.9
+  // Assinaturas se acumulam mês a mês: valem mais do que a procura de um mês.
+  if (biz.churn && MODES[mode].mechanics.subscriptions) demand *= Math.min(rounds / 2, 0.5 / biz.churn)
+  // Negócio com poucos funcionários não atende mais do que a capacidade máxima.
+  demand = Math.min(demand, biz.maxEmployees * biz.capacityPerEmployee * 0.9)
+  const staff = Math.ceil(demand / biz.capacityPerEmployee) * biz.salary
+  let profit = demand * (biz.refPrice - biz.unitCost) - staff - spaceCost(biz, loc)
+  profit -= (devEffortFor(biz, rounds, mode) * biz.salary) / rounds
+  if (level === 'dificil' && MODES[mode].mechanics.crime) profit -= (biz.heat ?? 0) * 800
+  return profit / (biz.setupCost + 20_000)
+}
+
+/** Mês 1: o fácil sorteia; o médio sorteia o negócio e escolhe um bom local; o difícil fica entre os 4 melhores. */
+function chooseOpening(input: BotInput, state: GameState, random: () => number) {
+  const mode = MODES[state.settings.mode]
+  const combos = mode.businesses.flatMap((business) =>
+    allowedLocations(business).map((location) => ({ business, location })),
+  )
+  if (input.level === 'facil') return combos[Math.floor(random() * combos.length)]
+  const taken = input.taken ?? []
+  const ranked = combos
+    .map((c) => {
+      const crowd = taken.filter((t) => t.business === c.business && t.location === c.location).length
+      const score = openingScore(c.business, c.location, state, input.level)
+      return { ...c, score: score > 0 ? score * 0.5 ** crowd : score * (1 + crowd) }
+    })
+    .sort((a, b) => b.score - a.score)
+  if (input.level === 'medio') {
+    const business = mode.businesses[Math.floor(random() * mode.businesses.length)]
+    const options = ranked.filter((c) => c.business === business)
+    return options[Math.floor(random() * Math.min(2, options.length))]
+  }
+  const top = ranked.slice(0, 4)
+  return top[Math.floor(random() * top.length)]
+}
+
+function choosePricing(
+  level: BotLevel,
+  biz: BusinessConfig,
+  loc: LocationConfig,
+  last: MonthResult | undefined,
+  subscription: boolean,
+  capacityLimited: boolean,
+  random: () => number,
+): { quality: Quality; price: number } {
+  if (level === 'facil') {
+    const quality = QUALITY_IDS[Math.floor(random() * QUALITY_IDS.length)]
+    return { quality, price: roundPrice(biz.refPrice * (0.75 + random() * 0.6)) }
+  }
+  if (level === 'medio') return { quality: 'padrao', price: biz.refPrice }
+  // Difícil: premium onde o cliente valoriza qualidade (e nas assinaturas, que cancelam menos), se sobra capacidade:
+  // premium atende 20% menos clientes por funcionário.
+  const quality: Quality =
+    !capacityLimited && (subscription || loc.qualitySensitivity >= 1.2) ? 'premium' : 'padrao'
+  let ratio = quality === 'premium' ? 1.3 : 1
+  if (last && last.demand > 0 && last.decision.quality === quality) {
+    ratio = last.decision.price / biz.refPrice
+    // Fila sem poder contratar mais: sobe o preço.
+    if (last.unserved / last.demand > 0.08 && last.decision.employees >= biz.maxEmployees) ratio *= 1.08
+  }
+  ratio = clamp(ratio, 0.8, QUALITY[quality].priceLimit * 0.97)
+  return { quality, price: roundPrice(biz.refPrice * ratio) }
+}
+
+function chooseMarketing(level: BotLevel, loc: LocationConfig, mode: ModeConfig, random: () => number): number {
+  if (level === 'facil') return 500 * (1 + Math.floor(random() * 8))
+  // No Crime, divulgação chama a polícia.
+  if (mode.mechanics.crime) return level === 'dificil' ? 1500 : 2000
+  if (loc.online) return level === 'dificil' ? 5000 : 3000
+  return level === 'dificil' ? 3000 : 2000
+}
+
+function wantsApps(
+  level: BotLevel,
+  biz: BusinessConfig,
+  loc: LocationConfig,
+  team: TeamState | null,
+  last: MonthResult | undefined,
+  mode: ModeConfig,
+  random: () => number,
+): boolean {
+  if (!mode.mechanics.deliveryApps) return false
+  if (biz.deliveryOnly) return true
+  if (level === 'facil') return random() < 0.5
+  if (level === 'medio') return (biz.appAffinity ?? 1) >= 0.5
+  const { boost, share } = deliveryApps(mode.id, biz, { apps: true }, team?.reputation ?? START_REPUTATION)
+  // Sem capacidade para a procura extra, os apps só trazem fila.
+  const demand = last?.demand || biz.baseDemand * loc.movement * (AFFINITY[biz.id][loc.id] ?? 0)
+  if (demand * boost * 1.05 > biz.maxEmployees * biz.capacityPerEmployee) return false
+  const margin = biz.refPrice - biz.unitCost - biz.salary / biz.capacityPerEmployee
+  return (boost - 1) * margin > boost * share * DELIVERY_APPS.fee * biz.refPrice
+}
+
+/** Procura pela fórmula do manual, sem concorrência (quando ainda não há um mês de vendas para comparar). */
+function formulaDemand(
+  state: GameState,
+  round: number,
+  teamCount: number,
+  team: TeamState | null,
+  decision: Decision,
+): number {
+  const { settings } = state
+  const biz = BUSINESSES[decision.business]
+  const loc = LOCATIONS[decision.location]
+  const mods = modifiersFor(
+    activeEvents(state.events, round).map((a) => a.event),
+    biz.id,
+    loc.id,
+    decision.quality,
+    settings.intensity,
+  )
+  const priceRatio = clamp(decision.price / biz.refPrice, PRICE_RATIO_MIN, PRICE_RATIO_MAX)
+  const price = Math.pow(priceRatio, -loc.priceSensitivity * mods.elasticity)
+  const quality = 1 + (QUALITY[decision.quality].attraction - 1) * loc.qualitySensitivity
+  const marketing = marketingAttraction(
+    loc.online,
+    decision.marketing + MKT_CARRYOVER * (team?.mktEffective ?? 0),
+    mods.marketing,
+  )
+  const reputation = team?.reputation ?? START_REPUTATION
+  const weight = MODES[settings.mode].mechanics.reputationWeight ?? 1
+  const loyalty = Math.max(0.3, 1 + ((reputation - 50) / 100) * loc.loyalty * weight)
+  const apps = deliveryApps(settings.mode, biz, decision, reputation, mods.appDemand)
+  const city = Math.max(1, Math.sqrt(teamCount / CITY_BASE_TEAMS))
+  return (
+    biz.baseDemand *
+    loc.movement *
+    (AFFINITY[biz.id][loc.id] ?? 0) *
+    rampAt(biz.ramp, round, settings.rounds) *
+    mods.demand *
+    price *
+    quality *
+    marketing *
+    loyalty *
+    apps.boost *
+    city
+  )
+}
+
+/** Fácil e médio: a procura do mês anterior, corrigida pelos eventos das notícias. */
+function simpleEstimate(
+  input: BotInput,
+  state: GameState,
+  team: TeamState | null,
+  decision: Decision,
+  last: MonthResult | undefined,
+): number {
+  if (!last || last.demand <= 0) return formulaDemand(state, input.round, input.teams.length, team, decision)
+  const demandMod = (round: number) =>
+    modifiersFor(
+      activeEvents(state.events, round).map((a) => a.event),
+      decision.business,
+      decision.location,
+      decision.quality,
+      state.settings.intensity,
+    ).demand
+  return (last.demand * demandMod(input.round)) / demandMod(last.round)
+}
+
+/**
+ * Difícil: simula o mês com o próprio motor do jogo. As outras empresas entram com a decisão padrão do negócio
+ * delas: o bot só sabe o negócio e o local de cada uma, que aparecem no ranking.
+ */
+function probeEstimate(input: BotInput, state: GameState, team: TeamState | null, decision: Decision): number {
+  if (!team) return formulaDemand(state, input.round, input.teams.length, team, decision)
+  const known = input.teams.filter((t) => t.id === input.teamId || state.teams[t.id])
+  const decisions: Record<string, Partial<Decision>> = {}
+  for (const t of known) {
+    const other = state.teams[t.id]
+    decisions[t.id] =
+      t.id === input.teamId
+        ? {
+            ...decision,
+            employees: BUSINESSES[decision.business].maxEmployees,
+            stock: 1_000_000,
+            attack: false,
+            bribe: 0,
+            loan: 0,
+          }
+        : defaultDecision(other.business, other.location)
+  }
+  const probe = closeMonth({
+    gameId: `${input.gameId}:bot`,
+    round: input.round,
+    state: { ...state, settings: { ...state.settings, luck: false } },
+    teams: known,
+    decisions,
+    dilemma: 'none',
+    randomness: false,
+  })
+  return probe.history[probe.history.length - 1].results[input.teamId]?.demand ?? 0
+}
+
+function chooseDilemma(
+  id: DilemmaId,
+  c: {
+    level: BotLevel
+    random: () => number
+    biz: BusinessConfig
+    team: TeamState | null
+    decision: Decision
+    target: number
+    perEmployee: number
+    round: number
+    rounds: number
+    /** Trabalho que falta no produto (Tecnologia). */
+    remaining: number
+  },
+): 'accept' | 'decline' {
+  if (c.level === 'facil') return c.random() < 0.5 ? 'accept' : 'decline'
+  const hard = c.level === 'dificil'
+  const numbers = dilemmaNumbers(c.biz, c.team?.valuation ?? START_CASH)
+  const cash = c.team?.cash ?? START_CASH
+  const spare = c.decision.employees * c.perEmployee - c.target
+  const monthsLeft = monthsUntilEnd(c.round, c.rounds)
+  const accept = (yes: boolean) => (yes ? 'accept' : 'decline')
+  switch (id) {
+    case 'pedido':
+      return accept(c.remaining === 0 && (hard || spare >= numbers.lote))
+    case 'influenciador':
+      return accept(hard && c.target * c.decision.price * 0.18 * 0.4 > numbers.influencerFee)
+    case 'aumento':
+      return 'accept'
+    case 'sustentavel':
+      return accept((c.team?.reputation ?? START_REPUTATION) < (hard ? 70 : 60))
+    case 'fundo':
+      return accept(hard && cash < 15_000)
+    case 'promocao':
+      return accept(hard && c.remaining === 0 && spare >= c.target * 0.6)
+    case 'reforma':
+      return accept(monthsLeft >= 3 && cash > numbers.reformCost * (hard ? 2 : 3))
+  }
+}
+
+function crimeChoices(
+  decision: Decision,
+  c: {
+    level: BotLevel
+    random: () => number
+    team: TeamState | null
+    last: MonthResult | undefined
+    state: GameState
+    teamId: string
+  },
+) {
+  const heat = c.team?.heat ?? CRIME.startHeat
+  const dirty = c.team?.dirtyCash ?? 0
+  const cash = c.team?.cash ?? START_CASH
+  if (c.level === 'facil') {
+    decision.launder = Math.round(dirty * c.random())
+    decision.bribe = c.random() < 0.2 ? 3000 : 0
+    decision.attack = c.random() < 0.15
+    return
+  }
+  const hard = c.level === 'dificil'
+  decision.launder = 1_000_000
+  decision.security = hard && heat >= 40 ? 6000 : 2000
+  decision.bribe = hard ? (heat >= 35 ? 3000 : 0) : heat >= 50 ? 2000 : 0
+  // Fachada maior quando o dinheiro sujo não cabe na atual, sem gastar mais de 60% do caixa limpo.
+  const lastProfit = Math.max(0, c.last?.profit ?? 0)
+  const flow = dirty + lastProfit
+  const current = c.team?.front ?? 'nenhuma'
+  const wanted: FrontId = hard
+    ? lastProfit > 30_000
+      ? 'cambio'
+      : lastProfit > 12_000
+        ? 'bistro'
+        : flow > 8000
+          ? 'lavajato'
+          : 'nenhuma'
+    : flow > 10_000
+      ? 'lavajato'
+      : 'nenhuma'
+  const order = CRIME.frontOrder
+  if (order.indexOf(wanted) > order.indexOf(current) && frontUpgradeCost(current, wanted) <= cash * 0.6) {
+    decision.front = wanted
+  }
+  const rivals = Object.values(c.state.teams).filter(
+    (t) => t.id !== c.teamId && t.location === decision.location,
+  ).length
+  decision.attack = hard && rivals > 0 && (c.team?.reputation ?? START_REPUTATION) >= 55 && heat < 40
+}
+
+/** Decisões de um bot no mês, só com o que uma equipe de pessoas sabe (o próprio resultado, as notícias e o ranking). */
+export function botDecision(input: BotInput): Decision {
+  const state = normalizeState(input.state)
+  const { round, teamId, level } = input
+  const { settings } = state
+  const mode = MODES[settings.mode]
+  const random = seededRandom(`${input.gameId}:${round}:${teamId}:bot`)
+  const team = state.teams[teamId] ?? null
+  const last = lastResult(state, teamId)
+  const opening = team ? { business: team.business, location: team.location } : chooseOpening(input, state, random)
+  const biz = BUSINESSES[opening.business]
+  const loc = LOCATIONS[opening.location]
+  const subscription = Boolean(biz.churn && mode.mechanics.subscriptions)
+  const expected = last?.demand || biz.baseDemand * loc.movement * (AFFINITY[biz.id][loc.id] ?? 0)
+  const capacityLimited =
+    expected * 1.1 > biz.maxEmployees * biz.capacityPerEmployee * QUALITY.premium.capacityMult
+  const decision: Decision = {
+    ...defaultDecision(opening.business, opening.location),
+    ...choosePricing(level, biz, loc, last, subscription, capacityLimited, random),
+    marketing: chooseMarketing(level, loc, mode, random),
+  }
+  decision.apps = wantsApps(level, biz, loc, team, last, mode, random)
+
+  // Funcionários e estoque para a procura estimada.
+  const estimate =
+    level === 'dificil'
+      ? probeEstimate(input, state, team, decision)
+      : simpleEstimate(input, state, team, decision, last)
+  const target = estimate * (level === 'facil' ? 0.6 + random() * 0.9 : 1.05)
+  const perEmployee = biz.capacityPerEmployee * QUALITY[decision.quality].capacityMult
+  const remaining = Math.max(0, devEffortFor(biz, settings.rounds, settings.mode) - (team?.devProgress ?? 0))
+  decision.employees = Math.max(1, Math.ceil(target / perEmployee))
+  if (remaining > 0) {
+    // Tecnologia: equipe para o produto ficar pronto logo (o fácil demora mais).
+    const months = level === 'facil' ? 3 : monthsUntilEnd(round, settings.rounds) <= 4 ? 1 : 2
+    decision.employees = Math.max(decision.employees, Math.ceil(remaining / months))
+  }
+  decision.stock = biz.hasStock ? Math.max(0, Math.ceil(target - (team?.stockUnits ?? 0))) : 0
+
+  const dilemma = settings.dilemmas ? state.dilemmas[round] : undefined
+  if (dilemma && dilemma !== 'none') {
+    decision.dilemma = chooseDilemma(dilemma, {
+      level,
+      random,
+      biz,
+      team,
+      decision,
+      target,
+      perEmployee,
+      round,
+      rounds: settings.rounds,
+      remaining,
+    })
+    if (level === 'dificil' && dilemma === 'pedido' && decision.dilemma === 'accept') {
+      const { lote } = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
+      decision.employees = Math.max(decision.employees, Math.ceil((target + lote) / perEmployee))
+      if (biz.hasStock) decision.stock += lote
+    }
+  }
+
+  if (mode.mechanics.crime) {
+    crimeChoices(decision, { level, random, team, last, state, teamId })
+  } else if (settings.luck) {
+    decision.insurance =
+      level === 'dificil'
+        ? biz.setupCost >= 20_000 || settings.intensity === 'forte'
+        : level === 'medio' && settings.intensity === 'forte'
+  }
+
+  // Médio e difícil pegam empréstimo para não terminar o mês no vermelho.
+  if (level !== 'facil') {
+    const preview = previewMonth(team, decision, round, monthContext(state, round))
+    const floor = level === 'dificil' ? 1000 : 0
+    if (preview.cashAfterSpend < floor && preview.maxLoan > 0) {
+      decision.loan = Math.min(preview.maxLoan, Math.ceil((floor - preview.cashAfterSpend) / 1000) * 1000)
+    }
+  }
+  return sanitizeDecision(decision, team, round, settings.rounds, settings.mode)
+}
+
+/**
+ * Decisões dos bots da partida no mês, na ordem das equipes: no mês 1 cada bot vê onde os anteriores abriram.
+ * `only` limita o resultado a alguns bots sem mudar as escolhas dos outros.
+ */
+export function botDecisionsFor(
+  gameId: string,
+  state: GameState,
+  round: number,
+  teams: TeamRef[],
+  only?: Set<string>,
+): Record<string, Decision> {
+  const bots = state.bots ?? {}
+  const taken: NonNullable<BotInput['taken']> = []
+  const decisions: Record<string, Decision> = {}
+  for (const t of teams) {
+    const bot = bots[t.id]
+    if (!bot) continue
+    const decision = botDecision({ gameId, state, round, teamId: t.id, level: bot.level, teams, taken })
+    taken.push({ business: decision.business, location: decision.location })
+    if (!only || only.has(t.id)) decisions[t.id] = decision
+  }
+  return decisions
+}

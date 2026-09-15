@@ -690,3 +690,83 @@ A procura era arredondada e os atendidos, arredondados para baixo. Mesmo com cap
 vezes sobrava 1 cliente "sem atendimento", e a equipe perdia o bônus de reputação por atender todos. Agora os
 atendidos são calculados sobre a procura já arredondada. Isso vale para todos os modos: as reputações das tabelas
 de balanceamento anteriores podem ficar alguns pontos acima.
+
+## 13. Versão 7 — bots
+
+Pedido: jogar com bots, sozinho ou com o organizador completando partidas de pessoas. Valeram todas as opções
+recomendadas:
+- botão "Jogar contra bots" na tela inicial;
+- três níveis (fácil, médio e difícil) escolhidos para cada bot;
+- bots entram antes do mês 1 ou com o mês 1 aberto, como as equipes de pessoas;
+- entram no ranking, no pódio, no letreiro e na planilha, com 🤖 no nome;
+- no jogo sozinho o jogador fecha o mês, sem timer;
+- o organizador que também joga vê os botões de abrir e fechar o mês na tela da equipe;
+- nomes automáticos que dá para trocar;
+- todos os níveis usam as regras do modo.
+
+### 13.1 Como funciona
+- Bot é uma equipe comum (tabela `teams`, criada com `join_game`) marcada em `state.bots` (id da equipe → nível).
+  Não houve mudança no banco.
+- O aparelho do organizador decide pelos bots:
+  - ao abrir o mês, `submitBotDecisions` envia as decisões com `submit_decision` (token pego com `host_team_token`),
+    como se cada bot tivesse enviado pelo celular ("🤖 Bot" na lista de equipes);
+  - ao fechar, um bot sem decisão (o celular do organizador fechou no meio) decide na hora, com a mesma escolha que
+    faria ao abrir: `botDecisionsFor` não sorteia nada fora da semente e segue a ordem das equipes.
+- `addBots` cria os bots e grava os níveis partindo do estado mais novo do servidor. Com o mês 1 aberto, os bots novos
+  já decidem, e o timer continua correndo.
+- Os bots usam só o que uma equipe de pessoas sabe: o próprio resultado, as notícias e o ranking (negócio e local das
+  outras empresas).
+
+### 13.2 Níveis (`src/engine/bots.ts`)
+- **Fácil:**
+  - sorteia negócio e local;
+  - erra de −40% a +50% no estoque e nos funcionários;
+  - sorteia preço (75% a 135% da referência), qualidade, marketing e respostas aos dilemas;
+  - não pega empréstimo nem seguro.
+- **Médio:**
+  - sorteia o negócio e escolhe um dos 2 melhores locais;
+  - usa a procura do mês anterior (corrigida pelos eventos) com 5% de folga;
+  - preço de referência e marketing fixo;
+  - aceita os dilemas simples;
+  - usa apps no Alimentação; lava o dinheiro e compra um lava-jato no Crime;
+  - pega empréstimo para não fechar o mês no vermelho.
+- **Difícil:**
+  - abre entre os 4 negócios e locais mais lucrativos pelas tabelas, espalhando os bots;
+  - estima a procura simulando o mês com o motor, com as outras empresas na decisão padrão do negócio delas;
+  - usa premium onde o cliente valoriza qualidade e sobra capacidade, e sobe o preço quando falta capacidade;
+  - decide os apps pela conta de margem e taxa, e os dilemas pelos números;
+  - no Crime, troca por fachadas maiores, paga propina e seguranças com atenção alta e ataca quando tem respeito;
+  - na Tecnologia, monta a equipe para o produto ficar pronto em até 2 meses.
+
+### 13.3 Telas
+- **Tela inicial:** "Jogar contra bots" abre `/solo` (nome da empresa, apelido, modo, duração, quantos bots e
+  dificuldade). Cria a partida, entra com a empresa, adiciona os bots e abre o mês 1, sem timer.
+- **Organizador:** painel "Bots" antes do mês 1 e com o mês 1 aberto (dificuldade, quantos e nome). A lista de
+  equipes mostra o nível do bot e esconde o link de recuperação.
+- **Tela da equipe, com o acesso de organizador no aparelho:** painel "Controles da partida" (abrir mês, fechar mês
+  com aviso de quem não enviou, tentar de novo e encerrar) e fechamento automático quando o timer acaba.
+- **Manual:** seção "Bots". **Planilha:** coluna "Bot" com o nível.
+
+### 13.4 Comparação dos níveis
+`npm run bots`: 30 bots (10 de cada nível), eventos e dilemas sorteados, sorte e azar ligados, 4 sorteios por linha.
+Pontos médios no fim da partida:
+
+| Meses | Modo | Fácil | Médio | Difícil |
+|---|---|---|---|---|
+| 3 | Clássico | 30 | 49 | 54 |
+| 3 | Alimentação | 32 | 44 | 50 |
+| 3 | Tecnologia | 29 | 51 | 59 |
+| 3 | Crime | 36 | 49 | 66 |
+| 6 | Clássico | 26 | 59 | 60 |
+| 6 | Alimentação | 19 | 39 | 56 |
+| 6 | Tecnologia | 28 | 60 | 65 |
+| 6 | Crime | 22 | 45 | 59 |
+| 12 | Clássico | 13 | 45 | 53 |
+| 12 | Alimentação | 9 | 31 | 46 |
+| 12 | Tecnologia | 21 | 54 | 57 |
+| 12 | Crime | 11 | 44 | 60 |
+
+- O difícil vence 3 ou 4 dos 4 sorteios de cada linha.
+- O fácil termina com prejuízo acumulado em 23% a 70% das partidas.
+- No Clássico de 6 meses, médio e difícil ficam perto (59 e 60). Antes do ajuste, o difícil abria food truck demais
+  (capacidade máxima de 4 funcionários) e ficava atrás do médio.

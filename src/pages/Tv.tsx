@@ -93,7 +93,7 @@ export default function Tv() {
                 <QrPanel code={game.code} size={280} />
               </Panel>
               <Panel title={`Empresas listadas (${teams.length})`}>
-                <TeamList teams={teams} round={0} tickers={market.tickers} />
+                <TeamList teams={teams} round={0} tickers={market.tickers} bots={game.state.bots} />
               </Panel>
             </div>
           ) : (

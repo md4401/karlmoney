@@ -65,6 +65,17 @@ export default function Home() {
         </form>
       </Panel>
 
+      <Panel title="Jogar contra bots">
+        <div className="stack-sm">
+          <p className="muted">
+            Sozinho e sem organizador: escolha o modo, a duração e quantos bots vão disputar a cidade com você.
+          </p>
+          <Link className="btn block" to="/solo">
+            Jogar contra bots
+          </Link>
+        </div>
+      </Panel>
+
       <Panel title="Primeira vez?">
         <div className="stack-sm">
           <p className="muted">Veja como jogar, as regras e como os números são calculados.</p>

@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { DecisionForm, type SavedDecision } from '../components/DecisionForm'
 import { MonthBanner, TeamList } from '../components/GameBits'
+import { HostQuickControls } from '../components/HostQuickControls'
 import { Intro, teamSteps, useIntro } from '../components/Intro'
 import { GameTape, StockHeader } from '../components/Market'
 import { HistoryTable, MonthReport } from '../components/MonthReport'
@@ -205,6 +206,8 @@ export default function Team() {
   const [meta, setMeta] = useState<Record<string, SubmitMeta>>({})
   const [readyRound, setReadyRound] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // Aparelho do organizador que também joga (ou jogo sozinho contra bots).
+  const [hostToken] = useState(() => storage.getHostToken(code))
   const status = game?.status
   const round = game?.round ?? 0
   const lastSubmitAt = session ? (teams.find((t) => t.id === session.teamId)?.last_submit_at ?? null) : null
@@ -408,6 +411,16 @@ export default function Team() {
       open={game.status === 'lobby'}
     />
   )
+  const hostControls = hostToken && (
+    <HostQuickControls
+      game={game}
+      teams={teams}
+      hostToken={hostToken}
+      myTeamId={teamId}
+      timerView={timerView}
+      refresh={refresh}
+    />
+  )
 
   function renderOpen() {
     if (readyRound !== round) return <p className="muted">Carregando…</p>
@@ -470,6 +483,7 @@ export default function Team() {
             return at
           }}
         />
+        {hostControls}
         {previous?.results[teamId] && (
           <Panel>
             <details>
@@ -491,6 +505,7 @@ export default function Team() {
   function renderResults(final: boolean) {
     return (
       <>
+        {!final && hostControls}
         <StockHeader
           market={market}
           teamId={teamId}
@@ -546,9 +561,10 @@ export default function Team() {
               </button>
             </div>
             <div className="top-gap">
-              <TeamList teams={teams} round={0} tickers={market.tickers} />
+              <TeamList teams={teams} round={0} tickers={market.tickers} bots={game.state.bots} />
             </div>
           </Panel>
+          {hostControls}
           {devices}
         </>
       )}
@@ -556,9 +572,12 @@ export default function Team() {
       {game.status === 'open' && renderOpen()}
 
       {game.status === 'closing' && (
-        <Panel title={`Fechando o mês ${round}`}>
-          <p className="muted">Calculando as cotações…</p>
-        </Panel>
+        <>
+          <Panel title={`Fechando o mês ${round}`}>
+            <p className="muted">Calculando as cotações…</p>
+          </Panel>
+          {hostControls}
+        </>
       )}
 
       {game.status === 'results' && renderResults(false)}

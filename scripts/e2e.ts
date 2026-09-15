@@ -4,6 +4,7 @@
  * usando as mesmas funções que o site usa (api + ações do organizador + motor).
  * Uso: npm run e2e -- 30
  */
+import { BOT_BY } from '../src/engine/bots'
 import { BUSINESSES, DEFAULT_ROUNDS, MAX_TEAMS } from '../src/engine/config'
 import { EVENTS } from '../src/engine/events'
 import { normalizeState } from '../src/engine/game'
@@ -13,6 +14,7 @@ import { allowedLocations, defaultDecision, devEffortFor } from '../src/engine/r
 import type { BusinessId, Decision, LocationId, ModeId, Quality } from '../src/engine/types'
 import { api, type GameRow } from '../src/lib/api'
 import {
+  addBots,
   closeRound,
   finishGame,
   openRound,
@@ -323,6 +325,7 @@ async function main() {
 
   await quickGame()
   for (const mode of MODE_IDS) if (mode !== 'classico') await modeGame(mode)
+  await botGame()
 
   const ranking = game.state.history[game.state.history.length - 1].ranking
   const losers = Object.values(game.state.teams).filter((t) => t.profitHistory.reduce((a, b) => a + b, 0) < 0).length
@@ -366,6 +369,70 @@ async function quickGame() {
     game.state.history[0].results[b.team_id]?.business === 'cafeteria',
     'equipe sem decisão no mês 1 jogou com a cafeteria padrão',
   )
+}
+
+/** Bots: o organizador adiciona antes e durante o mês 1; eles decidem sozinhos e entram no ranking. */
+async function botGame() {
+  console.log('\nBots (3 meses)')
+  const { code, host_token: host, game_id: gameId } = await api.createGame()
+  const people = await api.joinGame(code, 'Pessoas SA')
+  let game = await load(code)
+  await updateSettings(game, host, { ...game.state.settings, rounds: 3 })
+  game = await load(code)
+  const first = await addBots(game, host, { count: 3, level: 'medio' })
+  game = await load(code)
+  check(first.length === 3 && first.every((n) => n.startsWith('🤖 ')), `3 bots adicionados: ${first.join(', ')}`)
+  check(Object.keys(game.state.bots ?? {}).length === 3 && game.state.settings.rounds === 3, 'bots guardados sem perder a configuração')
+
+  await openRound(game, host, 1)
+  game = await load(code)
+  let teams = await api.fetchTeams(gameId)
+  check(
+    teams.filter((t) => game.state.bots?.[t.id]).every((t) => t.submitted_round === 1 && t.last_submit_by === BOT_BY),
+    'bots enviaram as decisões ao abrir o mês 1',
+  )
+  const late = await addBots(game, host, { count: 1, level: 'dificil', name: 'Tardio' })
+  game = await load(code)
+  teams = await api.fetchTeams(gameId)
+  check(
+    late[0] === '🤖 Tardio' && teams.find((t) => t.name === late[0])?.submitted_round === 1,
+    'bot adicionado com o mês 1 aberto já decide',
+  )
+  await api.submitDecision(people.team_id, people.token, 1, defaultDecision('cafeteria'))
+  await closeRound(game, host)
+  game = await load(code)
+  check(game.state.history[0].ranking.length === 5, 'ranking do mês 1 com a equipe de pessoas e 4 bots')
+  check(Object.keys(game.state.bots ?? {}).length === 4, 'fechar o mês mantém a lista de bots')
+
+  // Mês 2 aberto sem os bots decidirem, como se o celular do organizador tivesse fechado no meio.
+  await api.updateGame(gameId, host, 'open', 2, {
+    ...game.state,
+    events: { ...game.state.events, 2: 'none' },
+    dilemmas: { ...game.state.dilemmas, 2: 'none' },
+  })
+  game = await load(code)
+  await closeRound(game, host)
+  game = await load(code)
+  const month2 = game.state.history.find((h) => h.round === 2)
+  check(
+    Boolean(month2) && Object.keys(game.state.bots ?? {}).every((id) => month2?.results[id]?.submitted),
+    'bot sem decisão enviada decide no fechamento',
+  )
+
+  await openRound(game, host, 3)
+  game = await load(code)
+  await closeRound(game, host)
+  game = await load(code)
+  const before = JSON.stringify(game.state.history.find((h) => h.round === 3)?.ranking)
+  await reopenRound(game, host)
+  game = await load(code)
+  await closeRound(game, host)
+  game = await load(code)
+  check(
+    JSON.stringify(game.state.history.find((h) => h.round === 3)?.ranking) === before,
+    'reabrir e fechar de novo dá o mesmo ranking com bots',
+  )
+  await expectError(addBots(game, host, { count: 1, level: 'facil' }), 'já começou', 'não dá para adicionar bots depois do mês 1')
 }
 
 /** Partida curta num modo especial: 3 meses e uma equipe para cada negócio do modo. */

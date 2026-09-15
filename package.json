@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "balance": "tsx scripts/balance.ts",
+    "bots": "tsx scripts/bots.ts",
     "e2e": "tsx scripts/e2e.ts"
   },
   "dependencies": {

@@ -489,6 +489,9 @@ export function hostSteps(rounds: number): IntroStep[] {
             <strong>Link</strong> mostra o QR de recuperação de uma equipe que perdeu o celular. <strong>Remover</strong>{' '}
             tira uma empresa da partida, inclusive no meio do jogo.
           </p>
+          <p>
+            Faltou gente? Em <strong>Bots</strong>, adicione empresas que decidem sozinhas (fácil, médio ou difícil).
+          </p>
         </>
       ),
       visual: (

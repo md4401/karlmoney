@@ -132,6 +132,13 @@ export type ModeId = 'classico' | 'alimentacao' | 'tecnologia' | 'crime'
 /** Crime: empresa de fachada que lava o dinheiro sujo. */
 export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
 
+/** Bots: nível de dificuldade. */
+export type BotLevel = 'facil' | 'medio' | 'dificil'
+
+export interface BotConfig {
+  level: BotLevel
+}
+
 export interface TimerSettings {
   enabled: boolean
   /** Tempo do mês 1 (as equipes escolhem o negócio), em segundos. */
@@ -382,4 +389,6 @@ export interface GameState {
   dilemmas: Record<string, DilemmaChoice>
   teams: Record<string, TeamState>
   history: RoundRecord[]
+  /** Empresas controladas pelo computador: id da equipe → nível. */
+  bots?: Record<string, BotConfig>
 }
