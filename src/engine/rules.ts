@@ -14,11 +14,12 @@ import {
   QUALITY,
   RAMP_MAX_MONTHS,
   START_CASH,
+  TECH,
   type BusinessConfig,
   type LocationConfig,
 } from './config'
 import { MODES } from './modes'
-import type { BusinessId, Decision, LocationId, ModeId, TeamState } from './types'
+import type { BusinessId, Decision, LocationId, ModeId, Quality, TeamState } from './types'
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -56,6 +57,42 @@ export function deliveryApps(
   if (biz.deliveryOnly) return { boost: rating * appDemand, share: 1 }
   const extra = DELIVERY_APPS.demand * (biz.appAffinity ?? 1) * rating * appDemand
   return { boost: 1 + extra, share: extra / (1 + extra) }
+}
+
+/**
+ * Tecnologia: trabalho (funcionários × meses) para o produto ficar pronto. Escrito para 6 meses, acompanha a
+ * duração como a curva de crescimento: metade em 3 meses, o dobro a partir de 12.
+ */
+export function devEffortFor(biz: BusinessConfig, rounds: number, mode: ModeId): number {
+  if (!MODES[mode].mechanics.development || !biz.devEffort) return 0
+  const scale = clamp(clamp(rounds, 2, RAMP_MAX_MONTHS) / 6, 0.5, 2)
+  return Math.max(1, Math.round(biz.devEffort * scale))
+}
+
+/** Tecnologia: o produto ainda não está pronto no começo do mês (não vende). */
+export function isDeveloping(
+  team: Pick<TeamState, 'devProgress'> | null,
+  biz: BusinessConfig,
+  rounds: number,
+  mode: ModeId,
+): boolean {
+  const effort = devEffortFor(biz, rounds, mode)
+  return effort > 0 && (team?.devProgress ?? 0) < effort
+}
+
+/** Tecnologia: parte dos assinantes que cancela no mês (preço, qualidade, reputação e eventos). */
+export function churnRate(
+  mode: ModeId,
+  biz: BusinessConfig,
+  quality: Quality,
+  priceRatio: number,
+  reputation: number,
+  churnMod = 1,
+): number {
+  if (!MODES[mode].mechanics.subscriptions || !biz.churn) return 0
+  const price = clamp(priceRatio, 0.6, 2)
+  const loyalty = 1.5 - reputation / 100
+  return clamp(biz.churn * TECH.qualityChurn[quality] * price * loyalty * churnMod, TECH.minChurn, TECH.maxChurn)
 }
 
 export function spaceCost(biz: BusinessConfig, loc: LocationConfig): number {

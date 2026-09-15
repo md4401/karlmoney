@@ -1,5 +1,5 @@
 import { int, money, money2 } from '../lib/format'
-import { DELIVERY_APPS } from './config'
+import { BUSINESSES, DELIVERY_APPS } from './config'
 import type { DilemmaDef } from './dilemmas'
 import type { BusinessId, DilemmaId, EventId, LuckId, ModeId } from './types'
 
@@ -21,6 +21,10 @@ export interface ModeMechanics {
   deliveryApps?: boolean
   /** Peso da reputação na procura (1 = normal). */
   reputationWeight?: number
+  /** Assinantes continuam no mês seguinte, menos os que cancelam. */
+  subscriptions?: boolean
+  /** Produto novo só vende depois de pronto. */
+  development?: boolean
 }
 
 export interface ModeConfig {
@@ -188,6 +192,100 @@ export const MODES: Record<ModeId, ModeConfig> = {
         summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
         text: (n) =>
           `Invista ${money(n.reformCost)} agora (vira equipamento: cozinha e salão novos). ` +
+          'A partir do próximo mês a procura fica 8% maior (até +25% somando reformas).',
+      },
+    },
+  },
+  tecnologia: {
+    id: 'tecnologia',
+    label: 'Tecnologia',
+    icon: '💻',
+    tagline: 'Apps, software, games e lojas disputando clientes que assinam, cancelam e trocam de aparelho.',
+    teaches: 'Receita recorrente, cancelamento e investimento antes de vender.',
+    rules: [
+      'Assinantes continuam no mês seguinte, menos os que cancelam. Cancelam mais com preço alto, qualidade econômica e reputação baixa.',
+      `Salários altos: quem programa ganha de ${money(BUSINESSES.games.salary)} a ${money(BUSINESSES.saas.salary)} por mês.`,
+      'Produto novo leva meses para ficar pronto: app, software e games só vendem depois que a equipe junta o trabalho necessário (funcionários × meses).',
+    ],
+    mechanics: { subscriptions: true, development: true },
+    businesses: ['app', 'saas', 'games', 'eletronicos', 'assistencia'],
+    events: [
+      'hype_ia',
+      'crise',
+      'vazamento',
+      'nuvem_cara',
+      'salario',
+      'aulas',
+      'falta_chips',
+      'juros_altos',
+      'juros_baixos',
+      'aluguel',
+      'impostos',
+      'lancamento_celular',
+      'feira_games',
+      'lei_dados',
+      'devs_disputados',
+      'black_friday_tech',
+      'dolar_tech',
+      'loja_apps',
+      'queda_internet',
+      'algoritmo',
+      'obras',
+      'consciente',
+    ],
+    dilemmas: ALL_DILEMMAS,
+    exchange: { name: 'Bolsa Tech', index: 'Índice Tech', indexShort: 'ITC' },
+    reputationLabel: 'Reputação',
+    luckText: {
+      viral: { label: 'Viralizou nas redes' },
+      cliente_vip: { label: 'Contrato com empresa grande' },
+      elogio: { label: 'Review elogiando o produto' },
+      desconto: { label: 'Créditos de nuvem grátis' },
+      doente: { label: 'Alguém da equipe ficou doente' },
+      quebra: { label: 'Servidor caiu' },
+      furto: { label: 'Furto no estoque' },
+      avaliacao: { label: 'Nota ruim na loja de apps' },
+      demissao: { label: 'Programador pediu demissão' },
+      multa: { label: 'Multa por proteção de dados' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Contrato com empresa grande',
+        summary: 'Uma empresa quer um lote extra com 20% de desconto. Quem aceitar e não entregar tudo paga multa.',
+        acceptLabel: 'Fechar o contrato',
+        text: (n, biz) =>
+          `Uma empresa quer ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada, além dos seus clientes normais. ` +
+          `Você precisa de capacidade${biz.hasStock ? ' e estoque' : ''} sobrando${biz.devEffort ? ' e do produto pronto' : ''}. ` +
+          `O que não entregar custa ${money2(n.pedidoPenalty)} de multa por unidade e reputação −5.`,
+      },
+      influenciador: {
+        label: 'Youtuber de tecnologia',
+        summary:
+          'Um youtuber de tecnologia cobra R$ 4.000 para falar da empresa: 60% de chance de a procura subir 30% no mês.',
+      },
+      aumento: {
+        label: 'Equipe pede aumento',
+        summary: 'A equipe pede 10% de aumento. Recusar pode causar greve.',
+      },
+      sustentavel: {
+        label: 'Energia limpa nos servidores',
+        summary: 'Custo variável +10% no mês em troca de reputação +4.',
+        text: () =>
+          'Trocar para energia limpa: custo variável (servidores, peças e mercadoria) +10% neste mês e reputação +4.',
+      },
+      fundo: {
+        label: 'Fundo de venture capital',
+        summary: 'Um fundo de venture capital oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      promocao: {
+        label: 'Mês com desconto',
+        summary: 'Um parceiro propõe preço −30% no mês com procura +60%. Cuidado com a capacidade.',
+      },
+      reforma: {
+        label: 'Nova versão do produto',
+        summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
+        text: (n) =>
+          `Invista ${money(n.reformCost)} agora (vira equipamento: versão nova do produto e da loja). ` +
           'A partir do próximo mês a procura fica 8% maior (até +25% somando reformas).',
       },
     },

@@ -91,6 +91,16 @@ export const DELIVERY_APPS = {
   fee: 0.25,
 }
 
+/** Modo Tecnologia: cancelamento das assinaturas e desenvolvimento do produto. */
+export const TECH = {
+  /** Cancelamento × qualidade: econômica cancela mais, premium menos. */
+  qualityChurn: { economica: 1.3, padrao: 1, premium: 0.75 } as Record<Quality, number>,
+  minChurn: 0.01,
+  maxChurn: 0.6,
+  /** Parte dos salários pagos no desenvolvimento que vira valor do produto (entra em equipamentos). */
+  devCapitalized: 0.5,
+}
+
 export const FIRST_DILEMMA_ROUND = 2
 /** Reformas somadas aumentam a procura em no máximo 25%. */
 export const MAX_BONUS_ATTRACTION = 1.25
@@ -171,9 +181,18 @@ export interface BusinessConfig {
   appAffinity?: number
   /** Alimentação: vende só pelos apps, sem salão. */
   deliveryOnly?: boolean
+  /** Tecnologia: parte dos assinantes que cancela por mês (negócios de assinatura). */
+  churn?: number
+  /** Tecnologia: assinantes que o mercado comporta para uma empresa; perto disso quase não entram novos. */
+  marketSize?: number
+  /** Tecnologia: trabalho para o produto ficar pronto, em pessoas-mês (numa partida de 6 meses). */
+  devEffort?: number
+  /** Tecnologia: procura extra no primeiro mês de vendas. */
+  launchBoost?: number
 }
 
 const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
+const FLAT_RAMP = [1, 1, 1, 1, 1, 1]
 
 export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
   cafeteria: {
@@ -424,6 +443,124 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     volatility: 0.1,
     deliveryOnly: true,
   },
+  app: {
+    id: 'app',
+    label: 'App de assinatura',
+    unitLabel: 'assinantes',
+    spaceLabel: 'Servidores',
+    online: true,
+    refPrice: 25,
+    baseDemand: 900,
+    unitCost: 1.5,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 9000,
+    capacityPerEmployee: 2000,
+    maxEmployees: 30,
+    setupCost: 8000,
+    space: { kind: 'fixed', amount: 2500 },
+    relocationFee: 0,
+    revenueMultiple: 0.5,
+    profitMultiple: 1.2,
+    ramp: FLAT_RAMP,
+    volatility: 0.15,
+    churn: 0.08,
+    marketSize: 6000,
+    devEffort: 3,
+  },
+  saas: {
+    id: 'saas',
+    label: 'Software para empresas',
+    unitLabel: 'empresas',
+    spaceLabel: 'Servidores',
+    online: true,
+    refPrice: 600,
+    baseDemand: 40,
+    unitCost: 60,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 11_000,
+    capacityPerEmployee: 60,
+    maxEmployees: 30,
+    setupCost: 10_000,
+    space: { kind: 'fixed', amount: 3000 },
+    relocationFee: 0,
+    revenueMultiple: 0.6,
+    profitMultiple: 1.2,
+    ramp: FLAT_RAMP,
+    volatility: 0.12,
+    churn: 0.04,
+    marketSize: 350,
+    devEffort: 4,
+  },
+  games: {
+    id: 'games',
+    label: 'Estúdio de games',
+    unitLabel: 'cópias',
+    spaceLabel: 'Servidores',
+    online: true,
+    refPrice: 45,
+    baseDemand: 1200,
+    unitCost: 13.5,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 8500,
+    capacityPerEmployee: 8000,
+    maxEmployees: 30,
+    setupCost: 8000,
+    space: { kind: 'fixed', amount: 1500 },
+    relocationFee: 0,
+    revenueMultiple: 0.3,
+    profitMultiple: 1.5,
+    ramp: FLAT_RAMP,
+    volatility: 0.3,
+    devEffort: 6,
+    launchBoost: 0.5,
+  },
+  eletronicos: {
+    id: 'eletronicos',
+    label: 'Loja de eletrônicos',
+    unitLabel: 'clientes',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 1000,
+    baseDemand: 70,
+    unitCost: 620,
+    hasStock: true,
+    stockLoss: 0.02,
+    salary: 3500,
+    capacityPerEmployee: 30,
+    maxEmployees: 30,
+    setupCost: 25_000,
+    space: { kind: 'rent', mult: 1.1 },
+    relocationFee: 6000,
+    revenueMultiple: 0.08,
+    profitMultiple: 2.2,
+    ramp: STANDARD_RAMP,
+    volatility: 0.08,
+  },
+  assistencia: {
+    id: 'assistencia',
+    label: 'Assistência técnica',
+    unitLabel: 'consertos',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 150,
+    baseDemand: 200,
+    unitCost: 45,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 4000,
+    capacityPerEmployee: 80,
+    maxEmployees: 30,
+    setupCost: 10_000,
+    space: { kind: 'rent', mult: 0.5 },
+    relocationFee: 4000,
+    revenueMultiple: 0.1,
+    profitMultiple: 3,
+    ramp: [0.7, 0.85, 1, 1, 1, 1],
+    volatility: 0.04,
+  },
 }
 
 export interface LocationConfig {
@@ -532,4 +669,9 @@ export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> =
   restaurante: { shopping: 1.2, centro: 1, bairro: 0.7, universidade: 0.5, turistica: 1.4 },
   padaria: { shopping: 0.6, centro: 1.1, bairro: 1.5, universidade: 0.9, turistica: 0.8 },
   dark_kitchen: { apps: 1 },
+  app: { online: 1 },
+  saas: { online: 1 },
+  games: { online: 1 },
+  eletronicos: { shopping: 1.4, centro: 1.2, bairro: 0.6, universidade: 0.9 },
+  assistencia: { shopping: 0.8, centro: 1.2, bairro: 1.3, universidade: 1.1 },
 }

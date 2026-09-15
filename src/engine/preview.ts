@@ -6,6 +6,8 @@ import {
   LOCATIONS,
   MAX_INVESTOR_STAKE,
   MIN_INTEREST_RATE,
+  PRICE_RATIO_MAX,
+  PRICE_RATIO_MIN,
   QUALITY,
   START_CASH,
   START_REPUTATION,
@@ -16,7 +18,10 @@ import { activeEvents, modifiersFor } from './events'
 import type { MonthContext } from './game'
 import { paceFor } from './pace'
 import {
+  churnRate,
+  clamp,
   deliveryApps,
+  devEffortFor,
   insurancePremium,
   maxInvestment,
   maxLoan,
@@ -64,6 +69,14 @@ export interface MonthPreview {
   appBoost: number
   appShare: number
   appFeeRate: number
+  /** Tecnologia: trabalho necessário e feito no produto (pessoas-mês). */
+  devEffort: number
+  devProgress: number
+  /** Meses até o produto ficar pronto mantendo os funcionários deste mês (0 = já está pronto). */
+  monthsToLaunch: number
+  /** Tecnologia: assinantes no começo do mês e parte que deve cancelar. */
+  subscribers: number
+  churnRate: number
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -116,6 +129,9 @@ export function previewMonth(
   const cashNow = team?.cash ?? START_CASH
   const inflow = decision.loan + decision.investment + dilemmaInflow
   const appsOn = deliveryApps(ctx.settings.mode, biz, { apps: true }, team?.reputation ?? START_REPUTATION, mods.appDemand)
+  const devEffort = devEffortFor(biz, rounds, ctx.settings.mode)
+  const devProgress = Math.min(devEffort, team?.devProgress ?? 0)
+  const priceRatio = clamp(decision.price / biz.refPrice, PRICE_RATIO_MIN, PRICE_RATIO_MAX)
 
   return {
     decision,
@@ -152,5 +168,17 @@ export function previewMonth(
     appBoost: appsOn.boost,
     appShare: decision.apps ? appsOn.share : 0,
     appFeeRate: Math.max(0, DELIVERY_APPS.fee + mods.appFeeAdd),
+    devEffort,
+    devProgress,
+    monthsToLaunch: devProgress < devEffort ? Math.ceil((devEffort - devProgress) / decision.employees) : 0,
+    subscribers: team?.subscribers ?? 0,
+    churnRate: churnRate(
+      ctx.settings.mode,
+      biz,
+      decision.quality,
+      priceRatio,
+      team?.reputation ?? START_REPUTATION,
+      mods.churn,
+    ),
   }
 }

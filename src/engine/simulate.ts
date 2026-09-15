@@ -23,6 +23,7 @@ import {
   START_CASH,
   START_REPUTATION,
   TAX_RATE,
+  TECH,
 } from './config'
 import {
   FUND,
@@ -50,11 +51,14 @@ import {
 } from './luck'
 import { seededRandom } from './rng'
 import {
+  churnRate,
   clamp,
   defaultBusiness,
   defaultDecision,
   deliveryApps,
+  devEffortFor,
   insurancePremium,
+  isDeveloping,
   monthsUntilEnd,
   rampAt,
   relocationFee,
@@ -74,6 +78,7 @@ import type {
   MonthResult,
   RoundRecord,
   TeamRef,
+  TechResult,
   TeamState,
 } from './types'
 
@@ -121,6 +126,8 @@ interface Prepared {
   dilemmaRoll: number
   /** Parte dos atendidos que vem pelos apps de entrega (Alimentação). */
   appShare: number
+  /** Tecnologia: o produto ainda não está pronto (não vende). */
+  developing: boolean
 }
 
 const FOOD = new Set<BusinessId>(['cafeteria', 'food_truck'])
@@ -212,6 +219,12 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
   if (accepted && month.dilemma === 'influenciador' && dilemmaRoll < INFLUENCER.chance) dilemmaDemand = INFLUENCER.boost
   if (accepted && month.dilemma === 'promocao') dilemmaDemand = PROMO.demandMult
   const apps = deliveryApps(state.settings.mode, biz, decision, reputation, mods.appDemand)
+  // Tecnologia: produto em desenvolvimento não vende; o primeiro mês de vendas tem procura extra.
+  const developing = isDeveloping(prev, biz, state.settings.rounds, state.settings.mode)
+  const launch = biz.launchBoost && prev?.launchRound === round ? 1 + biz.launchBoost : 1
+  // Assinaturas: quanto mais perto do tamanho do mercado, menos assinantes novos.
+  const saturation =
+    month.mechanics.subscriptions && biz.marketSize ? Math.max(0, 1 - (prev?.subscribers ?? 0) / biz.marketSize) : 1
 
   const volatility = biz.volatility + loc.volatility
   const noise = input.randomness === false ? 1 : 1 + (rng(input, ref.id)() * 2 - 1) * volatility
@@ -227,7 +240,10 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
     (prev?.bonusAttraction ?? 1) *
     (luck.viral ? 1 + VIRAL_BOOST * month.k : 1) *
     dilemmaDemand *
-    apps.boost
+    apps.boost *
+    launch *
+    saturation *
+    (developing ? 0 : 1)
 
   return {
     ref,
@@ -243,12 +259,17 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
     accepted,
     dilemmaRoll,
     appShare: apps.share,
+    developing,
   }
 }
 
 function demandFor(p: Prepared, all: Prepared[]): number {
+  if (p.developing) return 0
   const { location, business } = p.decision
-  const group = all.filter((q) => q.decision.location === location && q.decision.business === business)
+  // Quem ainda está desenvolvendo o produto não disputa clientes.
+  const group = all.filter(
+    (q) => q.decision.location === location && q.decision.business === business && !q.developing,
+  )
   const totalAttraction = group.reduce((sum, q) => sum + q.attraction, 0)
   const meanPull = mean(group.map((q) => q.base * q.attraction))
   const cityScale = Math.max(1, Math.sqrt(all.length / CITY_BASE_TEAMS))
@@ -276,6 +297,12 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
   const strike = month.dilemma === 'aumento' && !p.accepted && p.dilemmaRoll < RAISE.strikeChance
   const numbers = dilemmaNumbers(biz, start.valuation)
 
+  // Tecnologia: assinantes do mês anterior que continuam (os outros cancelam).
+  const subscription = month.mechanics.subscriptions === true && Boolean(biz.churn)
+  const subscribersStart = subscription ? (start.subscribers ?? 0) : 0
+  const churn = churnRate(state.settings.mode, biz, d.quality, p.priceRatio, start.reputation, p.mods.churn)
+  const retained = Math.round(subscribersStart * (1 - churn))
+
   // Atendimento e estoque
   const staff = p.luck.sick ? d.employees - 1 : d.employees
   const capacityMult =
@@ -283,22 +310,23 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     (accepted('aumento') ? RAISE.capacityMult : 1) *
     (strike ? RAISE.strikeCapacity : 1)
   const capacity = Math.floor(staff * biz.capacityPerEmployee * capacityMult)
-  const demand = Math.round(rawDemand)
+  const demand = Math.round(rawDemand) + retained
   const costMult = QUALITY[d.quality].costMult * p.mods.cost * (accepted('sustentavel') ? GREEN.costMult : 1)
   const available = biz.hasStock ? start.stockUnits + d.stock : Infinity
-  const served = Math.floor(Math.min(rawDemand, capacity, available))
+  const served = Math.floor(Math.min(rawDemand + retained, capacity, available))
   const unserved = Math.max(0, demand - served)
 
   // Pedido grande: entrega com o que sobrou de capacidade e estoque
-  const delivered = accepted('pedido')
-    ? Math.floor(
-        Math.min(
-          numbers.lote,
-          Math.max(0, capacity - served),
-          biz.hasStock ? Math.max(0, available - served) : Infinity,
-        ),
-      )
-    : 0
+  const delivered =
+    accepted('pedido') && !p.developing
+      ? Math.floor(
+          Math.min(
+            numbers.lote,
+            Math.max(0, capacity - served),
+            biz.hasStock ? Math.max(0, available - served) : Infinity,
+          ),
+        )
+      : 0
   // No modo Alimentação, a comida que sobra estraga no fim do mês.
   const leftover = biz.hasStock ? available - served - delivered : 0
   let stockLeft = biz.hasStock ? Math.floor(leftover * (1 - (month.mechanics.spoilage ? 1 : biz.stockLoss))) : 0
@@ -400,7 +428,14 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     emergencyDebt += emergencyLoan
     cash = 0
   }
-  const equipment = Math.round((p.prev ? start.equipment : biz.setupCost) * (1 - DEPRECIATION)) + reformCost
+  // Tecnologia: trabalho no produto; metade dos salários desse trabalho vira valor do produto.
+  const effort = devEffortFor(biz, state.settings.rounds, state.settings.mode)
+  const devWork = p.developing ? Math.max(0, Math.min(staff, effort - (start.devProgress ?? 0))) : 0
+  const devProgress = Math.min(effort, (start.devProgress ?? 0) + devWork)
+  const launchedNow = p.developing && devProgress >= effort
+  const devAsset = Math.round(devWork * biz.salary * TECH.devCapitalized)
+  const equipment =
+    Math.round((p.prev ? start.equipment : biz.setupCost) * (1 - DEPRECIATION)) + reformCost + devAsset
 
   // Reputação
   let reputationDelta = 0
@@ -459,7 +494,25 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     revenueHistory,
     profitHistory,
     valuation,
+    ...(subscription && { subscribers: served }),
+    ...(effort > 0 && { devProgress, launchRound: launchedNow ? round + 1 : start.launchRound }),
   }
+
+  const keptOld = Math.min(retained, served)
+  const tech: TechResult | null =
+    effort > 0 || subscription
+      ? {
+          devEffort: effort,
+          devProgress,
+          developing: p.developing,
+          launchedNow,
+          subscribersStart,
+          cancelled: subscribersStart - keptOld,
+          newSubscribers: served - keptOld,
+          subscribers: subscription ? served : 0,
+          churnRate: churn,
+        }
+      : null
 
   const food: FoodResult | null =
     month.mechanics.deliveryApps || month.mechanics.spoilage
@@ -525,6 +578,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
         })
       : null,
     ...(food && { food }),
+    ...(tech && { tech }),
   }
 
   return { team, result }

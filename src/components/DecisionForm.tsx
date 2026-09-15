@@ -14,7 +14,7 @@ import { dilemmaDef, dilemmaNumbers } from '../engine/dilemmas'
 import type { MonthContext } from '../engine/game'
 import { modeConfig } from '../engine/modes'
 import { previewMonth } from '../engine/preview'
-import { allowedLocations, defaultDecision, lastFinancingRound, spaceCost } from '../engine/rules'
+import { allowedLocations, defaultDecision, devEffortFor, lastFinancingRound, spaceCost } from '../engine/rules'
 import type { Decision, MonthResult, TeamState } from '../engine/types'
 import { clock, int, money, money2, share, signedMoney } from '../lib/format'
 import { Line, Notice, NumberField, Panel, Segmented } from './ui'
@@ -188,6 +188,18 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
                         <b>×{decimal(b.appAffinity ?? 1)}</b>
                       </>
                     )}
+                    {mode.mechanics.development && b.devEffort !== undefined && (
+                      <>
+                        <span>Fica pronto com</span>
+                        <b>{devEffortFor(b, ctx.settings.rounds, ctx.settings.mode)} pessoas-mês</b>
+                      </>
+                    )}
+                    {mode.mechanics.subscriptions && b.churn !== undefined && (
+                      <>
+                        <span>Cancelam por mês</span>
+                        <b>{percent(b.churn)}</b>
+                      </>
+                    )}
                   </span>
                 </button>
               )
@@ -255,6 +267,9 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
             Mês {lastResult.round}: procuraram {int(lastResult.demand)} · atendidos {int(lastResult.served)} · não
             atendidos {int(lastResult.unserved)}
             {lastResult.food?.wasted ? ` · estragaram ${int(lastResult.food.wasted)}` : ''}
+            {lastResult.tech && lastResult.tech.subscribers > 0
+              ? ` · assinantes ${int(lastResult.tech.subscribers)} (cancelaram ${int(lastResult.tech.cancelled)})`
+              : ''}
           </p>
         )}
         <div className="fields">
@@ -282,7 +297,9 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
             step={1}
             value={draft.employees}
             onChange={(employees) => update({ employees })}
-            hint={`Capacidade: ${int(preview.capacity)} ${biz.unitLabel} · máx. ${biz.maxEmployees} funcionários`}
+            hint={`Capacidade: ${int(preview.capacity)} ${biz.unitLabel} · máx. ${biz.maxEmployees} funcionários${
+              preview.monthsToLaunch > 0 ? ' · cada um soma 1 pessoa-mês ao produto' : ''
+            }`}
           />
           {biz.hasStock && (
             <NumberField
@@ -310,6 +327,41 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
           />
         </div>
       </Panel>
+
+      {preview.devEffort > 0 && (
+        <Panel
+          title="Produto"
+          right={
+            <span className="hint">
+              {int(preview.devProgress)}/{int(preview.devEffort)} pessoas-mês
+            </span>
+          }
+        >
+          <div className="dev-progress" aria-hidden>
+            <i style={{ width: `${(100 * preview.devProgress) / preview.devEffort}%` }} />
+          </div>
+          <p className="hint">
+            {preview.monthsToLaunch === 0
+              ? 'Produto pronto: já está vendendo.'
+              : `Em desenvolvimento: sem vendas até ficar pronto. Cada funcionário soma 1 pessoa-mês; com ${
+                  decision.employees
+                } ${decision.employees === 1 ? 'funcionário' : 'funcionários'}, fica pronto ${
+                  preview.monthsToLaunch === 1 ? 'no fim deste mês e vende no próximo' : `em ${preview.monthsToLaunch} meses`
+                }. Metade dos salários desse trabalho vira valor do produto.`}
+          </p>
+        </Panel>
+      )}
+
+      {preview.churnRate > 0 && preview.monthsToLaunch === 0 && (
+        <Panel title="Assinantes">
+          <p className="hint">
+            O mês começa com {int(preview.subscribers)} assinantes, e cerca de {percent(preview.churnRate)} devem cancelar
+            (≈ {int(Math.round(preview.subscribers * preview.churnRate))}). Cancelam mais com preço alto, qualidade
+            econômica e reputação baixa. Assinantes antigos e novos precisam de capacidade: {int(preview.capacity)}. O
+            mercado comporta cerca de {int(biz.marketSize ?? 0)}: perto disso, entram poucos novos.
+          </p>
+        </Panel>
+      )}
 
       {mode.mechanics.deliveryApps && (
         <Panel title="Apps de entrega">

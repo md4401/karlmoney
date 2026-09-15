@@ -475,6 +475,30 @@ select option {
   border-bottom-color: rgba(255, 159, 67, 0.4);
 }
 
+.app[data-mode='tecnologia'] {
+  --accent: #3dd6f5;
+  --accent-soft: rgba(61, 214, 245, 0.12);
+}
+
+.app[data-mode='tecnologia'] .topbar,
+.app[data-mode='tecnologia'] .tape {
+  border-bottom-color: rgba(61, 214, 245, 0.4);
+}
+
+.dev-progress {
+  height: 8px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.dev-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
 .kv {
   display: grid;
   grid-template-columns: 1fr auto;

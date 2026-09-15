@@ -12,6 +12,12 @@ export type BusinessId =
   | 'restaurante'
   | 'padaria'
   | 'dark_kitchen'
+  // Tecnologia
+  | 'app'
+  | 'saas'
+  | 'games'
+  | 'eletronicos'
+  | 'assistencia'
 
 export type LocationId = 'shopping' | 'centro' | 'bairro' | 'universidade' | 'turistica' | 'online' | 'apps'
 
@@ -54,6 +60,19 @@ export type EventId =
   | 'cafe_manha'
   | 'critico'
   | 'gas'
+  // Tecnologia
+  | 'hype_ia'
+  | 'vazamento'
+  | 'nuvem_cara'
+  | 'falta_chips'
+  | 'lancamento_celular'
+  | 'feira_games'
+  | 'lei_dados'
+  | 'devs_disputados'
+  | 'black_friday_tech'
+  | 'dolar_tech'
+  | 'loja_apps'
+  | 'queda_internet'
 
 export type EventChoice = EventId | 'none'
 
@@ -74,7 +93,7 @@ export type LuckId =
   | 'multa'
 
 /** Modo de jogo: muda os negócios, os locais, os eventos e algumas regras. */
-export type ModeId = 'classico' | 'alimentacao'
+export type ModeId = 'classico' | 'alimentacao' | 'tecnologia'
 
 export interface TimerSettings {
   enabled: boolean
@@ -144,6 +163,12 @@ export interface TeamState {
   revenueHistory: number[]
   profitHistory: number[]
   valuation: number
+  /** Tecnologia: assinantes ativos (app e software para empresas). */
+  subscribers?: number
+  /** Tecnologia: trabalho acumulado no produto, em pessoas-mês. */
+  devProgress?: number
+  /** Tecnologia: primeiro mês de vendas do produto. */
+  launchRound?: number
 }
 
 export interface LuckOutcome {
@@ -172,6 +197,24 @@ export interface FoodResult {
   wasted: number
   /** Quanto custou a comida que estragou. */
   wasteCost: number
+}
+
+/** Resultado do modo Tecnologia. */
+export interface TechResult {
+  /** Trabalho necessário e acumulado no produto (pessoas-mês); 0 em negócios sem desenvolvimento. */
+  devEffort: number
+  devProgress: number
+  /** O produto ainda não estava pronto neste mês (sem vendas). */
+  developing: boolean
+  /** O produto ficou pronto neste mês e vende a partir do próximo. */
+  launchedNow: boolean
+  /** Assinaturas: no início do mês, cancelaram, novas e no fim do mês. */
+  subscribersStart: number
+  cancelled: number
+  newSubscribers: number
+  subscribers: number
+  /** Parte dos assinantes que cancelou por conta própria. */
+  churnRate: number
 }
 
 export interface MonthResult {
@@ -218,6 +261,7 @@ export interface MonthResult {
   luck: LuckOutcome[]
   dilemma: DilemmaOutcome | null
   food?: FoodResult
+  tech?: TechResult
 }
 
 export interface RankingRow {

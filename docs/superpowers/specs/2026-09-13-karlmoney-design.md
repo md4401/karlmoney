@@ -605,3 +605,35 @@ imprevistos, nomes e cores próprios.
     certa, só 0 a 1 equipe fica no prejuízo.
   - O food truck continua o mais fraco: tem no máximo 4 funcionários, a fila derruba a avaliação e ela pesa o
     dobro. Subir o preço ajuda.
+
+### 12.4 Tecnologia
+- **Negócios:** app de assinatura, software para empresas e estúdio de games (online), loja de eletrônicos e
+  assistência técnica (pontos físicos). Bolsa Tech, Índice Tech (ITC).
+- **Assinantes continuam** (app e software): assinantes do mês = os que continuam + os novos, até a capacidade.
+  - cancelam = assinantes × cancelamento do negócio × qualidade × preço × reputação × eventos;
+  - cancelamento do negócio: app 8% e software 4% ao mês;
+  - qualidade: econômica ×1,3, padrão ×1, premium ×0,75;
+  - preço: preço ÷ referência, entre ×0,6 e ×2;
+  - reputação: 1,5 − reputação ÷ 100.
+  - Novos assinantes caem conforme a empresa se aproxima do tamanho do mercado (`marketSize`: app 6.000,
+    software 350 empresas).
+  - Faltou capacidade: perde novos e antigos.
+  - O relatório mostra assinantes no início, cancelaram, novos e no fim.
+- **Salários altos:** R$ 8.500 (games), R$ 9.000 (app) e R$ 11.000 (software) por funcionário.
+- **Produto leva meses:** app, software e games só vendem depois de acumular o trabalho necessário
+  (funcionários × meses).
+  - Numa partida de 6 meses: app 3, software 4 e games 6 pessoas-mês.
+  - O trabalho acompanha a duração: ×0,5 com até 3 meses e ×2 a partir de 12.
+  - Quem ainda desenvolve não vende e não disputa clientes.
+  - Metade dos salários desse trabalho vira valor do produto (equipamentos).
+  - O estúdio de games tem procura +50% no primeiro mês de vendas.
+- **Eventos:** 12 novos (inteligência artificial, vazamento de dados, nuvem cara, falta de chips, celular novo,
+  feira de games, lei de dados, guerra por programadores, Black Friday, dólar, taxa das lojas de apps, internet
+  fora do ar) e 10 do Clássico. Novos modificadores: salário por negócio, custo dos servidores e cancelamento.
+- **Balanceamento** (30 equipes, 6 sorteios, gestão equilibrada, pontos médios):
+  - 3 meses: games 76, loja de eletrônicos 59, assistência 51, app 47, software 46;
+  - 6 meses: app 73, games 63, loja 60, assistência 50, software 46;
+  - 24 a 48 meses: app 95 a 97, software 85 a 96, games 60, loja 45 a 48, assistência 35 a 37.
+  - Como a startup no Clássico, os negócios de assinatura dominam as partidas longas: a receita recorrente
+    acumula. O tamanho do mercado limita esse crescimento, mas não elimina a vantagem.
+  - Software para empresas sofre em partidas curtas: paga salários altos antes de vender.

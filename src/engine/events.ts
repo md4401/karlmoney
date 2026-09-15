@@ -28,6 +28,12 @@ export interface GameEvent {
   appDemandMult?: number
   /** Alimentação: soma na taxa dos apps (0,1 = +10 p.p.). */
   appFeeAdd?: number
+  /** Salários de alguns negócios. */
+  salaryBusiness?: Partial<Record<BusinessId, number>>
+  /** Negócios online: custo dos servidores. */
+  serverMult?: number
+  /** Tecnologia: cancelamento das assinaturas. */
+  churnMult?: number
 }
 
 export const EVENTS: Record<EventId, GameEvent> = {
@@ -275,6 +281,100 @@ export const EVENTS: Record<EventId, GameEvent> = {
     effects: 'Custo da comida +12%',
     costMult: 1.12,
   },
+  // Tecnologia
+  hype_ia: {
+    id: 'hype_ia',
+    label: 'Febre de inteligência artificial',
+    duration: 2,
+    effects:
+      'Procura: software para empresas +30% · app +25% · games +10% · valuation de app e software +20%',
+    demandBusiness: { saas: 1.3, app: 1.25, games: 1.1 },
+    valuationMult: { saas: 1.2, app: 1.2 },
+  },
+  vazamento: {
+    id: 'vazamento',
+    label: 'Vazamento de dados em grandes empresas',
+    duration: 1,
+    effects: 'Cancelamentos +40% · app e software: reputação −5 com qualidade econômica, +2 com premium',
+    churnMult: 1.4,
+    reputation: { businesses: ['app', 'saas'], byQuality: { economica: -5, premium: 2 } },
+  },
+  nuvem_cara: {
+    id: 'nuvem_cara',
+    label: 'Nuvem mais cara',
+    duration: 2,
+    effects: 'Servidores +40% · custo por assinante, empresa e cópia +20%',
+    serverMult: 1.4,
+    costBusiness: { app: 1.2, saas: 1.2, games: 1.2 },
+  },
+  falta_chips: {
+    id: 'falta_chips',
+    label: 'Falta de chips no mundo',
+    duration: 3,
+    effects: 'Loja de eletrônicos: mercadoria +30% e procura −10% · assistência técnica: procura +20%',
+    costBusiness: { eletronicos: 1.3 },
+    demandBusiness: { eletronicos: 0.9, assistencia: 1.2 },
+  },
+  lancamento_celular: {
+    id: 'lancamento_celular',
+    label: 'Lançamento de celular novo',
+    duration: 1,
+    effects: 'Procura: loja de eletrônicos +50% · assistência técnica −10%',
+    demandBusiness: { eletronicos: 1.5, assistencia: 0.9 },
+  },
+  feira_games: {
+    id: 'feira_games',
+    label: 'Feira de games na cidade',
+    duration: 1,
+    effects: 'Procura: estúdio de games +60% · loja de eletrônicos +10%',
+    demandBusiness: { games: 1.6, eletronicos: 1.1 },
+  },
+  lei_dados: {
+    id: 'lei_dados',
+    label: 'Nova lei de proteção de dados',
+    duration: 2,
+    effects: 'Procura: software para empresas +30% · app: custo por assinante +10%',
+    demandBusiness: { saas: 1.3 },
+    costBusiness: { app: 1.1 },
+  },
+  devs_disputados: {
+    id: 'devs_disputados',
+    label: 'Guerra por programadores',
+    duration: 3,
+    effects: 'Salários de app, software e games +20%',
+    salaryBusiness: { app: 1.2, saas: 1.2, games: 1.2 },
+  },
+  black_friday_tech: {
+    id: 'black_friday_tech',
+    label: 'Black Friday',
+    duration: 1,
+    effects: 'Procura: loja de eletrônicos +60% · estúdio de games +30% · clientes 20% mais sensíveis a preço',
+    demandBusiness: { eletronicos: 1.6, games: 1.3 },
+    elasticityMult: 1.2,
+  },
+  dolar_tech: {
+    id: 'dolar_tech',
+    label: 'Dólar dispara',
+    duration: 2,
+    effects: 'Loja de eletrônicos: mercadoria +25% · servidores +20%',
+    costBusiness: { eletronicos: 1.25 },
+    serverMult: 1.2,
+  },
+  loja_apps: {
+    id: 'loja_apps',
+    label: 'Lojas de apps sobem a taxa',
+    duration: 2,
+    effects: 'Estúdio de games: custo por cópia +30% · app: custo por assinante +20%',
+    costBusiness: { games: 1.3, app: 1.2 },
+  },
+  queda_internet: {
+    id: 'queda_internet',
+    label: 'Internet fora do ar na cidade',
+    duration: 1,
+    effects: 'Procura: games −20% · app −15% · software −10% · assistência técnica +20% · cancelamentos +20%',
+    demandBusiness: { games: 0.8, app: 0.85, saas: 0.9, assistencia: 1.2 },
+    churnMult: 1.2,
+  },
 }
 
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[]
@@ -343,6 +443,8 @@ export interface Modifiers {
   /** Alimentação: multiplicador da procura dos apps e soma na taxa deles. */
   appDemand: number
   appFeeAdd: number
+  /** Tecnologia: multiplicador do cancelamento. */
+  churn: number
 }
 
 /** Junta os efeitos dos eventos ativos para uma equipe, já com a intensidade da partida. */
@@ -368,19 +470,21 @@ export function modifiersFor(
     reputation: 0,
     appDemand: 1,
     appFeeAdd: 0,
+    churn: 1,
   }
   for (const ev of events) {
     mods.demand *= scale(ev.demandAll) * scale(ev.demandBusiness?.[business]) * scale(ev.demandLocation?.[location])
     mods.elasticity *= scale(ev.elasticityMult)
     mods.cost *= scale(ev.costMult) * scale(ev.costBusiness?.[business])
-    mods.salary *= scale(ev.salaryMult)
+    mods.salary *= scale(ev.salaryMult) * scale(ev.salaryBusiness?.[business])
     mods.valuation *= scale(ev.valuationMult?.[business])
     mods.marketing *= scale(ev.marketingMult)
-    if (!LOCATIONS[location].online) mods.rent *= scale(ev.rentMult)
+    mods.rent *= LOCATIONS[location].online ? scale(ev.serverMult) : scale(ev.rentMult)
     mods.bankRateAdd += (ev.bankRateAdd ?? 0) * k
     mods.taxAdd += (ev.taxAdd ?? 0) * k
     mods.appDemand *= scale(ev.appDemandMult)
     mods.appFeeAdd += (ev.appFeeAdd ?? 0) * k
+    mods.churn *= scale(ev.churnMult)
     if (ev.reputation && (!ev.reputation.businesses || ev.reputation.businesses.includes(business))) {
       mods.reputation += Math.round((ev.reputation.byQuality[quality] ?? 0) * k)
     }

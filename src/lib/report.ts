@@ -56,6 +56,10 @@ const HEADER = [
   'Taxa dos apps',
   'Comida que estragou',
   'Custo da comida que estragou',
+  'Produto (pessoas-mês)',
+  'Assinantes',
+  'Cancelaram',
+  'Novos assinantes',
 ]
 
 function cell(value: string | number): string {
@@ -124,6 +128,10 @@ export function buildCsv(state: GameState): string {
           r.food?.appFee ?? '',
           r.food?.wasted ?? '',
           r.food?.wasteCost ?? '',
+          r.tech?.devEffort ? `${r.tech.devProgress}/${r.tech.devEffort}` : '',
+          r.tech?.subscribers ?? '',
+          r.tech?.cancelled ?? '',
+          r.tech?.newSubscribers ?? '',
         ]
           .map(cell)
           .join(';'),

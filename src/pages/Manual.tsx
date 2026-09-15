@@ -38,6 +38,7 @@ import {
   START_CASH,
   START_REPUTATION,
   TAX_RATE,
+  TECH,
 } from '../engine/config'
 import { dilemmaDef } from '../engine/dilemmas'
 import { EVENTS } from '../engine/events'
@@ -62,6 +63,11 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   restaurante: ['Preço alto e cliente que paga pela qualidade', 'Investimento e aluguel altos; demora a encher'],
   padaria: ['Cliente do bairro volta todo dia', 'Preço baixo: precisa vender muito'],
   dark_kitchen: ['Sem salão e sem aluguel de ponto', 'Depende da avaliação e paga a taxa dos apps em tudo'],
+  app: ['Assinantes ficam e a receita cresce todo mês', 'Precisa ficar pronto antes de vender; há cancelamentos'],
+  saas: ['Cada empresa paga caro e quase não cancela', 'Salários altos e poucas empresas novas por mês'],
+  games: ['Lançamento com procura extra e margem boa', 'Mais tempo de desenvolvimento; vendas oscilam muito'],
+  eletronicos: ['Venda de valor alto; estoque quase não perde valor', 'Mercadoria cara e margem apertada'],
+  assistencia: ['Sem estoque e com cliente fiel no bairro', 'Cresce devagar no começo'],
 }
 
 const TOC: [string, string][] = [
@@ -101,6 +107,43 @@ function spaceText(id: BusinessId): string {
 }
 
 const intensities = Object.entries(INTENSITY) as [Intensity, { label: string; factor: number }][]
+
+/** Números das regras especiais do modo Tecnologia. */
+function TechNumbers() {
+  const tech = MODES.tecnologia
+  return (
+    <>
+      <div className="formula">
+        {`produto: só vende depois que o trabalho acumulado (funcionários × meses) chega ao necessário
+  necessário = trabalho do negócio × duração (3 meses ×0,5 · 6 meses ×1 · 12 meses ou mais ×2)
+  enquanto desenvolve: sem vendas; ${pct(TECH.devCapitalized)} dos salários desse trabalho viram valor do produto
+  estúdio de games: procura +${pct(BUSINESSES.games.launchBoost ?? 0)} no primeiro mês de vendas
+assinaturas: assinantes do mês = os que continuam + os novos (até a capacidade)
+  novos = procura × (1 − assinantes ÷ tamanho do mercado)
+  cancelam = assinantes × cancelamento do negócio × qualidade × preço × reputação × eventos
+  qualidade: econômica ×${num(TECH.qualityChurn.economica)} · padrão ×1 · premium ×${num(TECH.qualityChurn.premium)}
+  preço: preço ÷ referência (de ×0,6 a ×2) · reputação: 1,5 − reputação ÷ 100
+  receita = assinantes do mês × mensalidade`}
+      </div>
+      <p>
+        Trabalho para ficar pronto numa partida de 6 meses:{' '}
+        {tech.businesses
+          .filter((b) => BUSINESSES[b].devEffort)
+          .map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].devEffort} pessoas-mês`)
+          .join(' · ')}
+        . Cancelamento do negócio:{' '}
+        {tech.businesses
+          .filter((b) => BUSINESSES[b].churn)
+          .map(
+            (b) =>
+              `${BUSINESSES[b].label.toLowerCase()} ${pct(BUSINESSES[b].churn ?? 0)} ao mês (mercado de ${int(BUSINESSES[b].marketSize ?? 0)})`,
+          )
+          .join(' · ')}
+        .
+      </p>
+    </>
+  )
+}
 
 /** Números das regras especiais do modo Alimentação. */
 function FoodNumbers() {
@@ -228,6 +271,7 @@ export default function Manual() {
                   </li>
                 </ul>
                 {id === 'alimentacao' && <FoodNumbers />}
+                {id === 'tecnologia' && <TechNumbers />}
               </div>
             )
           })}
@@ -965,6 +1009,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
           <div className="formula">
             {`base = procura base do negócio × movimento × afinidade × fase do mês × eventos × ritmo × oscilação
        × reformas × post viral × dilema (influenciador, promoção) × apps de entrega (Alimentação)
+       × 0 enquanto o produto está em desenvolvimento (Tecnologia)
 atratividade = preço × qualidade × marketing × reputação
 
 preço       = (preço ÷ referência) ^ (−sensibilidade a preço do local × eventos × ritmo)
@@ -999,7 +1044,8 @@ reputação   = 1 + (reputação − 50) ÷ 100 × fidelidade do local × peso d
           <div className="formula">
             {`capacidade = funcionários (−1 se alguém ficou doente) × atendimento por funcionário × qualidade
              × dilema (aumento aceito +5% · greve −30%)
-atendidos  = menor valor entre procura, capacidade e estoque disponível`}
+atendidos  = menor valor entre procura, capacidade e estoque disponível
+             (assinaturas: procura = assinantes que continuam + novos)`}
           </div>
 
           <h3>4. Resultado do mês</h3>

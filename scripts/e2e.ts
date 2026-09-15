@@ -9,7 +9,7 @@ import { EVENTS } from '../src/engine/events'
 import { normalizeState } from '../src/engine/game'
 import { MODES, MODE_IDS } from '../src/engine/modes'
 import { seededRandom } from '../src/engine/rng'
-import { allowedLocations, defaultDecision } from '../src/engine/rules'
+import { allowedLocations, defaultDecision, devEffortFor } from '../src/engine/rules'
 import type { BusinessId, Decision, LocationId, ModeId, Quality } from '../src/engine/types'
 import { api, type GameRow } from '../src/lib/api'
 import {
@@ -395,7 +395,11 @@ async function modeGame(mode: ModeId) {
         const biz = BUSINESSES[t.business]
         return api.submitDecision(t.team_id, t.token, round, {
           ...defaultDecision(t.business),
-          employees: Math.max(1, Math.ceil((biz.baseDemand * (0.8 + rand() * 0.4)) / biz.capacityPerEmployee)),
+          // Produtos em desenvolvimento ficam prontos no mês 1.
+          employees: Math.max(
+            devEffortFor(biz, 3, mode),
+            Math.ceil((biz.baseDemand * (0.8 + rand() * 0.4)) / biz.capacityPerEmployee),
+          ),
           stock: biz.hasStock ? Math.ceil(biz.baseDemand * (0.8 + rand() * 0.6)) : 0,
           apps: i % 2 === 0,
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
@@ -426,6 +430,22 @@ async function modeGame(mode: ModeId) {
     check(
       results.filter((r) => !r.decision.apps).every((r) => r.food?.appFee === 0),
       'quem não vende pelos apps não paga taxa',
+    )
+  }
+  if (info.mechanics.development) {
+    const products = Object.values(game.state.history[0].results).filter((r) => (r.tech?.devEffort ?? 0) > 0)
+    check(
+      products.length > 0 && products.every((r) => r.revenue === 0 && r.tech?.launchedNow),
+      `${products.length} produtos ficaram prontos no mês 1 sem vender`,
+    )
+  }
+  if (info.mechanics.subscriptions) {
+    const [, second, third] = game.state.history
+    const carried = Object.values(third.results).filter((r) => (r.tech?.subscribersStart ?? 0) > 0)
+    check(
+      carried.length > 0 &&
+        carried.every((r) => r.tech?.subscribersStart === second.results[r.teamId]?.tech?.subscribers),
+      `${carried.length} empresas começaram o mês 3 com os assinantes do mês 2`,
     )
   }
   check(

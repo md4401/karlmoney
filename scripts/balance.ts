@@ -6,9 +6,18 @@ import { BUSINESSES, DEFAULT_ROUNDS, DEFAULT_SETTINGS } from '../src/engine/conf
 import { emptyGameState } from '../src/engine/game'
 import { MODES, MODE_IDS } from '../src/engine/modes'
 import { seededRandom } from '../src/engine/rng'
-import { allowedLocations, defaultDecision } from '../src/engine/rules'
+import { allowedLocations, defaultDecision, devEffortFor } from '../src/engine/rules'
 import { closeMonth } from '../src/engine/simulate'
-import type { BusinessId, Decision, GameSettings, GameState, Intensity, LocationId, ModeId } from '../src/engine/types'
+import type {
+  BusinessId,
+  Decision,
+  GameSettings,
+  GameState,
+  Intensity,
+  LocationId,
+  ModeId,
+  TeamState,
+} from '../src/engine/types'
 
 const MODE = (process.argv[2] ?? 'classico') as ModeId
 if (!MODE_IDS.includes(MODE)) throw new Error(`Modo desconhecido: ${MODE}. Use um destes: ${MODE_IDS.join(', ')}`)
@@ -49,6 +58,17 @@ const STRATEGIES: Strategy[] = [
     : []),
 ]
 
+/**
+ * Funcionários para a procura. Com produto em desenvolvimento, uma equipe que termina no mês 1 (partidas de até
+ * 4 meses) ou em até 2 meses (as outras).
+ */
+function staffFor(business: BusinessId, team: TeamState | null, demand: number, rounds: number): number {
+  const biz = BUSINESSES[business]
+  const remaining = devEffortFor(biz, rounds, MODE) - (team?.devProgress ?? 0)
+  const developers = remaining > 0 ? Math.ceil(remaining / (rounds <= 4 ? 1 : 2)) : 0
+  return Math.min(biz.maxEmployees, Math.max(1, developers, Math.ceil(demand / biz.capacityPerEmployee)))
+}
+
 function probeDemand(state: GameState, round: number, decision: Decision): number {
   const biz = BUSINESSES[decision.business]
   const s = closeMonth({
@@ -77,7 +97,7 @@ function play(business: BusinessId, location: LocationId, strategy: Strategy, ro
     const stockLeft = state.teams.x?.stockUnits ?? 0
     const decision: Decision = {
       ...base,
-      employees: Math.max(1, Math.ceil(demand / biz.capacityPerEmployee)),
+      employees: staffFor(business, state.teams.x ?? null, demand, rounds),
       stock: biz.hasStock ? Math.max(0, Math.ceil(demand - stockLeft)) : 0,
     }
     state = closeMonth({
@@ -163,7 +183,7 @@ function crowdState(n: number, seed: string, sizing = 1.05, options: CrowdOption
       const demand = probe.history[probe.history.length - 1].results[t.id].demand * sizing
       decisions[t.id] = {
         ...base[t.id],
-        employees: Math.max(1, Math.ceil(demand / biz.capacityPerEmployee)),
+        employees: staffFor(t.business, state.teams[t.id] ?? null, demand, rounds),
         stock: biz.hasStock ? Math.max(0, Math.ceil(demand - (state.teams[t.id]?.stockUnits ?? 0))) : 0,
       }
     }

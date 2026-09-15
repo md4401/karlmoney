@@ -29,6 +29,8 @@ function Section({ title, rows }: { title: string; rows: (Row | false)[] }) {
 export function MonthReport({ result, row }: { result: MonthResult; row?: RankingRow }) {
   const { reputationLabel, stars } = useMode()
   const food = result.food
+  const tech = result.tech
+  const subscriptions = tech !== undefined && tech.subscribers + tech.subscribersStart > 0
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -75,6 +77,17 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           food?.apps === true && ['Pelos apps', int(food.appOrders)],
           food !== undefined &&
             food.wasted > 0 && ['Comida que estragou', `${int(food.wasted)} (${money(food.wasteCost)})`, 'down'],
+          tech !== undefined &&
+            tech.developing &&
+            !tech.launchedNow && [
+              'Produto',
+              `em desenvolvimento: ${int(tech.devProgress)} de ${int(tech.devEffort)} pessoas-mês`,
+            ],
+          tech?.launchedNow === true && ['Produto', 'ficou pronto: vende a partir do próximo mês', 'up'],
+          subscriptions && ['Assinantes no início', int(tech.subscribersStart)],
+          subscriptions && ['Cancelaram', int(tech.cancelled), tech.cancelled > 0 ? 'down' : undefined],
+          subscriptions && ['Novos assinantes', int(tech.newSubscribers), 'up'],
+          subscriptions && ['Assinantes no fim', int(tech.subscribers), 'strong'],
         ]}
       />
       <Section
