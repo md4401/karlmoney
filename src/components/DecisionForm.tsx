@@ -10,6 +10,7 @@ import {
   QUALITY,
   QUALITY_IDS,
   RETAIL,
+  SERVICES,
   START_CASH,
 } from '../engine/config'
 import { MONTH_NAMES, monthLabel } from '../engine/calendar'
@@ -31,6 +32,7 @@ import { clock, int, money, money2, share, signedMoney } from '../lib/format'
 import { CommodityPanels } from './modes/CommodityPanels'
 import { IndustryPanels } from './modes/IndustryPanels'
 import { RetailPanels } from './modes/RetailPanels'
+import { ServicesPanels } from './modes/ServicesPanels'
 import { Line, Notice, NumberField, Panel, Segmented } from './ui'
 
 export interface SavedDecision {
@@ -111,6 +113,7 @@ export function DecisionForm({
   const commodity = mode.mechanics.commodities === true
   const industry = mode.mechanics.industry === true
   const retailMode = mode.mechanics.retail === true
+  const servicesMode = mode.mechanics.services === true
   const currentFront = team?.front ?? 'nenhuma'
   const rivals = others.filter((t) => t.location === decision.location).length
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
@@ -361,6 +364,14 @@ export function DecisionForm({
                         <b>{bestMonths(b.season)}</b>
                       </>
                     )}
+                    {servicesMode && (
+                      <>
+                        <span>Viram mensalistas</span>
+                        <b>{percent(b.memberShare ?? 0)}</b>
+                        <span>Mensalistas cancelam</span>
+                        <b>{percent(b.churn ?? 0)} ao mês</b>
+                      </>
+                    )}
                   </span>
                 </button>
               )
@@ -492,7 +503,10 @@ export function DecisionForm({
               retailMode
                 ? 1 + (QUALITY[decision.quality].costMult - 1) * RETAIL.qualityCost
                 : QUALITY[decision.quality].costMult,
-            )} · capacidade de atendimento ×${decimal(QUALITY[decision.quality].capacityMult)}`}
+            )} · capacidade de atendimento ×${decimal(QUALITY[decision.quality].capacityMult)}${
+              // Serviços: profissionais premium ganham mais.
+              servicesMode ? ` · salários ×${decimal(SERVICES.qualitySalary[decision.quality])}` : ''
+            }`}
           />
           <NumberField
             label="Funcionários"
@@ -564,6 +578,10 @@ export function DecisionForm({
 
       {retailMode && (
         <RetailPanels draft={draft} decision={decision} preview={preview} lastResult={lastResult} update={update} />
+      )}
+
+      {servicesMode && (
+        <ServicesPanels decision={decision} preview={preview} lastResult={lastResult} update={update} />
       )}
 
       {online && (

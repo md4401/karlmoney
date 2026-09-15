@@ -49,6 +49,13 @@ export type BusinessId =
   | 'loja_roupas'
   | 'papelaria'
   | 'material_construcao'
+  // Serviços
+  | 'salao'
+  | 'estudio_fitness'
+  | 'oficina'
+  | 'escola_idiomas'
+  | 'clinica'
+  | 'limpeza'
 
 export type LocationId =
   | 'shopping'
@@ -212,6 +219,18 @@ export type EventId =
   | 'app_compras'
   | 'procon'
   | 'importados_internet'
+  // Serviços
+  | 'ano_novo_academia'
+  | 'temporada_casamentos'
+  | 'intercambio_em_alta'
+  | 'carros_velhos'
+  | 'app_de_servicos'
+  | 'falta_mao_de_obra'
+  | 'plano_de_saude'
+  | 'empresas_terceirizam'
+  | 'gripe_forte'
+  | 'fiscalizacao_servicos'
+  | 'pecas_importadas'
 
 export type EventChoice = EventId | 'none'
 
@@ -241,6 +260,7 @@ export type ModeId =
   | 'materia_prima'
   | 'industria'
   | 'varejo'
+  | 'servicos'
 
 /** Crime: empresa de fachada que lava o dinheiro sujo. */
 export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
@@ -316,6 +336,8 @@ export interface Decision {
   volumeDiscount: number
   /** Varejo: liquidação do estoque que sobrou do mês passado, em parte do preço (de 0 a 0,5). */
   promo: number
+  /** Serviços: resposta ao pedido de aumento da equipe (só vale no mês em que ela pede). */
+  raise: 'accept' | 'decline'
   /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
   dilemma: 'accept' | 'decline'
 }
@@ -372,6 +394,11 @@ export interface TeamState {
   rawCost?: number
   /** Varejo: lotes do estoque, do mais antigo para o mais novo. */
   stockLots?: StockLot[]
+  /** Serviços: mensalistas, multiplicador dos salários pelos aumentos dados e o mês do próximo pedido de aumento. */
+  members?: number
+  salaryMult?: number
+  raiseRound?: number
+  lastRaiseRound?: number
 }
 
 /** Varejo: um lote do estoque, com o valor pelo custo (já sem as perdas) e os meses que passou na loja. */
@@ -544,6 +571,30 @@ export interface RetailResult {
   daysOfStock: number
 }
 
+export interface ServicesResult {
+  /** Mensalistas no começo do mês, parte que cancelou e os que saíram com os funcionários. */
+  membersStart: number
+  churn: number
+  cancelled: number
+  membersLeaving: number
+  /** Atendimento: mensalistas atendidos, clientes novos que procuraram e que foram atendidos. */
+  servedMembers: number
+  newClients: number
+  servedNew: number
+  /** Clientes novos que viraram mensalistas e mensalistas no fim do mês. */
+  newMembers: number
+  members: number
+  /** Atendidos ÷ capacidade. */
+  load: number
+  /** Pedido de aumento deste mês, resposta, funcionários que saíram, salários extras e o próximo pedido. */
+  raiseRequested: boolean
+  raiseAccepted: boolean
+  quitters: number
+  salaryMult: number
+  extraSalaries: number
+  nextRaiseRequest: boolean
+}
+
 /** Resultado do modo Matéria-prima. */
 export interface CommodityResult {
   /** Produção começada no mês e o mês em que fica pronta. */
@@ -637,6 +688,7 @@ export interface MonthResult {
   commodity?: CommodityResult
   industry?: IndustryResult
   retail?: RetailResult
+  services?: ServicesResult
 }
 
 export interface RankingRow {

@@ -42,6 +42,7 @@ import {
   RETAIL_DATES,
   SAME_TYPE_GROWTH,
   SCORE_WEIGHTS,
+  SERVICES,
   START_CASH,
   START_REPUTATION,
   TAX_RATE,
@@ -102,6 +103,12 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   loja_roupas: ['Margem alta, Natal e Dia das Mães fortes', 'Coleção parada perde valor rápido'],
   papelaria: ['Volta às aulas enche a loja', 'Meses fracos no meio do ano'],
   material_construcao: ['Estoque quase não perde valor', 'Investimento alto e meses de chuva fracos'],
+  salao: ['Aluguel baixo e procura estável', 'Poucos clientes viram mensalistas'],
+  estudio_fitness: ['Mensalistas fiéis e custo baixo por aluno', 'Investimento inicial alto'],
+  oficina: ['Cada atendimento vale muito', 'Quase ninguém vira mensalista'],
+  escola_idiomas: ['Alunos ficam meses e cancelam pouco', 'Professores caros'],
+  clinica: ['Preço alto por paciente', 'Salários e investimento altos'],
+  limpeza: ['Contratos longos e abertura barata', 'Cada funcionário atende poucos contratos'],
 }
 
 const BOT_DETAILS: Record<BotLevel, string> = {
@@ -110,7 +117,7 @@ const BOT_DETAILS: Record<BotLevel, string> = {
   medio:
     'Escolhe um bom local para o negócio que sorteou e se planeja pela procura do mês anterior (com 5% de folga e os eventos das notícias), com preço de referência e marketing fixo. Usa os apps de entrega e compra fachada no Crime; pega empréstimo para não fechar o mês no vermelho.',
   dificil:
-    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa, a hora de vender a produção, o desconto por volume que dá mais lucro e a liquidação que gira o estoque parado.',
+    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa, a hora de vender a produção, o desconto por volume que dá mais lucro a liquidação que gira o estoque parado e a resposta aos pedidos de aumento.',
 }
 
 const TOC: [string, string][] = [
@@ -203,6 +210,67 @@ ataque: ${money(CRIME.attackCost)}; contra cada rival do mesmo local, chance de 
         {MODES.crime.businesses.map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].heat ?? 0}`).join(' · ')}
         . Trocar de fachada vende a antiga pela metade do preço.
       </p>
+    </>
+  )
+}
+
+/** Números das regras especiais do modo Serviços. */
+function ServicesNumbers() {
+  return (
+    <>
+      <div className="formula">
+        {`sem estoque: o produto é o tempo dos funcionários (capacidade = funcionários × atende por funcionário × qualidade)
+mensalistas que continuam = mensalistas × (1 − cancelamento)
+cancelamento = base do negócio × qualidade × preço ÷ referência (de 0,6 a 2) × (1,5 − reputação ÷ 100)
+  qualidade: econômica ×${num(SERVICES.qualityChurn.economica)} · premium ×${num(
+          SERVICES.qualityChurn.premium,
+        )} · no mínimo ${pct(SERVICES.minChurn)} e no máximo ${pct(SERVICES.maxChurn)}
+salários pela qualidade: econômica ×${num(SERVICES.qualitySalary.economica)} · premium ×${num(SERVICES.qualitySalary.premium)}
+clientes novos × (1 − mensalistas ÷ tamanho do mercado), no mínimo ${pct(SERVICES.minNewShare)}
+atendimento: mensalistas primeiro; a capacidade que sobrar atende os clientes novos
+mensalistas no fim = mensalistas atendidos + clientes novos atendidos × parte que vira mensalista (tabela)
+carga = atendidos ÷ capacidade: com ${pct(SERVICES.raiseLoad)} ou mais, a equipe pede aumento no mês seguinte (no máximo a cada ${
+          SERVICES.raiseCooldown
+        } meses, até três aumentos aceitos)
+  aceitar: salários +${pct(SERVICES.raiseSalary)} de vez · reputação +${SERVICES.raiseReputation}
+  recusar: ${pct(SERVICES.quitShare)} dos funcionários saem no mês (recebem o mês) e levam ${pct(
+          SERVICES.quitMembers,
+        )} dos mensalistas · reputação ${SERVICES.quitReputation}`}
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Negócio</th>
+              <th>Preço</th>
+              <th>Custo por atendimento</th>
+              <th>Atende por funcionário</th>
+              <th>Salário</th>
+              <th>Viram mensalistas</th>
+              <th>Cancelam por mês</th>
+            </tr>
+          </thead>
+          <tbody>
+            {MODES.servicos.businesses.map((id) => {
+              const b = BUSINESSES[id]
+              return (
+                <tr key={id}>
+                  <td className="left">
+                    <strong>{b.label}</strong>
+                    <div className="sub">{b.unitLabel}</div>
+                  </td>
+                  <td>{money(b.refPrice)}</td>
+                  <td>{money(b.unitCost)}</td>
+                  <td>{int(b.capacityPerEmployee)}</td>
+                  <td>{money(b.salary)}</td>
+                  <td>{pct(b.memberShare ?? 0)}</td>
+                  <td>{pct(b.churn ?? 0)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }
@@ -664,6 +732,7 @@ export default function Manual() {
                 {id === 'materia_prima' && <CommodityNumbers />}
                 {id === 'industria' && <IndustryNumbers />}
                 {id === 'varejo' && <RetailNumbers />}
+                {id === 'servicos' && <ServicesNumbers />}
               </div>
             )
           })}
@@ -996,6 +1065,10 @@ export default function Manual() {
               <strong>Varejo.</strong> Além das decisões de sempre, a loja escolhe a liquidação do estoque que sobrou do mês
               passado (de 0 a {pct(RETAIL.maxPromo)}). A compra de estoque se chama compra de mercadoria, e o organizador
               escolhe o mês de início da partida.
+            </li>
+            <li>
+              <strong>Serviços.</strong> Não há compra de estoque. Quando a equipe pede aumento (depois de um mês com a
+              carga alta), a empresa responde se aceita ou recusa.
             </li>
           </ul>
 

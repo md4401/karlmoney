@@ -1,5 +1,5 @@
 import { int, money, money2 } from '../lib/format'
-import { BUSINESSES, COMMODITY, DELIVERY_APPS, INDUSTRY, RETAIL } from './config'
+import { BUSINESSES, COMMODITY, DELIVERY_APPS, INDUSTRY, RETAIL, SERVICES } from './config'
 import type { DilemmaDef } from './dilemmas'
 import type { BusinessId, DilemmaId, EventId, LuckId, ModeId } from './types'
 
@@ -37,6 +37,8 @@ export interface ModeMechanics {
   calendar?: boolean
   /** Varejo: estoque que vende do mais antigo, estoque parado que perde valor e promoção do mês. */
   retail?: boolean
+  /** Serviços: mensalistas que voltam todo mês e pedido de aumento de quem fica sobrecarregado. */
+  services?: boolean
 }
 
 export interface ModeConfig {
@@ -754,6 +756,94 @@ export const MODES: Record<ModeId, ModeConfig> = {
       },
       reforma: {
         label: 'Reformar a loja',
+        summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
+      },
+    },
+  },
+  servicos: {
+    id: 'servicos',
+    label: 'Serviços',
+    icon: '✂️',
+    tagline: 'Salões, academias, oficinas, escolas de idiomas, clínicas e empresas de limpeza vendendo o tempo da equipe.',
+    teaches: 'Capacidade e fidelização.',
+    rules: [
+      'Não há estoque: o produto é o tempo dos funcionários. Quem não é atendido vai embora e a reputação cai.',
+      'Parte dos clientes novos vira mensalista e volta todo mês sem disputar a concorrência, menos os que cancelam. Mensalistas são atendidos primeiro.',
+      `Equipe sobrecarregada (${Math.round(
+        SERVICES.raiseLoad * 100,
+      )}% da capacidade ou mais) pede aumento no mês seguinte. Aceitar sobe os salários ${Math.round(
+        SERVICES.raiseSalary * 100,
+      )}% de vez (até três aumentos); recusar faz ${Math.round(SERVICES.quitShare * 100)}% dos funcionários saírem levando mensalistas.`,
+    ],
+    mechanics: { services: true },
+    businesses: ['salao', 'estudio_fitness', 'oficina', 'escola_idiomas', 'clinica', 'limpeza'],
+    events: [
+      'ano_novo_academia',
+      'crise',
+      'temporada_casamentos',
+      'falta_mao_de_obra',
+      'intercambio_em_alta',
+      'salario',
+      'carros_velhos',
+      'app_de_servicos',
+      'juros_altos',
+      'plano_de_saude',
+      'empresas_terceirizam',
+      'gripe_forte',
+      'juros_baixos',
+      'fiscalizacao_servicos',
+      'pecas_importadas',
+      'impostos',
+      'inflacao',
+    ],
+    dilemmas: ['pedido', 'influenciador', 'sustentavel', 'fundo', 'promocao', 'reforma'],
+    exchange: { name: 'Bolsa de Serviços', index: 'Índice de Serviços', indexShort: 'ISV' },
+    reputationLabel: 'Reputação',
+    luckText: {
+      viral: { label: 'Cliente elogiou nas redes' },
+      cliente_vip: { label: 'Empresa fechou pacote para os funcionários' },
+      elogio: { label: 'Nota máxima no Google' },
+      desconto: { label: 'Fornecedor deu desconto', description: 'Custo por atendimento −20% no mês. Chance de 5%.' },
+      doente: { label: 'Profissional doente' },
+      quebra: { label: 'Equipamento quebrou' },
+      furto: { label: 'Furto no local' },
+      avaliacao: { label: 'Cliente reclamou nas redes' },
+      demissao: { label: 'Profissional pediu demissão' },
+      multa: { label: 'Multa da prefeitura' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Pacote para uma empresa',
+        summary: 'Uma empresa quer atendimentos extras com 20% de desconto. Quem aceitar e não atender tudo paga multa.',
+        acceptLabel: 'Aceitar o pacote',
+        text: (n, biz) =>
+          `Uma empresa quer ${int(n.lote)} atendimentos (${biz.unitLabel}) a ${money2(n.pedidoPrice)} cada, além dos clientes normais. ` +
+          'Eles usam a capacidade que sobrar depois de atender os clientes. ' +
+          `O que não atender custa ${money2(n.pedidoPenalty)} de multa por atendimento e reputação −5.`,
+      },
+      influenciador: {
+        label: 'Parceria com um influenciador',
+        summary: 'Um influenciador cobra R$ 4.000: 60% de chance de a procura subir 30% no mês.',
+        text: (n) =>
+          `Pague ${money(n.influencerFee)} agora. Com 60% de chance a procura sobe 30% neste mês; se o post não engajar, o dinheiro é perdido.`,
+      },
+      sustentavel: {
+        label: 'Produtos e materiais sustentáveis',
+        summary: 'Custo por atendimento +10% no mês em troca de reputação +4.',
+        text: () => 'Usar produtos e materiais certificados: custo por atendimento +10% neste mês e reputação +4.',
+      },
+      fundo: {
+        label: 'Rede de franquias quer investir',
+        summary: 'Uma rede oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      promocao: {
+        label: 'Semana de portas abertas',
+        summary: 'Preço −30% no mês com procura +60%. Cuidado com a capacidade.',
+        text: () =>
+          'Neste mês seu preço cai 30% e a procura sobe 60%; reputação +2. Garanta funcionários para atender, senão a reputação cai e a equipe pode pedir aumento.',
+      },
+      reforma: {
+        label: 'Reformar o espaço',
         summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
       },
     },

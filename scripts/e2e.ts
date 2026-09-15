@@ -488,6 +488,8 @@ async function modeGame(mode: ModeId) {
           volumeDiscount: i % 2 === 1 ? 0.15 : 0,
           // Varejo: uma equipe em cada três faz promoção.
           promo: i % 3 === 2 ? 0.2 : 0,
+          // Serviços: metade das empresas recusa os pedidos de aumento.
+          raise: i % 2 === 0 ? 'accept' : 'decline',
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
         })
       }),
@@ -535,6 +537,22 @@ async function modeGame(mode: ModeId) {
     check(
       Object.values(game.state.teams).every((t) => t.front === 'lavajato'),
       'fachada comprada no mês 2 continua no mês 3',
+    )
+  }
+  if (info.mechanics.services) {
+    check(results.every((r) => r.services !== undefined), 'resultado de clientes e equipe em todos os meses')
+    check(
+      results.every((r) => r.services!.members === r.services!.servedMembers + r.services!.newMembers),
+      'mensalistas no fim = atendidos + novos',
+    )
+    check(
+      Object.values(game.state.teams).every((t) => typeof t.members === 'number'),
+      'mensalistas guardados nas equipes',
+    )
+    const requests = results.filter((r) => r.services?.raiseRequested)
+    check(
+      requests.every((r) => r.services!.raiseAccepted === (r.decision.raise === 'accept')),
+      `${requests.length} pedidos de aumento respondidos`,
     )
   }
   if (info.mechanics.retail) {

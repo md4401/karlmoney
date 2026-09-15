@@ -771,6 +771,8 @@ export function botDecision(input: BotInput): Decision {
     decision.promo = choosePromo(level, team, wanted, random)
     decision.stock = purchaseToSell(biz, wanted, team?.stockUnits ?? 0, decision.promo)
   }
+  // Serviços: médio e difícil aceitam o pedido de aumento; o fácil recusa metade das vezes.
+  if (mode.mechanics.services) decision.raise = level === 'facil' && random() < 0.5 ? 'decline' : 'accept'
 
   const dilemma = settings.dilemmas ? state.dilemmas[round] : undefined
   if (dilemma && dilemma !== 'none') {

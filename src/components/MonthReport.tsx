@@ -42,6 +42,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const commodity = result.commodity
   const industry = result.industry
   const retail = result.retail
+  const services = result.services
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -206,6 +207,32 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
             ['Estoque no fim do mês', `${int(retail.stockUnits)} · ${money(retail.stockValue)}`],
             ['Giro no mês', `${times(retail.turnover)}×`, 'strong'],
             ['Dias de estoque', int(retail.daysOfStock)],
+          ]}
+        />
+      )}
+      {services && (
+        <Section
+          title="Clientes e equipe"
+          rows={[
+            ['Mensalistas no começo', int(services.membersStart)],
+            ['Cancelaram', int(services.cancelled), services.cancelled > 0 ? 'down' : undefined],
+            services.membersLeaving > 0 && ['Saíram com os funcionários', int(services.membersLeaving), 'down'],
+            ['Mensalistas atendidos', int(services.servedMembers)],
+            ['Clientes novos', `${int(services.servedNew)} de ${int(services.newClients)} atendidos`],
+            ['Novos mensalistas', int(services.newMembers), 'up'],
+            ['Mensalistas no fim', int(services.members), 'strong'],
+            ['Carga da equipe', `${Math.round(services.load * 100)}% da capacidade`],
+            services.raiseRequested && [
+              'Pedido de aumento',
+              services.raiseAccepted
+                ? `aceito: salários +${Math.round((services.salaryMult - 1) * 100)}% no total`
+                : `recusado: ${int(services.quitters)} funcionários saíram`,
+              services.raiseAccepted ? undefined : 'down',
+            ],
+            !services.raiseRequested &&
+              services.salaryMult > 1 && ['Aumentos dados', `salários +${Math.round((services.salaryMult - 1) * 100)}%`],
+            services.extraSalaries !== 0 && ['Salários pelos aumentos e pela qualidade', money(-services.extraSalaries)],
+            services.nextRaiseRequest && ['Próximo mês', 'a equipe vai pedir aumento', 'down'],
           ]}
         />
       )}

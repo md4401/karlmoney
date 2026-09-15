@@ -256,6 +256,7 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     machines: biz.startMachines ?? 0,
     volumeDiscount: 0,
     promo: 0,
+    raise: 'accept',
     dilemma: 'decline',
   }
 }
@@ -322,6 +323,7 @@ export function sanitizeDecision(
       ? Math.round(clamp(finite(raw.volumeDiscount, 0), 0, INDUSTRY.maxVolumeDiscount) * 100) / 100
       : 0,
     promo: retail ? Math.round(clamp(finite(raw.promo, 0), 0, RETAIL.maxPromo) * 100) / 100 : 0,
+    raise: raw.raise === 'decline' ? 'decline' : 'accept',
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }
 }

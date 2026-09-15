@@ -536,6 +536,16 @@ select option {
   border-bottom-color: rgba(239, 143, 90, 0.4);
 }
 
+.app[data-mode='servicos'] {
+  --accent: #5fc9b0;
+  --accent-soft: rgba(95, 201, 176, 0.12);
+}
+
+.app[data-mode='servicos'] .topbar,
+.app[data-mode='servicos'] .tape {
+  border-bottom-color: rgba(95, 201, 176, 0.4);
+}
+
 /* Matéria-prima: cotações */
 .quote-table {
   display: grid;

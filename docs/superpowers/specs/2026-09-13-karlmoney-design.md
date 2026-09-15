@@ -979,3 +979,42 @@ anteriores mudou: 48 partidas gravadas antes e depois (bots e decisões sorteada
   - 30 equipes, 6 sorteios, pontos médios (começo em outubro e abril; 3 a 24 meses): supermercado 62 a 64, farmácia
     58 a 70, roupas 53 a 70, papelaria 55 a 72 e material 48 a 70;
   - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 48, 33 e 21; médio 51, 41 e 38; difícil 61, 62 e 58.
+
+### 14.6 Serviços
+- **Negócios:** salão de beleza, academia, oficina mecânica, escola de idiomas, clínica e empresa de limpeza.
+  - Usa os locais do Varejo (rua comercial, shopping center, bairro residencial, avenida e perto das escolas).
+  - Bolsa de Serviços, Índice de Serviços (ISV).
+- **Sem estoque:** o produto é o tempo dos funcionários. Quem não é atendido vai embora e a reputação cai.
+- **Mensalistas** (`members`): parte dos clientes novos atendidos vira mensalista (oficina 10%, clínica 30%, salão
+  35%, limpeza 75%, escola 85% e academia 90%).
+  - Eles voltam todo mês sem disputar a concorrência, menos os que cancelam, e são atendidos primeiro.
+  - Cancelamento = base do negócio × qualidade (econômica ×1,3, premium ×0,75) × preço ÷ referência × (1,5 −
+    reputação ÷ 100), de 2% a 50%.
+  - Tamanho do mercado: os clientes novos caem na proporção dos mensalistas que a empresa já tem, até 10% do normal.
+- **Pedido de aumento por equipe:** com 90% da capacidade ocupada ou mais, a equipe pede aumento no mês seguinte (no
+  máximo a cada 3 meses e até três aumentos aceitos).
+  - Aceitar: salários +10% de vez (em `salaryMult`) e reputação +2.
+  - Recusar: 20% dos funcionários saem no mês (recebem o mês) e levam 15% dos mensalistas; reputação −3.
+  - Substitui o dilema do aumento para todos; quem não envia a decisão aceita.
+- **Salários pela qualidade:** econômica ×0,9 e premium ×1,3 (profissionais melhores ganham mais).
+- **Telas:** painel "Clientes e equipe" e, quando a equipe pede, o painel do aumento; seção "Clientes e equipe" no
+  relatório; colunas novas na planilha.
+- **Eventos:** 11 novos (promessas de ano novo, casamentos e formaturas, intercâmbio em alta, carro novo caro, app de
+  serviços, falta de mão de obra, planos de saúde, empresas terceirizam a limpeza, gripe forte, vigilância sanitária e
+  dólar alto nas peças) e 6 do Clássico.
+- **Bots:** médio e difícil aceitam os pedidos de aumento; o fácil recusa metade das vezes.
+- **Primeiras versões descartadas no balanceamento:**
+  - sem o tamanho do mercado, os mensalistas se somavam aos clientes novos todo mês: academia e escola de idiomas
+    valiam de R$ 4,3 mi a R$ 6,8 mi em 6 meses, e a limpeza travava em 120 contratos com reputação de 23 a 40;
+  - premium dava de 144% a 164% do valuation normal antes dos salários pela qualidade;
+  - com aumentos sem limite, os salários chegavam a 4,6 vezes em 48 meses e 19 de 30 equipes terminavam com prejuízo.
+- **Balanceamento** (`npm run balance -- servicos`):
+  - sozinha, 6 meses, gestão equilibrada (média dos locais): clínica R$ 1,13 mi, salão R$ 1,01 mi, escola e limpeza
+    R$ 1,06 mi, oficina R$ 926 mil e academia R$ 904 mil (por local, de R$ 618 mil a R$ 1,48 mi);
+  - econômica barata: 65% a 78%. Premium: 88% a 120%;
+  - poucos funcionários (60% da procura): 23% a 33%. Com 80%: aceitando os aumentos 53% a 60%, recusando 40% a 49%;
+    na conta certa e recusando, 85% a 93%; com 25% de folga (sem pedidos), 84% a 91%;
+  - 30 equipes, 6 sorteios: valuation mediana de R$ 1,07 mi a R$ 1,2 mi em 6 meses e nenhuma equipe com prejuízo de 3 a
+    48 meses. Pontos médios de 3 a 12 meses: oficina 77 a 87, clínica 72 a 80, salão 67 a 78, limpeza 69 a 77, escola
+    67 a 74 e academia 60 a 75. Em 24 e 48 meses a academia sobe (73 a 75) e a clínica cai (40 a 50);
+  - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 42, 35 e 27; médio 67, 64 e 63; difícil 76, 73 e 75.

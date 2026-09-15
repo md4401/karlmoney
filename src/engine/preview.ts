@@ -23,6 +23,7 @@ import { paceFor } from './pace'
 import { commodityPreview, type CommodityPreview } from './sectors/commodities'
 import { industryPreview, type IndustryPreview } from './sectors/industry'
 import { retailPreview, type RetailPreview } from './sectors/retail'
+import { servicesPreview, type ServicesPreview } from './sectors/services'
 import { platformFeeRate, returningCustomers } from './sectors/online'
 import {
   bribeHeat,
@@ -113,6 +114,8 @@ export interface MonthPreview {
   industry?: IndustryPreview
   /** Varejo: calendário, estoque que sobrou e quanto ele perde se continuar parado. */
   retail?: RetailPreview
+  /** Serviços: mensalistas, cancelamento e pedido de aumento. */
+  services?: ServicesPreview
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -278,5 +281,8 @@ export function previewMonth(
     commodity: commodities ? commodityPreview(team, decision, round, ctx) : undefined,
     industry: factory,
     retail: shop,
+    services: MODES[ctx.settings.mode].mechanics.services
+      ? servicesPreview(team, decision, round, priceRatio, mods)
+      : undefined,
   }
 }

@@ -105,6 +105,12 @@ const HEADER = [
   'Valor perdido no estoque parado',
   'Giro do estoque',
   'Dias de estoque',
+  'Mensalistas',
+  'Mensalistas que cancelaram',
+  'Novos mensalistas',
+  'Carga da equipe',
+  'Pedido de aumento',
+  'Salários pelos aumentos e pela qualidade',
 ]
 
 function cell(value: string | number): string {
@@ -221,6 +227,12 @@ export function buildCsv(state: GameState): string {
           r.retail?.writeDown ?? '',
           r.retail?.turnover ?? '',
           r.retail?.daysOfStock ?? '',
+          r.services?.members ?? '',
+          r.services?.cancelled ?? '',
+          r.services?.newMembers ?? '',
+          r.services?.load ?? '',
+          r.services?.raiseRequested ? (r.services.raiseAccepted ? 'aceito' : 'recusado') : '',
+          r.services?.extraSalaries ?? '',
         ]
           .map(cell)
           .join(';'),
