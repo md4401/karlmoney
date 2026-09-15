@@ -7,6 +7,7 @@ import {
   MIN_ROUNDS,
   MIN_TIMER_SECONDS,
 } from './config'
+import { MODE_IDS } from './modes'
 import { clamp } from './rules'
 import type { DilemmaChoice, EventChoice, GameSettings, GameState, RoundRecord } from './types'
 
@@ -19,7 +20,7 @@ function whole(value: unknown, min: number, max: number, fallback: number): numb
   return Number.isFinite(n) ? Math.round(clamp(n, min, max)) : fallback
 }
 
-/** Completa e corrige a configuração (partidas antigas não têm duração nem timer). */
+/** Completa e corrige a configuração (partidas antigas não têm duração, timer nem modo). */
 export function normalizeSettings(raw: Partial<GameSettings> | undefined): GameSettings {
   const s = { ...DEFAULT_SETTINGS, ...(raw ?? {}) }
   const timer = { ...DEFAULT_TIMER, ...(raw?.timer ?? {}) }
@@ -27,6 +28,7 @@ export function normalizeSettings(raw: Partial<GameSettings> | undefined): GameS
     ...s,
     rounds: whole(s.rounds, MIN_ROUNDS, MAX_ROUNDS, DEFAULT_ROUNDS),
     pace: s.pace !== false,
+    mode: MODE_IDS.includes(s.mode) ? s.mode : DEFAULT_SETTINGS.mode,
     timer: {
       enabled: timer.enabled === true,
       firstSeconds: whole(timer.firstSeconds, MIN_TIMER_SECONDS, MAX_TIMER_SECONDS, DEFAULT_TIMER.firstSeconds),

@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import type { ModeId } from '../engine/types'
 import type { GameStatus } from '../lib/api'
 import { pct, trend } from '../lib/format'
+import { ModeContext } from '../lib/modeContext'
 
 export function Shell({
   right,
@@ -11,6 +13,7 @@ export function Shell({
   onHelp,
   tape,
   timer,
+  mode = 'classico',
 }: {
   right?: ReactNode
   children: ReactNode
@@ -22,35 +25,39 @@ export function Shell({
   tape?: ReactNode
   /** Timer do mês, preso ao topo junto com a barra. */
   timer?: ReactNode
+  /** Modo de jogo da partida: cores e nomes da bolsa. */
+  mode?: ModeId
 }) {
   return (
-    <div className="app">
-      <div className="top-sticky">
-      <header className="topbar">
-        <Link to="/" className="brand">
-          KARL<span>MONEY</span>
-        </Link>
-        <div className="topbar-right">
-          {right}
-          {onHelp ? (
-            <button type="button" className="help-link" title="Como jogar" aria-label="Como jogar" onClick={onHelp}>
-              ?
-            </button>
-          ) : (
-            !hideHelp && (
-              // Abre em outra aba para não tirar ninguém da partida.
-              <a href="/manual" target="_blank" rel="noreferrer" className="help-link" title="Manual do jogo">
-                ?
-              </a>
-            )
-          )}
+    <ModeContext.Provider value={mode}>
+      <div className="app" data-mode={mode}>
+        <div className="top-sticky">
+          <header className="topbar">
+            <Link to="/" className="brand">
+              KARL<span>MONEY</span>
+            </Link>
+            <div className="topbar-right">
+              {right}
+              {onHelp ? (
+                <button type="button" className="help-link" title="Como jogar" aria-label="Como jogar" onClick={onHelp}>
+                  ?
+                </button>
+              ) : (
+                !hideHelp && (
+                  // Abre em outra aba para não tirar ninguém da partida.
+                  <a href="/manual" target="_blank" rel="noreferrer" className="help-link" title="Manual do jogo">
+                    ?
+                  </a>
+                )
+              )}
+            </div>
+          </header>
+          {timer}
         </div>
-      </header>
-      {timer}
+        {tape}
+        <main className={wide ? 'container wide' : 'container'}>{children}</main>
       </div>
-      {tape}
-      <main className={wide ? 'container wide' : 'container'}>{children}</main>
-    </div>
+    </ModeContext.Provider>
   )
 }
 

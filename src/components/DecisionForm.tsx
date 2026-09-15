@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   AFFINITY,
   BUSINESSES,
-  BUSINESS_IDS,
   INSURANCE_COVERAGE,
   LOCATIONS,
   PRICE_RATIO_MAX,
@@ -11,8 +10,9 @@ import {
   QUALITY_IDS,
   START_CASH,
 } from '../engine/config'
-import { DILEMMAS, dilemmaNumbers } from '../engine/dilemmas'
+import { dilemmaDef, dilemmaNumbers } from '../engine/dilemmas'
 import type { MonthContext } from '../engine/game'
+import { modeConfig } from '../engine/modes'
 import { previewMonth } from '../engine/preview'
 import { allowedLocations, defaultDecision, lastFinancingRound, spaceCost } from '../engine/rules'
 import type { Decision, MonthResult, TeamState } from '../engine/types'
@@ -62,7 +62,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
   const preview = useMemo(() => previewMonth(team, draft, round, ctx), [team, draft, round, ctx])
   const decision = preview.decision
   const biz = BUSINESSES[decision.business]
-  const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? DILEMMAS[ctx.dilemma] : null
+  const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
   const numbers = dilemmaNumbers(biz, team?.valuation ?? START_CASH)
 
   useEffect(() => {
@@ -147,7 +147,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
       {!team && (
         <Panel title="Tipo de negócio">
           <div className="cards">
-            {BUSINESS_IDS.map((id) => {
+            {modeConfig(ctx.settings.mode).businesses.map((id) => {
               const b = BUSINESSES[id]
               return (
                 <button

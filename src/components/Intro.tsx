@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { MAX_DEVICES, MAX_TEAMS, MIN_TEAMS, SCORE_WEIGHTS, START_CASH } from '../engine/config'
+import { BUSINESSES, MAX_DEVICES, MAX_TEAMS, MIN_TEAMS, SCORE_WEIGHTS, START_CASH } from '../engine/config'
+import { MODES, MODE_IDS, type ModeConfig } from '../engine/modes'
+import type { ModeId } from '../engine/types'
 import { money } from '../lib/format'
 import { IPO_PRICE, SHARES } from '../lib/market'
 import { storage } from '../lib/storage'
@@ -200,26 +202,59 @@ function MockSegmented({ options, active }: { options: string[]; active: number 
   )
 }
 
+/** Passo com as regras especiais do modo de jogo. */
+function modeStep(m: ModeConfig): IntroStep {
+  return {
+    title: `Modo ${m.label}`,
+    text: (
+      <>
+        <p>{m.tagline}</p>
+        <ul className="intro-list">
+          {m.rules.map((rule) => (
+            <li key={rule}>{rule}</li>
+          ))}
+        </ul>
+        <p className="muted">Ensina: {m.teaches}</p>
+      </>
+    ),
+    visual: (
+      <div className="mock-mode">
+        <span className="mode-icon big">{m.icon}</span>
+        <div className="chips">
+          {m.businesses.map((b) => (
+            <span key={b} className="chip">
+              {BUSINESSES[b].label}
+            </span>
+          ))}
+        </div>
+      </div>
+    ),
+  }
+}
+
 export function teamSteps({
   tv,
   dilemmas,
   luck,
   rounds,
   timer,
+  mode = 'classico',
 }: {
   tv?: boolean
   dilemmas: boolean
   luck: boolean
   rounds: number
   timer: boolean
+  mode?: ModeId
 }): IntroStep[] {
+  const m = MODES[mode]
   const steps: IntroStep[] = [
     {
       title: 'Bem-vindos ao KarlMoney',
       text: (
         <>
           <p>
-            Cada equipe abre uma empresa com <strong>{money(START_CASH)}</strong> e vira uma ação na Bolsa KarlMoney.
+            Cada equipe abre uma empresa com <strong>{money(START_CASH)}</strong> e vira uma ação na {m.exchange.name}.
           </p>
           <p>
             São <strong>{rounds} meses</strong>. Em cada mês as equipes decidem, o organizador fecha o mês e sai o ranking.
@@ -301,7 +336,7 @@ export function teamSteps({
           {timer && (
             <p>
               Fiquem de olho no <strong>timer</strong> no topo da tela: quando ele zera, as decisões travam. Quem não enviou
-              repete a decisão anterior (no mês 1, entra com uma cafeteria padrão).
+              repete a decisão anterior (no mês 1, entra com a empresa padrão).
             </p>
           )}
         </>
@@ -333,8 +368,8 @@ export function teamSteps({
           </p>
           <p>
             Os <strong>pontos</strong> somam {pct(SCORE_WEIGHTS.valuation)} valuation, {pct(SCORE_WEIGHTS.cash)} caixa
-            líquido e {pct(SCORE_WEIGHTS.reputation)} reputação. Atender todos os clientes sobe a reputação; deixar cliente
-            sem atendimento derruba.
+            líquido e {pct(SCORE_WEIGHTS.reputation)} {m.reputationLabel.toLowerCase()}. {m.reputationLabel} sobe quando a
+            equipe atende todos os clientes e cai quando deixa cliente sem atendimento.
           </p>
         </>
       ),
@@ -349,7 +384,9 @@ export function teamSteps({
             <MockQuote ticker="CAFE3" name="Café do Zé" value={9.85} change="▼ 3,1%" series={[5, 8.2, 10.16, 9.85]} />
           </div>
           <div className="market-card mock-index">
-            <span className="panel-title">Índice KarlMoney · IKM</span>
+            <span className="panel-title">
+              {m.exchange.index} · {m.exchange.indexShort}
+            </span>
             <span className="index-line">
               <span className="index-value">2.225</span>
               <span className="mono up small-text">▲ 2,4%</span>
@@ -359,6 +396,8 @@ export function teamSteps({
       ),
     },
   ]
+
+  if (m.rules.length) steps.splice(1, 0, modeStep(m))
 
   if (tv) {
     steps.push({
@@ -477,8 +516,9 @@ export function hostSteps(rounds: number): IntroStep[] {
       text: (
         <>
           <p>
-            Escolha a <strong>duração</strong>: rápida (3 meses), média (6), longa (12) ou personalizada. Ela só muda antes
-            do mês 1. Se quiser, ligue o <strong>timer</strong> de cada mês.
+            Escolha o <strong>modo de jogo</strong> ({MODE_IDS.map((id) => MODES[id].label).join(', ')}) e a{' '}
+            <strong>duração</strong>: rápida (3 meses), média (6), longa (12) ou personalizada. Os dois só mudam antes do
+            mês 1. Se quiser, ligue o <strong>timer</strong> de cada mês.
           </p>
           <p>
             <strong>Automático</strong> sorteia o evento e o dilema de cada mês; <strong>Manual</strong> deixa você escolher
@@ -488,6 +528,10 @@ export function hostSteps(rounds: number): IntroStep[] {
       ),
       visual: (
         <>
+          <div className="field">
+            <span className="field-label">Modo de jogo</span>
+            <MockSegmented options={MODE_IDS.map((id) => `${MODES[id].icon} ${MODES[id].label}`)} active={0} />
+          </div>
           <div className="field">
             <span className="field-label">Duração da partida</span>
             <MockSegmented options={['Rápido', 'Médio', 'Longo', 'Outro']} active={1} />
@@ -542,7 +586,7 @@ export function hostSteps(rounds: number): IntroStep[] {
         <>
           <p>
             <strong>Fechar mês</strong> calcula o resultado e publica cotações e ranking, mesmo antes de o tempo acabar. Quem
-            não enviou repete a decisão anterior (no mês 1, entra com uma cafeteria padrão).
+            não enviou repete a decisão anterior (no mês 1, entra com a empresa padrão).
           </p>
           <p>
             Fechou por engano? <strong>Reabrir mês</strong> desfaz o fechamento.

@@ -1,6 +1,7 @@
 import { int, money, money2 } from '../lib/format'
 import type { BusinessConfig } from './config'
-import type { DilemmaChoice, DilemmaId, DilemmaOutcome } from './types'
+import { MODES } from './modes'
+import type { DilemmaChoice, DilemmaId, DilemmaOutcome, ModeId } from './types'
 
 export const PEDIDO = { share: 0.25, priceMult: 0.8, penaltyMult: 0.3, failReputation: -5 }
 export const INFLUENCER = { fee: 4000, chance: 0.6, boost: 1.3 }
@@ -117,22 +118,28 @@ export const DILEMMAS: Record<DilemmaId, DilemmaDef> = {
 
 export const DILEMMA_IDS = Object.keys(DILEMMAS) as DilemmaId[]
 
-export function dilemmaLabel(choice: DilemmaChoice | undefined): string {
-  return choice && choice !== 'none' ? DILEMMAS[choice].label : 'Sem dilema'
+/** Dilema com os textos do modo de jogo. */
+export function dilemmaDef(id: DilemmaId, mode: ModeId = 'classico'): DilemmaDef {
+  return { ...DILEMMAS[id], ...MODES[mode].dilemmaText?.[id] }
 }
 
-/** Sorteia um dilema que ainda não apareceu na partida e que vale para o mês. */
+export function dilemmaLabel(choice: DilemmaChoice | undefined, mode: ModeId = 'classico'): string {
+  return choice && choice !== 'none' ? dilemmaDef(choice, mode).label : 'Sem dilema'
+}
+
 export function dilemmaAllowed(id: DilemmaId, round: number, rounds: number): boolean {
   return !(DILEMMAS[id].notInLastMonth && round >= rounds)
 }
 
+/** Sorteia um dilema do modo que ainda não apareceu na partida e que vale para o mês. */
 export function drawDilemma(
   random: () => number,
   used: Record<string, DilemmaChoice>,
   round: number,
   rounds: number,
+  mode: ModeId = 'classico',
 ): DilemmaChoice {
-  const eligible = DILEMMA_IDS.filter((id) => dilemmaAllowed(id, round, rounds))
+  const eligible = MODES[mode].dilemmas.filter((id) => dilemmaAllowed(id, round, rounds))
   const fresh = eligible.filter((id) => !Object.values(used).includes(id))
   const pool = fresh.length ? fresh : eligible
   return pool[Math.floor(random() * pool.length)]
@@ -146,11 +153,12 @@ export interface DilemmaInfo {
   strike: boolean
   fundAvailable: boolean
   unitLabel: string
+  mode?: ModeId
 }
 
 export function describeDilemma(id: DilemmaId, info: DilemmaInfo): DilemmaOutcome {
   const { accepted, numbers: n } = info
-  const base = { id, label: DILEMMAS[id].label, accepted }
+  const base = { id, label: dilemmaDef(id, info.mode).label, accepted }
   if (id === 'aumento') {
     return {
       ...base,

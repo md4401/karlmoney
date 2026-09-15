@@ -24,12 +24,13 @@ export async function openRound(
 ) {
   const s = game.state
   const auto = s.settings.eventMode === 'auto'
-  const event: EventChoice = auto || choice.event === 'random' ? drawEvent(random, s.events, next) : choice.event
+  const mode = s.settings.mode
+  const event: EventChoice = auto || choice.event === 'random' ? drawEvent(random, s.events, next, mode) : choice.event
   const dilemmaAllowed = s.settings.dilemmas && next >= FIRST_DILEMMA_ROUND
   const dilemma: DilemmaChoice = !dilemmaAllowed
     ? 'none'
     : auto || choice.dilemma === 'random'
-      ? drawDilemma(random, s.dilemmas, next, s.settings.rounds)
+      ? drawDilemma(random, s.dilemmas, next, s.settings.rounds, mode)
       : choice.dilemma
   const state: GameState = {
     ...s,

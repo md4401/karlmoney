@@ -1,11 +1,12 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { FIRST_DILEMMA_ROUND, GAME_MODES, INTENSITY, MAX_ROUNDS, MIN_ROUNDS } from '../engine/config'
-import { DILEMMAS, DILEMMA_IDS, dilemmaAllowed } from '../engine/dilemmas'
+import { BUSINESSES, DURATION_PRESETS, FIRST_DILEMMA_ROUND, INTENSITY, MAX_ROUNDS, MIN_ROUNDS } from '../engine/config'
+import { dilemmaAllowed, dilemmaDef } from '../engine/dilemmas'
 import { clamp } from '../engine/rules'
-import { EVENTS, EVENT_IDS, activeEvents } from '../engine/events'
+import { EVENTS, activeEvents } from '../engine/events'
+import { MODES, MODE_IDS, modeConfig } from '../engine/modes'
 import { describePace, paceFor, paceSummary } from '../engine/pace'
-import type { GameSettings, GameState, Intensity } from '../engine/types'
+import type { GameSettings, GameState, Intensity, ModeId } from '../engine/types'
 import type { TeamRow } from '../lib/api'
 import type { DilemmaOption, EventOption } from '../lib/hostActions'
 import { TickerTag } from './Market'
@@ -72,8 +73,8 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
       {!hideDilemma && dilemma && dilemma !== 'none' && (
         <div className="news dilemma">
           <div className="news-kicker">Dilema do mês · cada equipe decide</div>
-          <div className="news-title">{DILEMMAS[dilemma].label}</div>
-          <div className="small-text">{DILEMMAS[dilemma].summary}</div>
+          <div className="news-title">{dilemmaDef(dilemma, state.settings.mode).label}</div>
+          <div className="small-text">{dilemmaDef(dilemma, state.settings.mode).summary}</div>
         </div>
       )}
     </section>
@@ -99,7 +100,7 @@ function EventPicker({
       <select value={value} onChange={(e) => onChange(e.target.value as EventOption)}>
         <option value="random">Sortear evento</option>
         <option value="none">Sem evento novo</option>
-        {EVENT_IDS.map((id) => {
+        {modeConfig(state.settings.mode).events.map((id) => {
           const active = running.some((a) => a.id === id)
           return (
             <option key={id} value={id} disabled={active}>
@@ -127,17 +128,18 @@ function DilemmaPicker({
   state: GameState
   round: number
 }) {
+  const mode = state.settings.mode
   const used = Object.values(state.dilemmas)
-  const selected = value !== 'random' && value !== 'none' ? DILEMMAS[value] : null
+  const selected = value !== 'random' && value !== 'none' ? dilemmaDef(value, mode) : null
   return (
     <label className="field">
       <span className="field-label">Dilema do mês {round}</span>
       <select value={value} onChange={(e) => onChange(e.target.value as DilemmaOption)}>
         <option value="random">Sortear dilema</option>
         <option value="none">Sem dilema</option>
-        {DILEMMA_IDS.map((id) => (
+        {modeConfig(mode).dilemmas.map((id) => (
           <option key={id} value={id} disabled={!dilemmaAllowed(id, round, state.settings.rounds)}>
-            {DILEMMAS[id].label}
+            {dilemmaDef(id, mode).label}
             {used.includes(id) ? ' (já usado)' : ''}
           </option>
         ))}
@@ -232,7 +234,53 @@ function CommitNumber({
   )
 }
 
-type ModeId = (typeof GAME_MODES)[number]['id'] | 'custom'
+/** Modo de jogo: cada um tem negócios, eventos e regras próprios. */
+function ModeSettings({
+  mode,
+  onChange,
+  disabled,
+}: {
+  mode: ModeId
+  onChange: (mode: ModeId) => void
+  disabled?: boolean
+}) {
+  return (
+    <div className="field mode-field">
+      <span className="field-label">Modo de jogo</span>
+      <div className="cards">
+        {MODE_IDS.map((id) => {
+          const m = MODES[id]
+          return (
+            <button
+              type="button"
+              key={id}
+              className={`card-option mode-option ${mode === id ? 'active' : ''}`}
+              disabled={disabled}
+              onClick={() => mode !== id && onChange(id)}
+            >
+              <strong>
+                <span className="mode-icon" aria-hidden>
+                  {m.icon}
+                </span>{' '}
+                {m.label}
+              </strong>
+              <span className="small-text">{m.tagline}</span>
+              <span className="hint">{m.businesses.map((b) => BUSINESSES[b].label).join(' · ')}</span>
+              {m.rules.map((rule) => (
+                <span key={rule} className="hint">
+                  • {rule}
+                </span>
+              ))}
+            </button>
+          )
+        })}
+      </div>
+      <span className="hint">Todas as equipes jogam no mesmo modo. Só dá para mudar antes do mês 1.</span>
+    </div>
+  )
+}
+
+type DurationId = (typeof DURATION_PRESETS)[number]['id'] | 'custom'
 
 /** Duração da partida: rápido, médio, longo ou personalizado. */
 function RoundsSettings({
@@ -244,27 +292,30 @@ function RoundsSettings({
   onChange: (rounds: number) => void
   disabled?: boolean
 }) {
-  const preset = GAME_MODES.find((m) => m.rounds === rounds)
+  const preset = DURATION_PRESETS.find((m) => m.rounds === rounds)
   const [custom, setCustom] = useState(!preset)
-  const mode: ModeId = custom || !preset ? 'custom' : preset.id
+  const duration: DurationId = custom || !preset ? 'custom' : preset.id
   return (
     <div className="stack-sm">
-      <Segmented<ModeId>
+      <Segmented<DurationId>
         label="Duração da partida"
-        value={mode}
-        options={[...GAME_MODES.map((m): [ModeId, string] => [m.id, `${m.label} (${m.rounds})`]), ['custom', 'Outro']]}
+        value={duration}
+        options={[
+          ...DURATION_PRESETS.map((m): [DurationId, string] => [m.id, `${m.label} (${m.rounds})`]),
+          ['custom', 'Outro'],
+        ]}
         onChange={(v) => {
           if (v === 'custom') {
             setCustom(true)
             return
           }
           setCustom(false)
-          onChange(GAME_MODES.find((m) => m.id === v)!.rounds)
+          onChange(DURATION_PRESETS.find((m) => m.id === v)!.rounds)
         }}
         disabled={disabled}
-        hint={mode === 'custom' ? undefined : `${rounds} meses. Só dá para mudar antes do mês 1.`}
+        hint={duration === 'custom' ? undefined : `${rounds} meses. Só dá para mudar antes do mês 1.`}
       />
-      {mode === 'custom' && (
+      {duration === 'custom' && (
         <CommitNumber
           label="Quantos meses"
           value={rounds}
@@ -288,13 +339,24 @@ export function EventSettings({
   settings: GameSettings
   onChange: (settings: GameSettings) => void
   disabled?: boolean
-  /** A duração só muda antes de abrir o mês 1. */
+  /** Modo e duração só mudam antes de abrir o mês 1. */
   allowRounds?: boolean
 }) {
   const set = (patch: Partial<GameSettings>) => onChange({ ...settings, ...patch })
   const setTimer = (patch: Partial<GameSettings['timer']>) => set({ timer: { ...settings.timer, ...patch } })
+  const mode = modeConfig(settings.mode)
   return (
     <div className="fields">
+      {allowRounds ? (
+        <ModeSettings mode={settings.mode} onChange={(id) => set({ mode: id })} disabled={disabled} />
+      ) : (
+        <div className="field">
+          <span className="field-label">Modo de jogo</span>
+          <span className="mono">
+            {mode.icon} {mode.label}
+          </span>
+        </div>
+      )}
       {allowRounds ? (
         <RoundsSettings rounds={settings.rounds} onChange={(rounds) => set({ rounds })} disabled={disabled} />
       ) : (

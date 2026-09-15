@@ -1,6 +1,7 @@
 import { int, money } from '../lib/format'
 import { INSURANCE_COVERAGE } from './config'
-import type { LuckId, LuckOutcome, Quality } from './types'
+import { MODES } from './modes'
+import type { LuckId, LuckOutcome, ModeId, Quality } from './types'
 
 export const LUCK: Record<LuckId, { label: string; good: boolean; description: string }> = {
   viral: {
@@ -59,6 +60,11 @@ export const LUCK: Record<LuckId, { label: string; good: boolean; description: s
 
 export const LUCK_IDS = Object.keys(LUCK) as LuckId[]
 
+/** Imprevisto com o nome e a explicação do modo de jogo. */
+export function luckInfo(id: LuckId, mode: ModeId = 'classico'): { label: string; good: boolean; description: string } {
+  return { ...LUCK[id], ...MODES[mode].luckText?.[id] }
+}
+
 export const VIRAL_BOOST = 0.4
 
 const cap = (p: number) => Math.min(0.6, Math.max(0, p))
@@ -104,13 +110,18 @@ export function rollLuckPhase1(
   return { viral: good === 'viral', sick: bad === 'doente' }
 }
 
-export function phase1Outcomes(luck: LuckPhase1, k: number): LuckOutcome[] {
+export function phase1Outcomes(luck: LuckPhase1, k: number, mode: ModeId = 'classico'): LuckOutcome[] {
   const outcomes: LuckOutcome[] = []
   if (luck.viral) {
-    outcomes.push({ id: 'viral', label: LUCK.viral.label, good: true, detail: `Procura +${Math.round(VIRAL_BOOST * k * 100)}% no mês` })
+    outcomes.push({
+      id: 'viral',
+      label: luckInfo('viral', mode).label,
+      good: true,
+      detail: `Procura +${Math.round(VIRAL_BOOST * k * 100)}% no mês`,
+    })
   }
   if (luck.sick) {
-    outcomes.push({ id: 'doente', label: LUCK.doente.label, good: false, detail: 'Um funcionário a menos no mês' })
+    outcomes.push({ id: 'doente', label: luckInfo('doente', mode).label, good: false, detail: 'Um funcionário a menos no mês' })
   }
   return outcomes
 }
@@ -159,11 +170,13 @@ export function rollLuckPhase2(
   skipGood: boolean,
   skipBad: boolean,
   pace: LuckPace = NORMAL_LUCK_PACE,
+  mode: ModeId = 'classico',
 ): LuckEffects {
   const fx: LuckEffects = { ...NO_LUCK_EFFECTS, outcomes: [] }
   const premium = ctx.quality === 'premium'
   const economy = ctx.quality === 'economica'
-  const push = (id: LuckId, detail: string) => fx.outcomes.push({ id, label: LUCK[id].label, good: LUCK[id].good, detail })
+  const push = (id: LuckId, detail: string) =>
+    fx.outcomes.push({ id, label: luckInfo(id, mode).label, good: LUCK[id].good, detail })
 
   if (!skipGood) {
     const spare = ctx.capacity - ctx.served >= 0.1 * ctx.capacity

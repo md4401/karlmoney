@@ -1,5 +1,6 @@
 import { INTENSITY } from './config'
-import type { BusinessId, EventChoice, EventId, Intensity, LocationId, Quality } from './types'
+import { MODES } from './modes'
+import type { BusinessId, EventChoice, EventId, Intensity, LocationId, ModeId, Quality } from './types'
 
 export interface GameEvent {
   id: EventId
@@ -222,13 +223,18 @@ export function activeEvents(events: Record<string, EventChoice>, round: number)
 }
 
 /**
- * Sorteia o evento que começa no mês: não repete evento que já aconteceu na partida (enquanto houver
- * opções), não repete um evento ativo e não empilha dois eventos longos.
+ * Sorteia o evento do modo que começa no mês: não repete evento que já aconteceu na partida (enquanto
+ * houver opções), não repete um evento ativo e não empilha dois eventos longos.
  */
-export function drawEvent(random: () => number, events: Record<string, EventChoice>, round: number): EventChoice {
+export function drawEvent(
+  random: () => number,
+  events: Record<string, EventChoice>,
+  round: number,
+  mode: ModeId = 'classico',
+): EventChoice {
   const running = activeEvents(events, round).filter((a) => a.start < round)
   const longRunning = running.some((a) => a.event.duration > 1)
-  const allowed = EVENT_IDS.filter(
+  const allowed = MODES[mode].events.filter(
     (id) => !running.some((a) => a.id === id) && !(longRunning && EVENTS[id].duration > 1),
   )
   const used = new Set(Object.values(events))

@@ -48,6 +48,9 @@ export type LuckId =
   | 'demissao'
   | 'multa'
 
+/** Modo de jogo: muda os negócios, os locais, os eventos e algumas regras. */
+export type ModeId = 'classico'
+
 export interface TimerSettings {
   enabled: boolean
   /** Tempo do mês 1 (as equipes escolhem o negócio), em segundos. */
@@ -68,6 +71,8 @@ export interface GameSettings {
   timer: TimerSettings
   /** Ritmo pela duração: partidas rápidas mais fáceis, reta final das longas mais difícil. */
   pace: boolean
+  /** Modo de jogo. Só muda antes do mês 1. */
+  mode: ModeId
 }
 
 export interface Decision {

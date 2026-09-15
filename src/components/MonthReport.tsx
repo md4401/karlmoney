@@ -3,6 +3,7 @@ import { BUSINESSES, LOCATIONS, QUALITY } from '../engine/config'
 import { EVENTS, eventLabel } from '../engine/events'
 import type { MonthResult, RankingRow, RoundRecord } from '../engine/types'
 import { int, money, money2, pct, points, share, signedInt, signedMoney, trend } from '../lib/format'
+import { useMode } from '../lib/modeContext'
 import { Line, type Tone } from './ui'
 
 type Row = [label: string, value: string, tone?: Tone]
@@ -23,6 +24,7 @@ function Section({ title, rows }: { title: string; rows: (Row | false)[] }) {
 }
 
 export function MonthReport({ result, row }: { result: MonthResult; row?: RankingRow }) {
+  const { reputationLabel } = useMode()
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -107,7 +109,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
         title="Indicadores"
         rows={[
           [
-            'Reputação',
+            reputationLabel,
             `${result.reputation} (${signedInt(result.reputationDelta)})`,
             result.reputationDelta > 0 ? 'up' : result.reputationDelta < 0 ? 'down' : undefined,
           ],
@@ -161,6 +163,7 @@ export function ReportBrowser({ history, defaultRound }: { history: RoundRecord[
 }
 
 export function HistoryTable({ history, teamId }: { history: RoundRecord[]; teamId: string }) {
+  const { reputationLabel } = useMode()
   const rows = history.filter((h) => h.results[teamId])
   if (!rows.length) return null
   return (
@@ -172,7 +175,7 @@ export function HistoryTable({ history, teamId }: { history: RoundRecord[]; team
             <th>Receita</th>
             <th>Lucro</th>
             <th>Caixa</th>
-            <th>Reputação</th>
+            <th>{reputationLabel}</th>
             <th>Valuation</th>
             <th>Pontos</th>
             <th>Posição</th>

@@ -12,7 +12,8 @@ import { CopyRow, Notice, Panel, Shell, StatusPill } from '../components/ui'
 import { MAX_DEVICES } from '../engine/config'
 import { eventLabel } from '../engine/events'
 import { monthContext } from '../engine/game'
-import { defaultDecision, sanitizeDecision } from '../engine/rules'
+import { modeConfig } from '../engine/modes'
+import { defaultBusiness, defaultDecision, sanitizeDecision } from '../engine/rules'
 import type { Decision } from '../engine/types'
 import { api, type SubmitMeta } from '../lib/api'
 import { clock } from '../lib/format'
@@ -287,6 +288,8 @@ export default function Team() {
   }
 
   const rounds = game.state.settings.rounds
+  const mode = game.state.settings.mode
+  const modeInfo = modeConfig(mode)
   const market = buildMarket(game.state.history, Object.values(game.state.teams), teams)
   const tape = <GameTape market={market} teams={teams} highlight={session?.teamId} />
   const timerBar = <RoundClock view={timerView} />
@@ -298,6 +301,7 @@ export default function Team() {
         luck: game.state.settings.luck,
         rounds,
         timer: game.state.settings.timer.enabled,
+        mode,
       })}
       onClose={intro.close}
     />
@@ -322,7 +326,7 @@ export default function Team() {
 
   if (checkingInvite) {
     return (
-      <Shell right={header} tape={tape}>
+      <Shell right={header} tape={tape} mode={mode}>
         <p className="muted">Verificando o convite…</p>
       </Shell>
     )
@@ -330,7 +334,7 @@ export default function Team() {
 
   if (!session && invite) {
     return (
-      <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show}>
+      <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show} mode={mode}>
         {introEl}
         <InviteForm
           invite={invite}
@@ -351,7 +355,7 @@ export default function Team() {
   if (!session) {
     const canJoin = game.status === 'lobby' || (game.status === 'open' && game.round === 1)
     return (
-      <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show}>
+      <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show} mode={mode}>
         {introEl}
         {notice && <Notice kind="info">{notice}</Notice>}
         {canJoin ? (
@@ -380,7 +384,7 @@ export default function Team() {
 
   if (!device.nickname) {
     return (
-      <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show}>
+      <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show} mode={mode}>
         {introEl}
         <NicknamePrompt teamName={session.name} onSave={chooseNickname} />
       </Shell>
@@ -412,7 +416,7 @@ export default function Team() {
     const saved: SavedDecision | undefined =
       savedDecision && savedMeta
         ? {
-            decision: sanitizeDecision(savedDecision, myTeam, round, rounds),
+            decision: sanitizeDecision(savedDecision, myTeam, round, rounds, mode),
             by: savedMeta.by,
             device: savedMeta.device,
             at: savedMeta.at,
@@ -426,8 +430,9 @@ export default function Team() {
             myTeam,
             round,
             rounds,
+            mode,
           )
-        : defaultDecision())
+        : defaultDecision(defaultBusiness(mode)))
     return (
       <>
         <StockHeader
@@ -518,7 +523,7 @@ export default function Team() {
   }
 
   return (
-    <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show}>
+    <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show} mode={mode}>
       {introEl}
       {error && <Notice kind="error">Conexão instável: {error}</Notice>}
 
@@ -528,6 +533,13 @@ export default function Team() {
           <Panel title="Você está na partida">
             <div className="stack-sm">
               <p className="muted">Aguardando o organizador abrir o mês 1.</p>
+              <p>
+                Modo de jogo:{' '}
+                <strong>
+                  {modeInfo.icon} {modeInfo.label}
+                </strong>{' '}
+                · {modeInfo.tagline}
+              </p>
               <button type="button" className="btn block" onClick={intro.show}>
                 Como jogar
               </button>

@@ -14,7 +14,7 @@ import {
   FIRST_DILEMMA_ROUND,
   FOOD_PAIR_PENALTY,
   INSURANCE_COVERAGE,
-  GAME_MODES,
+  DURATION_PRESETS,
   INTENSITY,
   LOCATIONS,
   LOCATION_IDS,
@@ -42,6 +42,7 @@ import {
 import { DILEMMAS, DILEMMA_IDS } from '../engine/dilemmas'
 import { EVENTS, EVENT_IDS } from '../engine/events'
 import { LUCK, LUCK_IDS } from '../engine/luck'
+import { MODES, MODE_IDS } from '../engine/modes'
 import { insurancePremium } from '../engine/rules'
 import type { BusinessId, Intensity } from '../engine/types'
 import { int, money, money2 } from '../lib/format'
@@ -63,6 +64,7 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
 
 const TOC: [string, string][] = [
   ['visao', 'Visão geral'],
+  ['modos', 'Modos de jogo'],
   ['bolsa', 'Bolsa e cotações'],
   ['organizador', 'Organizador'],
   ['equipes', 'Equipes'],
@@ -122,7 +124,7 @@ export default function Manual() {
           <p>
             O KarlMoney é um simulador de negócios em equipes. Cada equipe abre uma empresa com{' '}
             <strong>{money(START_CASH)}</strong> e a administra pelos meses que o organizador escolher (1 rodada = 1 mês):{' '}
-            {GAME_MODES.map((m) => `${m.label.toLowerCase()} (${m.rounds})`).join(', ')} ou personalizado, de {MIN_ROUNDS}{' '}
+            {DURATION_PRESETS.map((m) => `${m.label.toLowerCase()} (${m.rounds})`).join(', ')} ou personalizado, de {MIN_ROUNDS}{' '}
             a {MAX_ROUNDS} meses.
             Em cada mês as equipes enviam as decisões ao mesmo tempo, o organizador fecha o mês e as cotações e o ranking são atualizados.
           </p>
@@ -147,6 +149,44 @@ export default function Manual() {
               opcional ajuda a manter o ritmo.
             </li>
           </ul>
+        </Section>
+
+        <Section id="modos" title="Modos de jogo">
+          <p>
+            Antes do mês 1, o organizador escolhe o modo de jogo, e todas as equipes jogam no mesmo modo. Cada modo tem
+            negócios, eventos e nomes próprios. As decisões, o cálculo do mês e a pontuação seguem este manual, com as
+            regras especiais de cada modo listadas abaixo.
+          </p>
+          {MODE_IDS.map((id) => {
+            const m = MODES[id]
+            return (
+              <div key={id}>
+                <h3>
+                  {m.icon} {m.label}
+                </h3>
+                <p>{m.tagline}</p>
+                <ul>
+                  <li>
+                    <strong>Negócios:</strong> {m.businesses.map((b) => BUSINESSES[b].label).join(', ')}.
+                  </li>
+                  <li>
+                    <strong>Bolsa:</strong> {m.exchange.name}, com o {m.exchange.index} ({m.exchange.indexShort}).
+                  </li>
+                  {m.reputationLabel !== 'Reputação' && (
+                    <li>
+                      <strong>Reputação</strong> se chama <strong>{m.reputationLabel.toLowerCase()}</strong>.
+                    </li>
+                  )}
+                  {m.rules.map((rule) => (
+                    <li key={rule}>{rule}</li>
+                  ))}
+                  <li>
+                    <strong>Ensina:</strong> {m.teaches}
+                  </li>
+                </ul>
+              </div>
+            )
+          })}
         </Section>
 
         <Section id="bolsa" title="Bolsa: termos, cotação e índice">
@@ -195,7 +235,7 @@ export default function Manual() {
                   <td className="left">Quanto o valuation (e a cotação) subiu ou caiu em relação ao mês anterior.</td>
                 </tr>
                 <tr>
-                  <td className="left">Índice KarlMoney (IKM)</td>
+                  <td className="left">Índice (IKM no Clássico)</td>
                   <td className="left">
                     Média do valuation das empresas ÷ {money(START_CASH)} × {int(INDEX_BASE)}. Começa em{' '}
                     {int(INDEX_BASE)} pontos.
@@ -293,7 +333,7 @@ export default function Manual() {
             <li>
               Toque em <strong>Fechar mês</strong> quando quiser, mesmo antes de o tempo acabar. Quem não enviou repete
               a decisão anterior, sem empréstimo, investidor, troca de local ou dilema. No mês 1, quem não enviou entra
-              com uma cafeteria padrão.
+              com a empresa padrão do modo (no Clássico, uma cafeteria).
             </li>
             <li>
               As cotações, o índice, as maiores altas e baixas e o ranking aparecem para todos. Em{' '}

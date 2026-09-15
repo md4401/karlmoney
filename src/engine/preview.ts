@@ -67,7 +67,7 @@ export function previewMonth(
   ctx: MonthContext,
 ): MonthPreview {
   const rounds = ctx.settings.rounds
-  const decision = sanitizeDecision(raw, team, round, rounds)
+  const decision = sanitizeDecision(raw, team, round, rounds, ctx.settings.mode)
   const biz = BUSINESSES[decision.business]
   const loc = LOCATIONS[decision.location]
   const mods = modifiersFor(

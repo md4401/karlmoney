@@ -11,6 +11,7 @@ import {
   type Market,
   type Quote,
 } from '../lib/market'
+import { useMode } from '../lib/modeContext'
 import { Delta } from './ui'
 
 type Tone = 'up' | 'down' | 'flat'
@@ -110,11 +111,12 @@ export function MarketTape({
   highlight?: string
   className?: string
 }) {
+  const { exchange } = useMode()
   if (!list.length) return null
   const items = (copy: number) => [
     index && (
       <span key={`${copy}-ikm`} className="tape-item index">
-        <b>IKM</b> {int(index.value)} <Delta value={index.changePct} />
+        <b>{exchange.indexShort}</b> {int(index.value)} <Delta value={index.changePct} />
       </span>
     ),
     ...list.map((q) => (
@@ -177,8 +179,9 @@ function MoverList({ title, rows, market, empty }: { title: string; rows: Rankin
   )
 }
 
-/** Índice KarlMoney e as maiores altas e baixas do mês. */
+/** Índice do modo de jogo e as maiores altas e baixas do mês. */
 export function MarketSummary({ market, round, big }: { market: Market; round: number; big?: boolean }) {
+  const { exchange } = useMode()
   const record = market.history.find((h) => h.round === round)
   if (!record) return null
   const series = indexSeries(market.history, round)
@@ -186,7 +189,9 @@ export function MarketSummary({ market, round, big }: { market: Market; round: n
   return (
     <div className={`market-summary ${big ? 'big' : ''}`}>
       <div className="panel market-card">
-        <h3 className="panel-title">Índice KarlMoney · IKM</h3>
+        <h3 className="panel-title">
+          {exchange.index} · {exchange.indexShort}
+        </h3>
         <div className="index-line">
           <span className="index-value">{int(series[series.length - 1])}</span>
           <Delta value={lastChangePct(series)} />
@@ -220,6 +225,7 @@ export function StockHeader({
   total?: number
   upTo?: number
 }) {
+  const { reputationLabel } = useMode()
   const series = priceSeries(market.history, teamId, upTo)
   const listed = series.length > 1
   return (
@@ -264,7 +270,7 @@ export function StockHeader({
             <div className="stat-value">{moneyCompact(row.cash)}</div>
           </div>
           <div>
-            <div className="stat-label">Reputação</div>
+            <div className="stat-label">{reputationLabel}</div>
             <div className="stat-value">{row.reputation}</div>
           </div>
         </div>

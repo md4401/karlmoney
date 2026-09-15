@@ -11,7 +11,8 @@ export const MIN_ROUNDS = 2
 export const MAX_ROUNDS = 48
 export const DEFAULT_ROUNDS = 6
 
-export const GAME_MODES = [
+/** Durações prontas (o organizador também pode digitar outra). */
+export const DURATION_PRESETS = [
   { id: 'rapido', label: 'Rápido', rounds: 3 },
   { id: 'medio', label: 'Médio', rounds: 6 },
   { id: 'longo', label: 'Longo', rounds: 12 },
@@ -64,6 +65,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   rounds: DEFAULT_ROUNDS,
   timer: DEFAULT_TIMER,
   pace: true,
+  mode: 'classico',
 }
 
 export const INTENSITY: Record<Intensity, { label: string; factor: number }> = {

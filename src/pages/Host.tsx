@@ -8,9 +8,10 @@ import { ReportBrowser } from '../components/MonthReport'
 import { Podium, RankingTable } from '../components/RankingTable'
 import { HostTimerControls, RoundClock } from '../components/Timer'
 import { CopyRow, Notice, Panel, Shell, StatusPill } from '../components/ui'
-import { MAX_TEAMS, MIN_TEAMS } from '../engine/config'
+import { BUSINESSES, MAX_TEAMS, MIN_TEAMS } from '../engine/config'
 import { eventLabel } from '../engine/events'
 import { timerSecondsFor } from '../engine/game'
+import { defaultBusiness } from '../engine/rules'
 import type { GameSettings } from '../engine/types'
 import { api, type TeamRow, type TimerAction } from '../lib/api'
 import {
@@ -103,6 +104,8 @@ export default function Host() {
   const hostToken = token
   const round = g.round
   const rounds = g.state.settings.rounds
+  const mode = g.state.settings.mode
+  const starter = BUSINESSES[defaultBusiness(mode)].label.toLowerCase()
   const record = g.state.history.find((h) => h.round === round)
   const previous = g.state.history.filter((h) => h.round < round).at(-1)
   const submitted = teams.filter((t) => t.submitted_round === round).length
@@ -133,7 +136,7 @@ export default function Host() {
 
   function close() {
     const consequence =
-      round === 1 ? 'Elas entram com uma cafeteria padrão.' : 'Elas vão repetir a decisão do mês anterior.'
+      round === 1 ? `Elas entram com a empresa padrão (${starter}).` : 'Elas vão repetir a decisão do mês anterior.'
     if (
       missing > 0 &&
       !window.confirm(
@@ -203,6 +206,7 @@ export default function Host() {
   return (
     <Shell
       wide
+      mode={mode}
       onHelp={intro.show}
       tape={<GameTape market={market} teams={teams} />}
       timer={<RoundClock view={timerView} />}
@@ -316,7 +320,7 @@ export default function Host() {
               {missing > 0 && (
                 <p className="hint">
                   {round === 1
-                    ? 'Quem não enviar entra com uma cafeteria padrão.'
+                    ? `Quem não enviar entra com a empresa padrão (${starter}).`
                     : 'Quem não enviar repete a decisão do mês anterior.'}
                 </p>
               )}

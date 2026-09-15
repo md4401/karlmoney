@@ -1,8 +1,8 @@
 import {
+  AFFINITY,
   BUSINESSES,
   INSURANCE_MIN,
   INSURANCE_RATE,
-  LOCATIONS,
   LOCATION_IDS,
   MAX_BANK_DEBT,
   MAX_INVESTOR_STAKE,
@@ -16,7 +16,8 @@ import {
   type BusinessConfig,
   type LocationConfig,
 } from './config'
-import type { BusinessId, Decision, LocationId, TeamState } from './types'
+import { MODES } from './modes'
+import type { BusinessId, Decision, LocationId, ModeId, TeamState } from './types'
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -27,9 +28,15 @@ function finite(value: unknown, fallback: number): number {
   return Number.isFinite(n) ? n : fallback
 }
 
+/** Locais onde o negócio pode abrir: os que têm afinidade com ele, na ordem de LOCATION_IDS. */
 export function allowedLocations(business: BusinessId): LocationId[] {
-  const online = BUSINESSES[business].online
-  return LOCATION_IDS.filter((id) => LOCATIONS[id].online === online)
+  const affinity = AFFINITY[business]
+  return LOCATION_IDS.filter((id) => affinity[id] !== undefined)
+}
+
+/** Negócio de quem não envia as decisões no mês 1. */
+export function defaultBusiness(mode: ModeId = 'classico'): BusinessId {
+  return MODES[mode].businesses[0]
 }
 
 export function spaceCost(biz: BusinessConfig, loc: LocationConfig): number {
@@ -111,9 +118,11 @@ export function sanitizeDecision(
   team: TeamState | null,
   round: number,
   rounds: number,
+  mode: ModeId = 'classico',
 ): Decision {
+  const options = MODES[mode].businesses
   const business: BusinessId =
-    team?.business ?? (raw.business && raw.business in BUSINESSES ? raw.business : 'cafeteria')
+    team?.business ?? (raw.business && options.includes(raw.business) ? raw.business : options[0])
   const biz = BUSINESSES[business]
   const allowed = allowedLocations(business)
   const fallbackLocation = team?.location ?? allowed[0]

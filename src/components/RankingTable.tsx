@@ -2,6 +2,7 @@ import { BUSINESSES, LOCATIONS } from '../engine/config'
 import type { RankingRow } from '../engine/types'
 import { money2, moneyCompact, points, share, signedMoney } from '../lib/format'
 import { priceSeries, sharePrice, type Market } from '../lib/market'
+import { useMode } from '../lib/modeContext'
 import { Sparkline, TickerTag } from './Market'
 import { Delta, RepBar } from './ui'
 
@@ -40,6 +41,7 @@ export function RankingTable({
   /** Mês do ranking (o gráfico vai até ele). */
   round?: number
 }) {
+  const { reputationLabel } = useMode()
   if (!rows.length) return <p className="muted">Sem resultados ainda.</p>
   return (
     <div className="table-wrap">
@@ -54,7 +56,7 @@ export function RankingTable({
             <th>Valuation</th>
             <th>Lucro no mês</th>
             <th>Caixa</th>
-            <th>Reputação</th>
+            <th>{reputationLabel}</th>
           </tr>
         </thead>
         <tbody>

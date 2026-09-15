@@ -49,6 +49,7 @@ import {
 import { seededRandom } from './rng'
 import {
   clamp,
+  defaultBusiness,
   defaultDecision,
   insurancePremium,
   monthsUntilEnd,
@@ -168,8 +169,8 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
   // No mês 1 não há decisão anterior: a equipe entra com a empresa padrão.
   const repeated: Partial<Decision> = prev
     ? { ...prev.lastDecision, location: prev.location, loan: 0, investment: 0, dilemma: 'decline' }
-    : defaultDecision()
-  const decision = sanitizeDecision(raw ?? repeated, prev, round, state.settings.rounds)
+    : defaultDecision(defaultBusiness(state.settings.mode))
+  const decision = sanitizeDecision(raw ?? repeated, prev, round, state.settings.rounds, state.settings.mode)
   const biz = BUSINESSES[decision.business]
   const loc = LOCATIONS[decision.location]
   const mods = modifiersFor(
@@ -316,6 +317,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
         p.luck.viral,
         p.luck.sick,
         pace,
+        state.settings.mode,
       )
     : NO_LUCK_EFFECTS
   goods -= luck.goodsDiscount
@@ -472,7 +474,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
     valuationChangePct: start.valuation > 0 ? ((valuation - start.valuation) / start.valuation) * 100 : 0,
     teamShare: 1 - investorStake,
     activeEvents: month.active.map((a) => a.id),
-    luck: [...phase1Outcomes(p.luck, k), ...luck.outcomes],
+    luck: [...phase1Outcomes(p.luck, k, state.settings.mode), ...luck.outcomes],
     dilemma: month.dilemma
       ? describeDilemma(month.dilemma, {
           accepted: p.accepted,
@@ -482,6 +484,7 @@ function settle(p: Prepared, rawDemand: number, month: Month): { team: TeamState
           strike,
           fundAvailable,
           unitLabel: biz.unitLabel,
+          mode: state.settings.mode,
         })
       : null,
   }
