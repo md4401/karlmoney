@@ -6,6 +6,7 @@ import { GameTape, MarketSummary, TickerTag } from '../components/Market'
 import { Podium, RankingTable } from '../components/RankingTable'
 import { RoundClock, enableSound, useTimerAlerts } from '../components/Timer'
 import { Panel, StatusPill } from '../components/ui'
+import { monthTag } from '../engine/calendar'
 import { lastRecord } from '../engine/game'
 import { modeConfig } from '../engine/modes'
 import { buildMarket } from '../lib/market'
@@ -66,6 +67,7 @@ export default function Tv() {
               {round > 0 && (
                 <span className="tv-round mono">
                   MÊS {round}/{game.state.settings.rounds}
+                  {monthTag(game.state.settings, round)}
                 </span>
               )}
               <StatusPill status={game.status} />

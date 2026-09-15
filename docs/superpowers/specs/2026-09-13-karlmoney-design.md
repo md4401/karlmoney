@@ -926,3 +926,56 @@ anteriores mudou: 48 partidas gravadas antes e depois (bots e decisões sorteada
   - desconto por volume de 15%: valuation +13% a +18%; de 30%: −3% a −22%. Compra grande: −2% a −21% (bebidas e
     alimentos perdem a matéria-prima guardada). Produzir o dobro dá prejuízo;
   - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 47, 42 e 28; médio 51, 47 e 51; difícil 63, 69 e 72.
+
+### 14.5 Varejo
+- **Calendário (vale para os próximos modos com datas):** `settings.startMonth` (1 a 12) é o mês do calendário do
+  mês 1. O organizador escolhe em "Mês de início" (padrão: o mês atual, gravado ao trocar de modo ou ao abrir o mês
+  1). As telas mostram "Mês 3 · novembro" e "MÊS 3/6 · NOV"; as notícias do mês trazem as datas e a procura de cada
+  negócio neste mês e no seguinte. Partidas sem o campo começam em janeiro.
+- **Negócios:** supermercado, farmácia, loja de roupas, papelaria e material de construção.
+  - Locais próprios, sem penalidade entre negócios diferentes: rua comercial, shopping center, bairro residencial,
+    avenida com estacionamento e perto das escolas.
+  - Bolsa do Varejo, Índice do Varejo (IVJ).
+- **Datas:** cada negócio tem a procura dos 12 meses do ano (Natal, Dia das Mães, volta às aulas, Black Friday, inverno,
+  chuvas). Roupas vão de ×0,8 a ×1,5 e papelaria de ×0,85 a ×1,7; supermercado, farmácia e material mudam menos.
+- **Decisões:** as de sempre, com a compra de estoque chamada de compra de mercadoria, mais a liquidação (0 a 50%).
+- **Estoque em lotes** (`stockLots`, do mais antigo para o mais novo, com o custo e os meses na loja):
+  - a loja vende no máximo parte da compra do mês (supermercado 90%, farmácia 80%, papelaria 75%, material 70% e
+    roupas 65%): prateleira vazia não vende;
+  - o que sobrou do mês passado vende primeiro, mas na metade desse ritmo;
+  - do que continua parado no fim do mês, uma parte se perde (roupas 20%, supermercado 10%, papelaria 5%, farmácia
+    4% e material 1%), além da perda normal do estoque;
+  - a mercadoria sai do caixa na compra e vira despesa quando é vendida ou se perde. O estoque entra no valuation pelo
+    custo.
+- **Liquidação:** desconto só nas vendas do que sobrou do mês passado. Cada ponto de liquidação soma um ponto no ritmo
+  dele (com 50%, vende no ritmo normal), e o preço médio da loja cai conforme a parte dela em liquidação.
+- **Qualidade:** entre marcas, o custo muda 85% do que muda nos outros modos (econômica ×0,75, premium ×1,43).
+- **Relatório:** giro no mês (custo do vendido ÷ estoque médio) e dias de estoque (estoque no fim × 30 ÷ vendido).
+  Com a gestão equilibrada, o giro fica perto de 6 no supermercado, 3 na farmácia, 2 na papelaria e no material e 1,6
+  nas roupas; os dias de estoque, de 7 a 25.
+- **Telas:** seletor "Mês de início"; painéis "Calendário e estoque" e "Liquidação do estoque parado"; seção
+  "Estoque" no relatório; colunas novas na planilha.
+- **Eventos:** 16 novos (atacarejo abriu, surto de gripe, onda de calor, chuvas fortes, crédito para reformas, frete
+  mais caro, governo distribui material escolar, moda viral, genéricos mais baratos, dinheiro extra na praça,
+  desemprego, assaltos na rua comercial, shopping em reforma, app de compras, Procon e importados baratos) e 6 do
+  Clássico. Dilemas sem a promoção, que virou decisão.
+- **Bots:** médio e difícil compram pela procura com o calendário e pelo ritmo do que sobrou, e liquidam quando sobra
+  mais do que o mês deve vender. O fácil erra menos a compra que nos outros modos e não vende abaixo de 90% da
+  referência.
+- **Primeiras versões descartadas no balanceamento:**
+  - compra e venda no mesmo mês, sem limite: o giro dava 24 e o estoque durava 1 dia;
+  - promoção em todas as vendas: 10% de promoção levava o valuation do supermercado a 6% do normal;
+  - material de construção com prejuízo em todos os locais; qualidade com o custo dos outros modos (econômica
+    dominava no supermercado) e com só 40% dele (premium dava de 193% a 289%).
+- **Balanceamento** (loja sozinha, gestão equilibrada, média dos meses de início janeiro, abril, julho e outubro, 6
+  meses; `npm run balance -- varejo <mês>` para um mês de início):
+  - valuation média: farmácia R$ 687 mil, supermercado R$ 646 mil, material R$ 618 mil, papelaria R$ 546 mil e
+    roupas R$ 523 mil (por local, de R$ 227 mil a R$ 1,04 mi);
+  - comprar sem olhar o calendário: 43% a 75% do normal. Econômica barata: 63% a 93%. Premium: 91% a 151%
+    (vale mais em roupas, papelaria e farmácia);
+  - liquidar 20% todo mês: 71% a 87%. Um erro de compra no mês 1 (2,5 vezes): 52% a 87%, e liquidar depois não
+    recupera (42% a 83%): a liquidação é o último recurso, e o que ensina é comprar certo;
+  - comprar o dobro todo mês leva a dívidas grandes (é o erro mais caro do modo);
+  - 30 equipes, 6 sorteios, pontos médios (começo em outubro e abril; 3 a 24 meses): supermercado 62 a 64, farmácia
+    58 a 70, roupas 53 a 70, papelaria 55 a 72 e material 48 a 70;
+  - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 48, 33 e 21; médio 51, 41 e 38; difícil 61, 62 e 58.

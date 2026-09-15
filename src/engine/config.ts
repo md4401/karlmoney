@@ -214,6 +214,34 @@ export const INDUSTRY = {
   bigBuyers: 2,
 }
 
+/** Varejo: estoque que sobrou e liquidação. */
+export const RETAIL = {
+  /** Liquidação de até 50%, só no estoque que sobrou do mês passado. */
+  maxPromo: 0.5,
+  /** O estoque que sobrou vende na metade do ritmo; cada ponto de liquidação soma um ponto (50% = ritmo normal). */
+  leftoverPace: 0.5,
+  /** Diferença de custo entre as qualidades: 85% da dos outros modos (entre marcas, o custo muda menos). */
+  qualityCost: 0.85,
+  /** Dias de estoque mostrados quando o estoque não vende nada. */
+  maxDays: 999,
+}
+
+/** Varejo: o que muda a procura em cada mês do ano (janeiro = 1). */
+export const RETAIL_DATES: Record<number, string> = {
+  1: 'Férias e compras escolares',
+  2: 'Volta às aulas e Carnaval',
+  3: 'Mês de contas: IPVA e IPTU',
+  4: 'Páscoa',
+  5: 'Dia das Mães',
+  6: 'Dia dos Namorados e começo do inverno',
+  7: 'Férias e volta às aulas do 2º semestre',
+  8: 'Dia dos Pais e inverno',
+  9: 'Mês sem datas fortes',
+  10: 'Dia das Crianças',
+  11: 'Black Friday',
+  12: 'Natal e 13º salário',
+}
+
 export const FIRST_DILEMMA_ROUND = 2
 /** Reformas somadas aumentam a procura em no máximo 25%. */
 export const MAX_BONUS_ATTRACTION = 1.25
@@ -329,6 +357,11 @@ export interface BusinessConfig {
   machineOutput?: number
   machinePrice?: number
   startMachines?: number
+  /** Varejo: procura de cada mês do ano (janeiro a dezembro; 1 = normal) e parte do estoque parado que se perde por mês. */
+  season?: number[]
+  agingLoss?: number
+  /** Varejo: parte da mercadoria disponível que dá para vender no mês (prateleira vazia não vende). */
+  sellThrough?: number
 }
 
 const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
@@ -1222,6 +1255,131 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     machinePrice: 12_000,
     startMachines: 2,
   },
+  supermercado: {
+    id: 'supermercado',
+    label: 'Supermercado',
+    unitLabel: 'cestas',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 120,
+    baseDemand: 700,
+    unitCost: 84,
+    hasStock: true,
+    stockLoss: 0.06,
+    salary: 2300,
+    capacityPerEmployee: 220,
+    maxEmployees: 30,
+    setupCost: 30_000,
+    space: { kind: 'rent', mult: 1.5 },
+    relocationFee: 10_000,
+    revenueMultiple: 0.05,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.04,
+    season: [0.95, 0.92, 1, 1.06, 1, 1, 1, 1, 0.97, 1, 1.06, 1.3],
+    agingLoss: 0.1,
+    sellThrough: 0.9,
+  },
+  farmacia: {
+    id: 'farmacia',
+    label: 'Farmácia',
+    unitLabel: 'itens',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 38,
+    baseDemand: 1500,
+    unitCost: 23,
+    hasStock: true,
+    stockLoss: 0.01,
+    salary: 2800,
+    capacityPerEmployee: 700,
+    maxEmployees: 30,
+    setupCost: 25_000,
+    space: { kind: 'rent', mult: 1 },
+    relocationFee: 8000,
+    revenueMultiple: 0.08,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.03,
+    season: [0.95, 0.95, 1, 1, 1.1, 1.2, 1.25, 1.15, 1, 0.95, 0.95, 1],
+    agingLoss: 0.04,
+    sellThrough: 0.8,
+  },
+  loja_roupas: {
+    id: 'loja_roupas',
+    label: 'Loja de roupas',
+    unitLabel: 'peças',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 90,
+    baseDemand: 450,
+    unitCost: 42,
+    hasStock: true,
+    stockLoss: 0.01,
+    salary: 2500,
+    capacityPerEmployee: 160,
+    maxEmployees: 30,
+    setupCost: 15_000,
+    space: { kind: 'rent', mult: 1 },
+    relocationFee: 6000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.08,
+    season: [0.8, 0.8, 0.9, 0.95, 1.25, 1.1, 0.95, 1.1, 0.9, 1, 1.2, 1.5],
+    agingLoss: 0.2,
+    sellThrough: 0.65,
+  },
+  papelaria: {
+    id: 'papelaria',
+    label: 'Papelaria',
+    unitLabel: 'itens',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 24,
+    baseDemand: 1400,
+    unitCost: 11.5,
+    hasStock: true,
+    stockLoss: 0.005,
+    salary: 2100,
+    capacityPerEmployee: 500,
+    maxEmployees: 30,
+    setupCost: 10_000,
+    space: { kind: 'rent', mult: 0.7 },
+    relocationFee: 5000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.05,
+    season: [1.4, 1.7, 1.1, 0.9, 0.85, 0.85, 1.2, 1, 0.9, 0.95, 0.9, 0.9],
+    agingLoss: 0.05,
+    sellThrough: 0.75,
+  },
+  material_construcao: {
+    id: 'material_construcao',
+    label: 'Material de construção',
+    unitLabel: 'itens',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 60,
+    baseDemand: 950,
+    unitCost: 38,
+    hasStock: true,
+    stockLoss: 0.003,
+    salary: 2700,
+    capacityPerEmployee: 500,
+    maxEmployees: 30,
+    setupCost: 15_000,
+    space: { kind: 'rent', mult: 1.3 },
+    relocationFee: 12_000,
+    revenueMultiple: 0.06,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.05,
+    season: [0.85, 0.9, 1, 1.05, 1.1, 1.15, 1.15, 1.15, 1.1, 1, 0.95, 0.8],
+    agingLoss: 0.01,
+    sellThrough: 0.7,
+  },
 }
 
 export interface LocationConfig {
@@ -1505,6 +1663,66 @@ export const LOCATIONS: Record<LocationId, LocationConfig> = {
     inputCost: 0.92,
     noCrossPenalty: true,
   },
+  rua_comercial: {
+    id: 'rua_comercial',
+    label: 'Rua comercial',
+    online: false,
+    movement: 1.3,
+    rent: 5000,
+    priceSensitivity: 1.3,
+    qualitySensitivity: 0.9,
+    loyalty: 0.8,
+    volatility: 0.05,
+    noCrossPenalty: true,
+  },
+  shopping_center: {
+    id: 'shopping_center',
+    label: 'Shopping center',
+    online: false,
+    movement: 1.2,
+    rent: 9000,
+    priceSensitivity: 0.8,
+    qualitySensitivity: 1.3,
+    loyalty: 1,
+    volatility: 0.04,
+    noCrossPenalty: true,
+  },
+  bairro_residencial: {
+    id: 'bairro_residencial',
+    label: 'Bairro residencial',
+    online: false,
+    movement: 0.75,
+    rent: 2200,
+    priceSensitivity: 1,
+    qualitySensitivity: 1,
+    loyalty: 1.5,
+    volatility: 0.03,
+    noCrossPenalty: true,
+  },
+  avenida: {
+    id: 'avenida',
+    label: 'Avenida com estacionamento',
+    online: false,
+    movement: 1,
+    rent: 4500,
+    priceSensitivity: 1.2,
+    qualitySensitivity: 0.9,
+    loyalty: 1.1,
+    volatility: 0.04,
+    noCrossPenalty: true,
+  },
+  perto_escolas: {
+    id: 'perto_escolas',
+    label: 'Perto das escolas',
+    online: false,
+    movement: 0.9,
+    rent: 3000,
+    priceSensitivity: 1.5,
+    qualitySensitivity: 0.8,
+    loyalty: 1.2,
+    volatility: 0.05,
+    noCrossPenalty: true,
+  },
 }
 
 export const LOCATION_IDS: LocationId[] = [
@@ -1530,6 +1748,11 @@ export const LOCATION_IDS: LocationId[] = [
   'perto_capital',
   'interior_incentivo',
   'perto_porto',
+  'rua_comercial',
+  'shopping_center',
+  'bairro_residencial',
+  'avenida',
+  'perto_escolas',
 ]
 
 export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> = {
@@ -1570,4 +1793,9 @@ export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> =
   fabrica_moveis: { polo_industrial: 1, perto_capital: 1, interior_incentivo: 1.2, perto_porto: 0.8 },
   fabrica_bebidas: { polo_industrial: 1, perto_capital: 1.1, interior_incentivo: 0.9, perto_porto: 1 },
   fabrica_alimentos: { polo_industrial: 1.1, perto_capital: 1.05, interior_incentivo: 1, perto_porto: 0.9 },
+  supermercado: { rua_comercial: 0.9, bairro_residencial: 1.3, avenida: 1.2 },
+  farmacia: { rua_comercial: 1.05, shopping_center: 0.9, bairro_residencial: 1.1, avenida: 0.9, perto_escolas: 0.8 },
+  loja_roupas: { rua_comercial: 1, shopping_center: 1.35, bairro_residencial: 0.7, avenida: 0.8 },
+  papelaria: { rua_comercial: 1, shopping_center: 0.8, bairro_residencial: 0.9, perto_escolas: 1.4 },
+  material_construcao: { rua_comercial: 0.7, bairro_residencial: 1, avenida: 1.35 },
 }

@@ -9,8 +9,10 @@ import {
   PRICE_RATIO_MIN,
   QUALITY,
   QUALITY_IDS,
+  RETAIL,
   START_CASH,
 } from '../engine/config'
+import { MONTH_NAMES, monthLabel } from '../engine/calendar'
 import { dilemmaDef, dilemmaNumbers } from '../engine/dilemmas'
 import type { MonthContext } from '../engine/game'
 import { modeConfig } from '../engine/modes'
@@ -28,6 +30,7 @@ import type { Decision, MonthResult, TeamState } from '../engine/types'
 import { clock, int, money, money2, share, signedMoney } from '../lib/format'
 import { CommodityPanels } from './modes/CommodityPanels'
 import { IndustryPanels } from './modes/IndustryPanels'
+import { RetailPanels } from './modes/RetailPanels'
 import { Line, Notice, NumberField, Panel, Segmented } from './ui'
 
 export interface SavedDecision {
@@ -43,6 +46,21 @@ function level(value: number, low: number, high: number): string {
 
 const percent = (fraction: number) => `${String(Math.round(fraction * 1000) / 10).replace('.', ',')}%`
 const decimal = (value: number) => String(Math.round(value * 100) / 100).replace('.', ',')
+
+/** Varejo: vendas previstas; a liquidação dá desconto no que sobrou do mês passado, que vende primeiro. */
+const retailSales = (units: number, leftover: number, price: number, promo: number, taxRate: number) =>
+  Math.round((units - Math.min(units, leftover) * promo) * price * (1 - taxRate))
+
+/** Varejo: os dois meses de maior procura do negócio. */
+const bestMonths = (season: number[] | undefined) =>
+  season
+    ? season
+        .map((value, i) => ({ value, i }))
+        .sort((a, b) => b.value - a.value)
+        .slice(0, 2)
+        .map(({ i }) => MONTH_NAMES[i])
+        .join(' e ')
+    : '—'
 
 const sameTime = (a: string | null | undefined, b: string | null | undefined) =>
   Boolean(a && b && Date.parse(a) === Date.parse(b))
@@ -92,6 +110,7 @@ export function DecisionForm({
   const online = mode.mechanics.adAuction === true
   const commodity = mode.mechanics.commodities === true
   const industry = mode.mechanics.industry === true
+  const retailMode = mode.mechanics.retail === true
   const currentFront = team?.front ?? 'nenhuma'
   const rivals = others.filter((t) => t.location === decision.location).length
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
@@ -115,7 +134,25 @@ export function DecisionForm({
             decision.price *
             (1 - preview.taxRate),
         )
-      : 0
+      : preview.retail
+        ? // Varejo: a procura do mês passado corrigida pelo calendário (ou a procura base no mês 1), até o que dá
+          // para vender com o estoque do mês.
+          retailSales(
+            Math.min(
+              preview.retail.sellable,
+              lastResult?.retail
+                ? (lastResult.demand * preview.retail.season) / lastResult.retail.season
+                : biz.baseDemand *
+                    LOCATIONS[decision.location].movement *
+                    (AFFINITY[decision.business][decision.location] ?? 1) *
+                    preview.retail.season,
+            ),
+            preview.retail.leftoverSellable,
+            decision.price,
+            decision.promo,
+            preview.taxRate,
+          )
+        : 0
   const onlineHint = online
     ? [
         customers > 0
@@ -181,7 +218,7 @@ export function DecisionForm({
   return (
     <div className="stack">
       <div className="decision-head">
-        <span>Decisões · mês {round}</span>
+        <span>Decisões · {monthLabel(ctx.settings, round, 'mês')}</span>
         <span className="hint">{saved ? '✓ enviadas' : 'ainda não enviadas'}</span>
       </div>
       {incoming && (
@@ -314,6 +351,16 @@ export function DecisionForm({
                         </b>
                       </>
                     )}
+                    {retailMode && (
+                      <>
+                        <span>Margem da mercadoria</span>
+                        <b>{percent(1 - b.unitCost / b.refPrice)}</b>
+                        <span>Estoque parado perde</span>
+                        <b>{percent(b.agingLoss ?? 0)} ao mês</b>
+                        <span>Melhores meses</span>
+                        <b>{bestMonths(b.season)}</b>
+                      </>
+                    )}
                   </span>
                 </button>
               )
@@ -440,9 +487,12 @@ export function DecisionForm({
             value={decision.quality}
             options={QUALITY_IDS.map((q) => [q, QUALITY[q].label])}
             onChange={(quality) => update({ quality })}
-            hint={`Custo ×${String(QUALITY[decision.quality].costMult).replace('.', ',')} · capacidade de atendimento ×${String(
-              QUALITY[decision.quality].capacityMult,
-            ).replace('.', ',')}`}
+            hint={`Custo ×${decimal(
+              // Varejo: entre marcas, a diferença de custo é menor.
+              retailMode
+                ? 1 + (QUALITY[decision.quality].costMult - 1) * RETAIL.qualityCost
+                : QUALITY[decision.quality].costMult,
+            )} · capacidade de atendimento ×${decimal(QUALITY[decision.quality].capacityMult)}`}
           />
           <NumberField
             label="Funcionários"
@@ -458,7 +508,9 @@ export function DecisionForm({
               label={
                 industry
                   ? 'Comprar matéria-prima (unidades)'
-                  : mode.mechanics.spoilage
+                  : retailMode
+                    ? `Comprar mercadoria (${biz.unitLabel})`
+                    : mode.mechanics.spoilage
                     ? 'Comprar comida (porções)'
                     : 'Comprar estoque (unidades)'
               }
@@ -470,6 +522,12 @@ export function DecisionForm({
                   ? `Em estoque: ${int(preview.industry.rawStock)} · ${money2(preview.industry.rawPrice)} cada${
                       preview.industry.bulkDiscount > 0 ? ` (${percent(preview.industry.bulkDiscount)} de desconto)` : ''
                     } · cada unidade produzida gasta 1`
+                  : preview.retail
+                  ? `Sobrou: ${int(preview.retail.stockUnits)} (vende primeiro) · a loja vende até ${percent(
+                      preview.retail.sellThrough,
+                    )} do que tem: até ${int(preview.retail.sellable)} ${biz.unitLabel} · ${money2(
+                      preview.retail.unitCost,
+                    )} cada`
                   : mode.mechanics.spoilage
                   ? `Estraga no fim do mês: compre perto da procura · ${money2(
                       biz.unitCost * QUALITY[decision.quality].costMult,
@@ -502,6 +560,10 @@ export function DecisionForm({
 
       {industry && (
         <IndustryPanels draft={draft} decision={decision} preview={preview} lastResult={lastResult} update={update} />
+      )}
+
+      {retailMode && (
+        <RetailPanels draft={draft} decision={decision} preview={preview} lastResult={lastResult} update={update} />
       )}
 
       {online && (
@@ -727,7 +789,9 @@ export function DecisionForm({
                     ? 'Matéria-prima e energia'
                     : mode.mechanics.spoilage
                       ? 'Compra de comida'
-                      : 'Compra de estoque'
+                      : retailMode
+                        ? 'Compra de mercadoria'
+                        : 'Compra de estoque'
               }
               value={money(-preview.goods)}
             />
@@ -758,10 +822,14 @@ export function DecisionForm({
             value={money(preview.cashAfterSpend)}
             tone={preview.cashAfterSpend < 0 ? 'down' : undefined}
           />
-          {(preview.commodity || preview.industry) && (
+          {(preview.commodity || preview.industry || preview.retail) && (
             <Line
               label={
-                preview.commodity ? 'Vendas previstas pela cotação de hoje' : 'Vendas previstas (se os pedidos se repetirem)'
+                preview.commodity
+                  ? 'Vendas previstas pela cotação de hoje'
+                  : preview.retail
+                    ? 'Vendas previstas (procura do mês passado com o calendário)'
+                    : 'Vendas previstas (se os pedidos se repetirem)'
               }
               value={signedMoney(expectedSales)}
               tone="up"

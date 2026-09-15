@@ -446,7 +446,15 @@ async function modeGame(mode: ModeId) {
     joined.push({ team_id: t.team_id, token: t.token, business })
   }
   let game = await load(code)
-  await updateSettings(game, host, { ...game.state.settings, mode, rounds: 3, luck: true, dilemmas: true })
+  await updateSettings(game, host, {
+    ...game.state.settings,
+    mode,
+    rounds: 3,
+    luck: true,
+    dilemmas: true,
+    // Modos com datas: novembro, dezembro e janeiro.
+    ...(info.mechanics.calendar ? { startMonth: 11 } : {}),
+  })
   game = await load(code)
   check(game.state.settings.mode === mode, `modo salvo: ${info.label}`)
   const rand = seededRandom(code)
@@ -478,6 +486,8 @@ async function modeGame(mode: ModeId) {
           forward: i === 0 && round < 3 ? 5 : 0,
           // Indústria: metade das fábricas dá desconto por volume.
           volumeDiscount: i % 2 === 1 ? 0.15 : 0,
+          // Varejo: uma equipe em cada três faz promoção.
+          promo: i % 3 === 2 ? 0.2 : 0,
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
         })
       }),
@@ -525,6 +535,23 @@ async function modeGame(mode: ModeId) {
     check(
       Object.values(game.state.teams).every((t) => t.front === 'lavajato'),
       'fachada comprada no mês 2 continua no mês 3',
+    )
+  }
+  if (info.mechanics.retail) {
+    check(game.state.settings.startMonth === 11, 'mês de início salvo: novembro')
+    check(
+      results.every((r) => r.retail !== undefined && r.retail.month === ((10 + r.round - 1) % 12) + 1),
+      'calendário de novembro a janeiro nos resultados',
+    )
+    const stocked = Object.values(game.state.teams).filter((t) => t.stockUnits > 0)
+    check(
+      stocked.every((t) => (t.stockLots ?? []).reduce((sum, lot) => sum + lot.units, 0) === t.stockUnits),
+      `lotes do estoque batem com o estoque de ${stocked.length} equipes`,
+    )
+    const promos = results.filter((r) => r.decision.promo > 0)
+    check(
+      promos.length > 0 && promos.every((r) => r.retail?.promo === r.decision.promo),
+      `${promos.length} resultados com promoção`,
     )
   }
   if (info.mechanics.industry) {

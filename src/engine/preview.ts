@@ -22,6 +22,7 @@ import { MODES } from './modes'
 import { paceFor } from './pace'
 import { commodityPreview, type CommodityPreview } from './sectors/commodities'
 import { industryPreview, type IndustryPreview } from './sectors/industry'
+import { retailPreview, type RetailPreview } from './sectors/retail'
 import { platformFeeRate, returningCustomers } from './sectors/online'
 import {
   bribeHeat,
@@ -110,6 +111,8 @@ export interface MonthPreview {
   commodity?: CommodityPreview
   /** Indústria: máquinas, capacidade, matéria-prima e energia. */
   industry?: IndustryPreview
+  /** Varejo: calendário, estoque que sobrou e quanto ele perde se continuar parado. */
+  retail?: RetailPreview
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -151,11 +154,17 @@ export function previewMonth(
   const factory = MODES[ctx.settings.mode].mechanics.industry
     ? industryPreview(team, decision, mods, { raise: accepted('aumento'), green: accepted('sustentavel') })
     : undefined
+  // Varejo: a compra de mercadoria, com a diferença de custo entre as qualidades menor.
+  const shop = MODES[ctx.settings.mode].mechanics.retail
+    ? retailPreview(team, decision, round, ctx.settings, mods, accepted('sustentavel'))
+    : undefined
   const goods = commodities
     ? Math.round(decision.produce * biz.unitCost * costMult)
     : factory
       ? factory.rawPurchase + factory.energy
-      : biz.hasStock ? Math.round(decision.stock * biz.unitCost * costMult) : 0
+      : shop
+        ? shop.purchase
+        : biz.hasStock ? Math.round(decision.stock * biz.unitCost * costMult) : 0
   const interest = Math.round(bankDebt * bankRate + emergencyDebt * emergencyRate)
   const amortization = Math.round(bankDebt / monthsLeft) + Math.round(emergencyDebt / monthsLeft)
   const fee = relocationFee(team, decision.location)
@@ -268,5 +277,6 @@ export function previewMonth(
       : 0,
     commodity: commodities ? commodityPreview(team, decision, round, ctx) : undefined,
     industry: factory,
+    retail: shop,
   }
 }

@@ -29,6 +29,7 @@ export function normalizeSettings(raw: Partial<GameSettings> | undefined): GameS
     rounds: whole(s.rounds, MIN_ROUNDS, MAX_ROUNDS, DEFAULT_ROUNDS),
     pace: s.pace !== false,
     mode: MODE_IDS.includes(s.mode) ? s.mode : DEFAULT_SETTINGS.mode,
+    ...(s.startMonth === undefined ? {} : { startMonth: whole(s.startMonth, 1, 12, 1) }),
     timer: {
       enabled: timer.enabled === true,
       firstSeconds: whole(timer.firstSeconds, MIN_TIMER_SECONDS, MAX_TIMER_SECONDS, DEFAULT_TIMER.firstSeconds),

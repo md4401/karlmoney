@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BUSINESSES, CRIME, LOCATIONS, QUALITY } from '../engine/config'
+import { MONTH_NAMES } from '../engine/calendar'
 import { EVENTS, eventLabel } from '../engine/events'
 import type { MonthResult, RankingRow, RoundRecord } from '../engine/types'
 import { int, money, money2, pct, points, share, signedInt, signedMoney, trend } from '../lib/format'
@@ -40,6 +41,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const online = result.online
   const commodity = result.commodity
   const industry = result.industry
+  const retail = result.retail
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -64,7 +66,12 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           commodity === undefined && ['Preço', money2(d.price)],
           commodity === undefined && ['Qualidade', QUALITY[d.quality].label],
           [commodity ? 'Trabalhadores' : 'Funcionários', int(d.employees)],
-          biz.hasStock && commodity === undefined && [industry ? 'Matéria-prima comprada' : 'Estoque comprado', int(d.stock)],
+          biz.hasStock &&
+            commodity === undefined && [
+              industry ? 'Matéria-prima comprada' : retail ? 'Mercadoria comprada' : 'Estoque comprado',
+              int(d.stock),
+            ],
+          retail !== undefined && d.promo > 0 && ['Liquidação', `${Math.round(d.promo * 100)}%`],
           industry !== undefined && ['Máquinas', int(d.machines)],
           industry !== undefined && ['Produzir', int(d.produce)],
           industry !== undefined &&
@@ -174,6 +181,34 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           ]}
         />
       )}
+      {retail && (
+        <Section
+          title="Estoque"
+          rows={[
+            ['Calendário', `${MONTH_NAMES[retail.month - 1]} · procura ×${times(retail.season)}`],
+            ['Sobrou do mês passado', int(retail.startUnits)],
+            ['Comprado', `${int(retail.bought)} por ${money(retail.purchase)}`],
+            ['Dava para vender', `até ${int(retail.sellable)}`],
+            ['Vendido', `${int(retail.sold)} · custo ${money(retail.soldCost)}`, 'strong'],
+            retail.promo > 0 && [
+              'Liquidação',
+              `${int(retail.promoUnits)} com ${Math.round(retail.promo * 100)}% · desconto ${money(retail.promoCost)}`,
+            ],
+            retail.lostUnits > 0 && [
+              'Perdido (validade e quebra)',
+              `${int(retail.lostUnits)} · ${money(retail.lostCost)}`,
+            ],
+            (retail.oldUnits > 0 || retail.staleUnits > 0) && [
+              'Estoque parado',
+              `${int(retail.oldUnits)} continuam · ${int(retail.staleUnits)} perdidas (${money(retail.writeDown)})`,
+              retail.staleUnits > 0 ? 'down' : undefined,
+            ],
+            ['Estoque no fim do mês', `${int(retail.stockUnits)} · ${money(retail.stockValue)}`],
+            ['Giro no mês', `${times(retail.turnover)}×`, 'strong'],
+            ['Dias de estoque', int(retail.daysOfStock)],
+          ]}
+        />
+      )}
       <Section
         title="Eventos e imprevistos"
         rows={happenings.length ? happenings : [['Nada aconteceu', '—']]}
@@ -191,7 +226,9 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
               ? 'Custo do que foi vendido'
               : industry
                 ? 'Matéria-prima e energia usadas'
-                : biz.hasStock
+                : retail
+                  ? 'Custo do vendido, perdas e estoque parado'
+                  : biz.hasStock
                   ? 'Mercadoria'
                   : 'Custo variável',
             money(-result.goods),

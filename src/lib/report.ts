@@ -97,6 +97,14 @@ const HEADER = [
   'Custo por unidade produzida',
   'Desconto por volume (%)',
   'Pedidos grandes atendidos',
+  'Liquidação (%)',
+  'Vendido em liquidação',
+  'Procura do calendário',
+  'Custo do vendido',
+  'Estoque parado (unidades)',
+  'Valor perdido no estoque parado',
+  'Giro do estoque',
+  'Dias de estoque',
 ]
 
 function cell(value: string | number): string {
@@ -205,6 +213,14 @@ export function buildCsv(state: GameState): string {
           r.industry?.unitCost ?? '',
           r.industry ? r.industry.volumeDiscount * 100 : '',
           r.industry ? `${r.industry.bigServed}/${r.industry.bigDemand}` : '',
+          r.retail ? r.retail.promo * 100 : '',
+          r.retail?.promoUnits ?? '',
+          r.retail?.season ?? '',
+          r.retail?.soldCost ?? '',
+          r.retail?.oldUnits ?? '',
+          r.retail?.writeDown ?? '',
+          r.retail?.turnover ?? '',
+          r.retail?.daysOfStock ?? '',
         ]
           .map(cell)
           .join(';'),

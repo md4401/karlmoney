@@ -38,6 +38,8 @@ import {
   PACE,
   RAMP_MAX_MONTHS,
   REPUTATION_RULES,
+  RETAIL,
+  RETAIL_DATES,
   SAME_TYPE_GROWTH,
   SCORE_WEIGHTS,
   START_CASH,
@@ -45,6 +47,7 @@ import {
   TAX_RATE,
   TECH,
 } from '../engine/config'
+import { MONTH_NAMES } from '../engine/calendar'
 import { dilemmaDef } from '../engine/dilemmas'
 import { EVENTS } from '../engine/events'
 import { LUCK_IDS, luckInfo } from '../engine/luck'
@@ -94,6 +97,11 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   fabrica_moveis: ['Cada móvel vale muito, e o interior é bom lugar', 'Pouca produção por funcionário'],
   fabrica_bebidas: ['Uma máquina produz muito, e o verão ajuda', 'Máquina cara e estoque que perde 3% ao mês'],
   fabrica_alimentos: ['Pedidos estáveis o ano todo', 'Matéria-prima e produtos prontos que estragam'],
+  supermercado: ['Procura estável e Natal forte', 'Margem baixa e perecíveis que estragam'],
+  farmacia: ['Vende o ano todo, mais no inverno', 'Aluguel e salários pesam na margem'],
+  loja_roupas: ['Margem alta, Natal e Dia das Mães fortes', 'Coleção parada perde valor rápido'],
+  papelaria: ['Volta às aulas enche a loja', 'Meses fracos no meio do ano'],
+  material_construcao: ['Estoque quase não perde valor', 'Investimento alto e meses de chuva fracos'],
 }
 
 const BOT_DETAILS: Record<BotLevel, string> = {
@@ -102,7 +110,7 @@ const BOT_DETAILS: Record<BotLevel, string> = {
   medio:
     'Escolhe um bom local para o negócio que sorteou e se planeja pela procura do mês anterior (com 5% de folga e os eventos das notícias), com preço de referência e marketing fixo. Usa os apps de entrega e compra fachada no Crime; pega empréstimo para não fechar o mês no vermelho.',
   dificil:
-    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa, a hora de vender a produção e o desconto por volume que dá mais lucro.',
+    'Abre entre os negócios e locais mais lucrativos pelas tabelas, calcula a procura com o próprio motor do jogo (supondo a decisão padrão das outras empresas), ajusta preço e qualidade, escolhe os dilemas pelos números e usa bem as regras do modo: equipe para o produto, fachadas maiores, propina, seguranças, ataques, o gasto com anúncios que mais compensa, a hora de vender a produção, o desconto por volume que dá mais lucro e a liquidação que gira o estoque parado.',
 }
 
 const TOC: [string, string][] = [
@@ -195,6 +203,70 @@ ataque: ${money(CRIME.attackCost)}; contra cada rival do mesmo local, chance de 
         {MODES.crime.businesses.map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].heat ?? 0}`).join(' · ')}
         . Trocar de fachada vende a antiga pela metade do preço.
       </p>
+    </>
+  )
+}
+
+/** Números das regras especiais do modo Varejo. */
+function RetailNumbers() {
+  return (
+    <>
+      <div className="formula">
+        {`mês do calendário = mês de início + mês da partida − 1 (depois de dezembro volta para janeiro)
+procura = procura base × procura do calendário do negócio no mês × local × eventos × …
+vendas = menor valor entre procura, atendimento e o que dá para vender com o estoque
+  dá para vender = compra do mês × parte que vende (tabela) + o que sobrou × parte que vende × ritmo do que sobrou
+  ritmo do que sobrou = ${pct(RETAIL.leftoverPace)} + liquidação (no máximo 100%)
+estoque: o que sobrou do mês passado vende primeiro (do lote mais antigo para o mais novo)
+custo do vendido = custo dos lotes de onde saíram as vendas
+custo da mercadoria pela qualidade: econômica ×${num(1 + (QUALITY.economica.costMult - 1) * RETAIL.qualityCost)} · premium ×${num(
+          1 + (QUALITY.premium.costMult - 1) * RETAIL.qualityCost,
+        )}
+estoque parado = o que sobrou do mês passado e continua na loja no fim do mês: uma parte se perde (tabela)
+liquidação de 0 a ${pct(RETAIL.maxPromo)}: desconto nas vendas do estoque que sobrou do mês passado
+  preço médio = preço × (1 − liquidação × estoque que sobrou ÷ (estoque que sobrou + compra do mês))
+a mercadoria sai do caixa na compra e vira despesa quando é vendida, se perde ou fica parada
+giro no mês = custo do vendido ÷ estoque médio (começo e fim do mês, pelo custo)
+dias de estoque = estoque no fim do mês × 30 ÷ vendido no mês
+valuation: estoque pelo custo, já sem o que perdeu parado`}
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Negócio</th>
+              <th>Margem</th>
+              <th>Parado perde</th>
+              <th>Perda ao mês</th>
+              <th>Compra que vende no mês</th>
+              {MONTH_NAMES.map((name) => (
+                <th key={name}>{name.slice(0, 3)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {MODES.varejo.businesses.map((id) => {
+              const b = BUSINESSES[id]
+              return (
+                <tr key={id}>
+                  <td className="left">
+                    <strong>{b.label}</strong>
+                    <div className="sub">{b.unitLabel}</div>
+                  </td>
+                  <td>{pct(1 - b.unitCost / b.refPrice)}</td>
+                  <td>{pct(b.agingLoss ?? 0)}</td>
+                  <td>{num(b.stockLoss * 100)}%</td>
+                  <td>{pct(b.sellThrough ?? 1)}</td>
+                  {(b.season ?? []).map((value, i) => (
+                    <td key={i}>×{num(value)}</td>
+                  ))}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p>Datas: {MONTH_NAMES.map((name, i) => `${name}, ${RETAIL_DATES[i + 1]}`).join('; ')}.</p>
     </>
   )
 }
@@ -591,6 +663,7 @@ export default function Manual() {
                 {id === 'online' && <OnlineNumbers />}
                 {id === 'materia_prima' && <CommodityNumbers />}
                 {id === 'industria' && <IndustryNumbers />}
+                {id === 'varejo' && <RetailNumbers />}
               </div>
             )
           })}
@@ -918,6 +991,11 @@ export default function Manual() {
             <li>
               <strong>Indústria.</strong> Além de preço, qualidade e marketing, a fábrica decide quantas máquinas ter, quanta
               matéria-prima comprar (no lugar do estoque), quanto produzir e o desconto por volume para os pedidos grandes.
+            </li>
+            <li>
+              <strong>Varejo.</strong> Além das decisões de sempre, a loja escolhe a liquidação do estoque que sobrou do mês
+              passado (de 0 a {pct(RETAIL.maxPromo)}). A compra de estoque se chama compra de mercadoria, e o organizador
+              escolhe o mês de início da partida.
             </li>
           </ul>
 

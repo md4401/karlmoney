@@ -10,6 +10,7 @@ import { Podium, RankingTable } from '../components/RankingTable'
 import { HostTimerControls, RoundClock } from '../components/Timer'
 import { CopyRow, Notice, Panel, Shell, StatusPill } from '../components/ui'
 import { BUSINESSES, MAX_TEAMS, MIN_TEAMS } from '../engine/config'
+import { monthLabel, monthTag } from '../engine/calendar'
 import { eventLabel } from '../engine/events'
 import { timerSecondsFor } from '../engine/game'
 import { defaultBusiness } from '../engine/rules'
@@ -228,6 +229,7 @@ export default function Host() {
           {round > 0 && (
             <span>
               MÊS {round}/{rounds}
+              {monthTag(g.state.settings, round)}
             </span>
           )}
           <StatusPill status={g.status} />
@@ -462,7 +464,7 @@ export default function Host() {
               {[...g.state.history].reverse().map((h) => (
                 <div key={h.round} className="print-block">
                   <h4 className="subhead">
-                    Mês {h.round} · {eventLabel(h.event)}
+                    {monthLabel(g.state.settings, h.round)} · {eventLabel(h.event)}
                   </h4>
                   <RankingTable rows={h.ranking} market={market} round={h.round} />
                 </div>

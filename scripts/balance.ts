@@ -8,6 +8,7 @@ import { MODES, MODE_IDS } from '../src/engine/modes'
 import { seededRandom } from '../src/engine/rng'
 import { allowedLocations, defaultDecision, devEffortFor } from '../src/engine/rules'
 import { closeMonth } from '../src/engine/simulate'
+import { purchaseToSell } from '../src/engine/sectors/retail'
 import { runCommodityBalance } from './balanceCommodities'
 import type {
   BusinessId,
@@ -28,7 +29,13 @@ if (MODES[MODE].mechanics.commodities) {
   process.exit(0)
 }
 const BUSINESS_IDS = MODES[MODE].businesses
-const SETTINGS: GameSettings = { ...DEFAULT_SETTINGS, mode: MODE }
+/** Modos com datas: mês de início da partida (segundo argumento; padrão: janeiro). */
+const START_MONTH = Number(process.argv[3] ?? 1)
+const SETTINGS: GameSettings = {
+  ...DEFAULT_SETTINGS,
+  mode: MODE,
+  ...(MODES[MODE].mechanics.calendar ? { startMonth: START_MONTH } : {}),
+}
 /** Alimentação: as estratégias vendem pelos apps (há uma estratégia só no balcão). */
 const APPS = MODES[MODE].mechanics.deliveryApps === true
 /** Crime: as estratégias lavam todo o dinheiro sujo, compram um lava-jato no mês 2 e pagam R$ 2.000 de seguranças. */
@@ -39,6 +46,8 @@ const crimeDecision = (round: number): Partial<Decision> =>
 const ADS = MODES[MODE].mechanics.adAuction === true
 /** Indústria: as estratégias compram máquinas e matéria-prima para produzir a procura. */
 const INDUSTRY_MODE = MODES[MODE].mechanics.industry === true
+/** Varejo: há uma estratégia que liquida o estoque que sobra. */
+const RETAIL_MODE = MODES[MODE].mechanics.retail === true
 console.log(`\nModo: ${MODES[MODE].label}`)
 
 interface Strategy {
@@ -89,6 +98,20 @@ const STRATEGIES: Strategy[] = [
           base: (b: BusinessId) => ({ price: BUSINESSES[b].refPrice, quality: 'padrao' as const, marketing: 3000 }),
           sizing: 1.05,
           bulk: true,
+        },
+      ]
+    : []),
+  ...(RETAIL_MODE
+    ? [
+        {
+          name: 'liquidação 20%',
+          base: (b: BusinessId) => ({
+            price: BUSINESSES[b].refPrice,
+            quality: 'padrao' as const,
+            marketing: 3000,
+            promo: 0.2,
+          }),
+          sizing: 1.05,
         },
       ]
     : []),
@@ -175,7 +198,12 @@ function play(business: BusinessId, location: LocationId, strategy: Strategy, ro
     const decision: Decision = {
       ...base,
       employees: staffFor(business, state.teams.x ?? null, demand, rounds),
-      stock: biz.hasStock ? Math.max(0, Math.ceil(demand - stockLeft)) : 0,
+      // Varejo: a loja só vende parte da mercadoria que tem, e o que sobrou vende mais devagar.
+      stock: biz.hasStock
+        ? biz.sellThrough
+          ? purchaseToSell(biz, demand, stockLeft, base.promo)
+          : Math.max(0, Math.ceil(demand - stockLeft))
+        : 0,
     }
     state = closeMonth({
       gameId: 'balance',
@@ -264,7 +292,11 @@ function crowdState(n: number, seed: string, sizing = 1.05, options: CrowdOption
       decisions[t.id] = {
         ...base[t.id],
         employees: staffFor(t.business, state.teams[t.id] ?? null, demand, rounds),
-        stock: biz.hasStock ? Math.max(0, Math.ceil(demand - (state.teams[t.id]?.stockUnits ?? 0))) : 0,
+        stock: biz.hasStock
+          ? biz.sellThrough
+            ? purchaseToSell(biz, demand, state.teams[t.id]?.stockUnits ?? 0, 0)
+            : Math.max(0, Math.ceil(demand - (state.teams[t.id]?.stockUnits ?? 0)))
+          : 0,
       }
       if (INDUSTRY_MODE) decisions[t.id] = factoryPlan(decisions[t.id], demand, state.teams[t.id] ?? null)
     }

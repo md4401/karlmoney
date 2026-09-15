@@ -1,5 +1,5 @@
 import { int, money, money2 } from '../lib/format'
-import { BUSINESSES, COMMODITY, DELIVERY_APPS, INDUSTRY } from './config'
+import { BUSINESSES, COMMODITY, DELIVERY_APPS, INDUSTRY, RETAIL } from './config'
 import type { DilemmaDef } from './dilemmas'
 import type { BusinessId, DilemmaId, EventId, LuckId, ModeId } from './types'
 
@@ -33,6 +33,10 @@ export interface ModeMechanics {
   commodities?: boolean
   /** Indústria: máquinas, matéria-prima com desconto em compra grande e desconto por volume no atacado. */
   industry?: boolean
+  /** Datas: o mês 1 da partida é o mês de início, e as telas mostram o nome dos meses. */
+  calendar?: boolean
+  /** Varejo: estoque que vende do mais antigo, estoque parado que perde valor e promoção do mês. */
+  retail?: boolean
 }
 
 export interface ModeConfig {
@@ -659,6 +663,98 @@ export const MODES: Record<ModeId, ModeConfig> = {
       reforma: {
         label: 'Modernizar a fábrica',
         summary: 'Investir 30% do investimento inicial para ter +8% de pedidos em todos os meses seguintes.',
+      },
+    },
+  },
+  varejo: {
+    id: 'varejo',
+    label: 'Varejo',
+    icon: '🛒',
+    tagline: 'Supermercados, farmácias, lojas de roupas, papelarias e lojas de material de construção vendendo para a cidade.',
+    teaches: 'Giro de estoque e datas comemorativas.',
+    rules: [
+      'Cada mês da partida é um mês do calendário: Natal, Dia das Mães, volta às aulas e Black Friday mudam a procura de cada negócio.',
+      'A loja só vende parte da mercadoria que tem (prateleira vazia não vende). O que sobra do mês passado vende primeiro, mas na metade do ritmo, e perde valor se continuar parado.',
+      `Liquidação (até ${Math.round(
+        RETAIL.maxPromo * 100,
+      )}%): desconto no estoque que sobrou do mês passado. Ele vende mais rápido, e o preço médio menor atrai mais clientes.`,
+      'O relatório mostra o giro do estoque e quantos dias de venda o estoque que sobrou aguenta.',
+    ],
+    mechanics: { calendar: true, retail: true },
+    businesses: ['supermercado', 'farmacia', 'loja_roupas', 'papelaria', 'material_construcao'],
+    events: [
+      'atacarejo_abriu',
+      'crise',
+      'surto_gripe',
+      'frete_caro_varejo',
+      'moda_viral',
+      'salario',
+      'chuvas_varejo',
+      'dinheiro_extra',
+      'juros_altos',
+      'material_escolar_gratis',
+      'credito_reforma',
+      'desemprego_sobe',
+      'genericos_baratos',
+      'assaltos_rua',
+      'juros_baixos',
+      'shopping_reforma',
+      'onda_calor_varejo',
+      'app_compras',
+      'impostos',
+      'procon',
+      'importados_internet',
+      'inflacao',
+    ],
+    dilemmas: ['pedido', 'influenciador', 'aumento', 'sustentavel', 'fundo', 'reforma'],
+    exchange: { name: 'Bolsa do Varejo', index: 'Índice do Varejo', indexShort: 'IVJ' },
+    reputationLabel: 'Reputação',
+    luckText: {
+      viral: { label: 'Vitrine viralizou nas redes' },
+      cliente_vip: { label: 'Compra grande de uma empresa' },
+      elogio: { label: 'Elogio no jornal do bairro' },
+      desconto: { label: 'Fornecedor deu desconto', description: 'Custo da mercadoria do mês −20%. Chance de 5%.' },
+      doente: { label: 'Funcionário doente' },
+      quebra: { label: 'Geladeira ou balcão quebrou' },
+      furto: { label: 'Furto na loja' },
+      avaliacao: { label: 'Reclamação na internet' },
+      demissao: { label: 'Funcionário pediu demissão' },
+      multa: { label: 'Multa da vigilância sanitária' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Compra grande de uma empresa',
+        summary: 'Uma empresa quer um lote extra com 20% de desconto. Quem aceitar e não entregar tudo paga multa.',
+        acceptLabel: 'Aceitar a compra',
+        text: (n, biz) =>
+          `Uma empresa quer ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada, além das vendas normais. ` +
+          'O lote sai do estoque e do atendimento que sobrarem. ' +
+          `O que não entregar custa ${money2(n.pedidoPenalty)} de multa por unidade e reputação −5.`,
+      },
+      influenciador: {
+        label: 'Influenciador da cidade',
+        summary: 'Um influenciador cobra R$ 4.000: 60% de chance de a procura subir 30% no mês.',
+        text: (n) =>
+          `Pague ${money(n.influencerFee)} agora. Com 60% de chance a procura sobe 30% neste mês; se o post não engajar, o dinheiro é perdido.`,
+      },
+      aumento: {
+        label: 'Funcionários pedem aumento',
+        summary: 'A equipe da loja pede 10% de aumento. Recusar pode causar greve.',
+        text: () =>
+          'Aceitar: salários +10% neste mês, atendimento por funcionário +5% e reputação +2. Recusar: 35% de chance de greve, com atendimento por funcionário −30% neste mês.',
+      },
+      sustentavel: {
+        label: 'Sacolas e embalagens sustentáveis',
+        summary: 'Mercadoria +10% no mês em troca de reputação +4.',
+        text: () => 'Trocar sacolas e embalagens por versões sustentáveis: mercadoria comprada +10% neste mês e reputação +4.',
+      },
+      fundo: {
+        label: 'Rede de lojas quer investir',
+        summary: 'Uma rede oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      reforma: {
+        label: 'Reformar a loja',
+        summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
       },
     },
   },

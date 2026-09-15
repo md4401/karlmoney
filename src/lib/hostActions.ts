@@ -1,4 +1,5 @@
 import { BOT_BY, botDecisionsFor, botName, botNames } from '../engine/bots'
+import { currentMonth, usesCalendar } from '../engine/calendar'
 import { FIRST_DILEMMA_ROUND } from '../engine/config'
 import { drawDilemma } from '../engine/dilemmas'
 import { drawEvent } from '../engine/events'
@@ -34,10 +35,15 @@ export async function openRound(
     : auto || choice.dilemma === 'random'
       ? drawDilemma(random, s.dilemmas, next, s.settings.rounds, mode)
       : choice.dilemma
+  // Modos com datas: sem mês de início escolhido, a partida começa no mês atual.
+  const settings =
+    usesCalendar(s.settings) && s.settings.startMonth === undefined
+      ? { ...s.settings, startMonth: currentMonth() }
+      : s.settings
   // Matéria-prima: as cotações do mês ficam gravadas quando ele abre.
   const state: GameState = openMonthMarket(
     game.id,
-    { ...s, events: { ...s.events, [next]: event }, dilemmas: { ...s.dilemmas, [next]: dilemma } },
+    { ...s, settings, events: { ...s.events, [next]: event }, dilemmas: { ...s.dilemmas, [next]: dilemma } },
     next,
   )
   await api.updateGame(game.id, hostToken, 'open', next, state)

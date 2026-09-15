@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ModeSettings, RoundsSettings } from '../components/GameBits'
+import { CalendarSettings, ModeSettings, RoundsSettings } from '../components/GameBits'
 import { Notice, Panel, Segmented, Shell } from '../components/ui'
 import { BOT_LEVELS, BOT_LEVEL_IDS } from '../engine/bots'
+import { currentMonth, usesCalendar } from '../engine/calendar'
 import { DEFAULT_SETTINGS, MAX_TEAMS } from '../engine/config'
 import type { BotLevel, GameSettings } from '../engine/types'
 import { startSoloGame } from '../lib/solo'
@@ -86,8 +87,19 @@ export default function Solo() {
 
         <Panel title="Partida">
           <div className="fields">
-            <ModeSettings mode={settings.mode} onChange={(mode) => setSettings((s) => ({ ...s, mode }))} disabled={busy} />
+            <ModeSettings
+              mode={settings.mode}
+              onChange={(mode) => setSettings((s) => ({ ...s, mode, startMonth: s.startMonth ?? currentMonth() }))}
+              disabled={busy}
+            />
             <RoundsSettings rounds={settings.rounds} onChange={(rounds) => setSettings((s) => ({ ...s, rounds }))} disabled={busy} />
+            {usesCalendar(settings) && (
+              <CalendarSettings
+                startMonth={settings.startMonth}
+                onChange={(startMonth) => setSettings((s) => ({ ...s, startMonth }))}
+                disabled={busy}
+              />
+            )}
           </div>
         </Panel>
 

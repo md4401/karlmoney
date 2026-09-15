@@ -17,6 +17,7 @@ import {
   QUALITY,
   RAMP_MAX_MONTHS,
   START_CASH,
+  RETAIL,
   TECH,
   type BusinessConfig,
   type LocationConfig,
@@ -254,6 +255,7 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     forward: 0,
     machines: biz.startMachines ?? 0,
     volumeDiscount: 0,
+    promo: 0,
     dilemma: 'decline',
   }
 }
@@ -279,6 +281,7 @@ export function sanitizeDecision(
   // Matéria-prima: o preço é a cotação do mercado; não há qualidade, marketing nem compra de estoque.
   const commodities = MODES[mode].mechanics.commodities === true
   const industry = MODES[mode].mechanics.industry === true
+  const retail = MODES[mode].mechanics.retail === true
   const machines = industry
     ? Math.round(clamp(finite(raw.machines, biz.startMachines ?? 1), 1, INDUSTRY.maxMachines))
     : 0
@@ -318,6 +321,7 @@ export function sanitizeDecision(
     volumeDiscount: industry
       ? Math.round(clamp(finite(raw.volumeDiscount, 0), 0, INDUSTRY.maxVolumeDiscount) * 100) / 100
       : 0,
+    promo: retail ? Math.round(clamp(finite(raw.promo, 0), 0, RETAIL.maxPromo) * 100) / 100 : 0,
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }
 }

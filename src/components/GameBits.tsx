@@ -1,18 +1,31 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BOT_LEVELS } from '../engine/bots'
-import { BUSINESSES, DURATION_PRESETS, FIRST_DILEMMA_ROUND, INTENSITY, MAX_ROUNDS, MIN_ROUNDS } from '../engine/config'
+import { MONTH_NAMES, calendarMonth, currentMonth, monthLabel, usesCalendar } from '../engine/calendar'
+import {
+  BUSINESSES,
+  DURATION_PRESETS,
+  FIRST_DILEMMA_ROUND,
+  INTENSITY,
+  MAX_ROUNDS,
+  MIN_ROUNDS,
+  RETAIL_DATES,
+} from '../engine/config'
 import { dilemmaAllowed, dilemmaDef } from '../engine/dilemmas'
 import { clamp } from '../engine/rules'
 import { EVENTS, activeEvents } from '../engine/events'
 import { MODES, MODE_IDS, modeConfig } from '../engine/modes'
 import { describePace, paceFor, paceSummary } from '../engine/pace'
+import { seasonIndex } from '../engine/sectors/retail'
 import type { BotConfig, GameSettings, GameState, Intensity, ModeId } from '../engine/types'
 import type { TeamRow } from '../lib/api'
 import { money2 } from '../lib/format'
 import type { DilemmaOption, EventOption } from '../lib/hostActions'
 import { TickerTag } from './Market'
 import { Segmented } from './ui'
+
+/** Multiplicador com vírgula: 1.25 → "1,25". */
+const calendarTimes = (value: number) => String(Math.round(value * 100) / 100).replace('.', ',')
 
 export function joinUrl(code: string): string {
   return `${window.location.origin}/j/${code}`
@@ -43,7 +56,7 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
       <div className="month-news-head">
         <span className="live-dot" />
         <span className="grow">Notícias do mês</span>
-        <span className="month-news-round">Mês {round}</span>
+        <span className="month-news-round">{monthLabel(state.settings, round)}</span>
       </div>
       {active.length === 0 ? (
         <div className="news calm">
@@ -78,6 +91,31 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
               )
             })}
           </div>
+        </div>
+      )}
+      {usesCalendar(state.settings) && (
+        <div className="news quotes">
+          <div className="news-kicker">
+            Calendário · {MONTH_NAMES[calendarMonth(state.settings, round) - 1]}:{' '}
+            {RETAIL_DATES[calendarMonth(state.settings, round)]}
+          </div>
+          <div className="quote-table">
+            {modeConfig(state.settings.mode).businesses.map((id) => {
+              const now = seasonIndex(BUSINESSES[id], calendarMonth(state.settings, round))
+              const next = seasonIndex(BUSINESSES[id], calendarMonth(state.settings, round + 1))
+              const tone = next > now ? 'up' : next < now ? 'down' : 'muted'
+              return (
+                <div key={id} className="quote-row">
+                  <span className="small-text">{BUSINESSES[id].label}</span>
+                  <span className="mono">×{calendarTimes(now)}</span>
+                  <span className={`mono small-text ${tone}`}>×{calendarTimes(next)}</span>
+                </div>
+              )
+            })}
+          </div>
+          <p className="hint">
+            Procura de cada negócio neste mês e em {MONTH_NAMES[calendarMonth(state.settings, round + 1) - 1]} (1 = normal).
+          </p>
         </div>
       )}
       {pace && (
@@ -352,6 +390,37 @@ export function RoundsSettings({
   )
 }
 
+/** Modos com datas: mês do calendário em que a partida começa. */
+export function CalendarSettings({
+  startMonth,
+  onChange,
+  disabled,
+}: {
+  startMonth: number | undefined
+  onChange: (month: number) => void
+  disabled?: boolean
+}) {
+  const value = startMonth ?? currentMonth()
+  return (
+    <label className="field">
+      <span className="field-label">Mês de início</span>
+      <div className="input-wrap">
+        <select value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
+          {MONTH_NAMES.map((name, i) => (
+            <option key={name} value={i + 1}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <span className="hint">
+        O mês 1 da partida é {MONTH_NAMES[value - 1]}. As datas comemorativas seguem o calendário. Só dá para mudar antes
+        do mês 1.
+      </span>
+    </label>
+  )
+}
+
 export function EventSettings({
   settings,
   onChange,
@@ -370,7 +439,11 @@ export function EventSettings({
   return (
     <div className="fields">
       {allowRounds ? (
-        <ModeSettings mode={settings.mode} onChange={(id) => set({ mode: id })} disabled={disabled} />
+        <ModeSettings
+          mode={settings.mode}
+          onChange={(id) => set({ mode: id, startMonth: settings.startMonth ?? currentMonth() })}
+          disabled={disabled}
+        />
       ) : (
         <div className="field">
           <span className="field-label">Modo de jogo</span>
@@ -387,6 +460,19 @@ export function EventSettings({
           <span className="mono">{settings.rounds} meses</span>
         </div>
       )}
+      {usesCalendar(settings) &&
+        (allowRounds ? (
+          <CalendarSettings
+            startMonth={settings.startMonth}
+            onChange={(startMonth) => set({ startMonth })}
+            disabled={disabled}
+          />
+        ) : (
+          <div className="field">
+            <span className="field-label">Mês de início</span>
+            <span className="mono">{MONTH_NAMES[calendarMonth(settings, 1) - 1]}</span>
+          </div>
+        ))}
       <Segmented
         label="Ritmo pela duração"
         value={settings.pace ? 'on' : 'off'}

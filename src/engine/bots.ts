@@ -24,7 +24,9 @@ import { monthContext, normalizeState } from './game'
 import { MODES, type ModeConfig } from './modes'
 import { previewMonth } from './preview'
 import { seededRandom } from './rng'
+import { calendarMonth } from './calendar'
 import { openQuotes, startingHoldings } from './sectors/commodities'
+import { purchaseToSell, seasonIndex } from './sectors/retail'
 import { returnRate } from './sectors/online'
 import {
   allowedLocations,
@@ -317,11 +319,29 @@ function formulaDemand(
     marketing *
     loyalty *
     apps.boost *
-    city
+    city *
+    seasonFor(state, decision.business, round)
   )
 }
 
-/** Fácil e médio: a procura do mês anterior, corrigida pelos eventos das notícias. */
+/** Procura do calendário de um negócio num mês da partida (1 nos modos sem datas). */
+function seasonFor(state: GameState, business: BusinessId, round: number): number {
+  return MODES[state.settings.mode].mechanics.calendar
+    ? seasonIndex(BUSINESSES[business], calendarMonth(state.settings, round))
+    : 1
+}
+
+/** Varejo: liquida o estoque que sobrou do mês passado quando ele passa do que o mês deve vender (o fácil sorteia). */
+function choosePromo(level: BotInput['level'], team: TeamState | null, target: number, random: () => number): number {
+  if (level === 'facil') return (team?.stockUnits ?? 0) > target && random() < 0.5 ? 0.3 : 0
+  const left = team?.stockUnits ?? 0
+  if (target <= 0 || left <= 0) return 0
+  const share = left / target
+  if (level === 'medio') return share > 0.8 ? 0.2 : 0
+  return share > 1.2 ? 0.3 : share > 0.8 ? 0.2 : share > 0.5 ? 0.1 : 0
+}
+
+/** Fácil e médio: a procura do mês anterior, corrigida pelos eventos das notícias e pelo calendário. */
 function simpleEstimate(
   input: BotInput,
   state: GameState,
@@ -338,7 +358,8 @@ function simpleEstimate(
       decision.quality,
       state.settings.intensity,
     ).demand
-  return (last.demand * demandMod(input.round)) / demandMod(last.round)
+  const season = (round: number) => seasonFor(state, decision.business, round)
+  return (last.demand * demandMod(input.round) * season(input.round)) / (demandMod(last.round) * season(last.round))
 }
 
 /**
@@ -734,6 +755,22 @@ export function botDecision(input: BotInput): Decision {
     decision.employees = Math.max(decision.employees, Math.ceil(remaining / months))
   }
   decision.stock = biz.hasStock ? Math.max(0, Math.ceil(target - (team?.stockUnits ?? 0))) : 0
+  if (mode.mechanics.retail) {
+    // Varejo: a loja só vende parte da mercadoria que tem, e o que sobrou vende mais devagar. Com a mercadoria
+    // custando boa parte do preço, errar custa caro: o fácil erra menos que nos outros modos, não vende abaixo de
+    // 90% da referência e não compra premium sem preço de premium.
+    if (level === 'facil') {
+      decision.price = Math.max(decision.price, roundPrice(biz.refPrice * 0.9))
+      if (decision.quality === 'premium' && decision.price < biz.refPrice * 1.15) decision.quality = 'padrao'
+    }
+    const wanted = level === 'facil' ? estimate * (0.85 + random() * 0.35) : target
+    decision.employees = Math.min(
+      biz.maxEmployees,
+      Math.max(1, Math.ceil(wanted / (biz.capacityPerEmployee * QUALITY[decision.quality].capacityMult))),
+    )
+    decision.promo = choosePromo(level, team, wanted, random)
+    decision.stock = purchaseToSell(biz, wanted, team?.stockUnits ?? 0, decision.promo)
+  }
 
   const dilemma = settings.dilemmas ? state.dilemmas[round] : undefined
   if (dilemma && dilemma !== 'none') {

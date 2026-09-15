@@ -43,6 +43,12 @@ export type BusinessId =
   | 'fabrica_moveis'
   | 'fabrica_bebidas'
   | 'fabrica_alimentos'
+  // Varejo
+  | 'supermercado'
+  | 'farmacia'
+  | 'loja_roupas'
+  | 'papelaria'
+  | 'material_construcao'
 
 export type LocationId =
   | 'shopping'
@@ -70,6 +76,12 @@ export type LocationId =
   | 'perto_capital'
   | 'interior_incentivo'
   | 'perto_porto'
+  // Varejo
+  | 'rua_comercial'
+  | 'shopping_center'
+  | 'bairro_residencial'
+  | 'avenida'
+  | 'perto_escolas'
 
 export type Quality = 'economica' | 'padrao' | 'premium'
 
@@ -183,6 +195,23 @@ export type EventId =
   | 'fiscalizacao_trabalho'
   | 'apagao_industria'
   | 'reforma_casa'
+  // Varejo
+  | 'atacarejo_abriu'
+  | 'surto_gripe'
+  | 'onda_calor_varejo'
+  | 'chuvas_varejo'
+  | 'credito_reforma'
+  | 'frete_caro_varejo'
+  | 'material_escolar_gratis'
+  | 'moda_viral'
+  | 'genericos_baratos'
+  | 'dinheiro_extra'
+  | 'desemprego_sobe'
+  | 'assaltos_rua'
+  | 'shopping_reforma'
+  | 'app_compras'
+  | 'procon'
+  | 'importados_internet'
 
 export type EventChoice = EventId | 'none'
 
@@ -203,7 +232,15 @@ export type LuckId =
   | 'multa'
 
 /** Modo de jogo: muda os negócios, os locais, os eventos e algumas regras. */
-export type ModeId = 'classico' | 'alimentacao' | 'tecnologia' | 'crime' | 'online' | 'materia_prima' | 'industria'
+export type ModeId =
+  | 'classico'
+  | 'alimentacao'
+  | 'tecnologia'
+  | 'crime'
+  | 'online'
+  | 'materia_prima'
+  | 'industria'
+  | 'varejo'
 
 /** Crime: empresa de fachada que lava o dinheiro sujo. */
 export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
@@ -237,6 +274,8 @@ export interface GameSettings {
   pace: boolean
   /** Modo de jogo. Só muda antes do mês 1. */
   mode: ModeId
+  /** Mês do calendário em que a partida começa (1 a 12). Só vale nos modos com datas. */
+  startMonth?: number
 }
 
 export interface Decision {
@@ -275,6 +314,8 @@ export interface Decision {
   machines: number
   /** Indústria: desconto para os pedidos grandes dos atacadistas (de 0 a 0,3). */
   volumeDiscount: number
+  /** Varejo: liquidação do estoque que sobrou do mês passado, em parte do preço (de 0 a 0,5). */
+  promo: number
   /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
   dilemma: 'accept' | 'decline'
 }
@@ -329,6 +370,16 @@ export interface TeamState {
   machineValue?: number
   rawUnits?: number
   rawCost?: number
+  /** Varejo: lotes do estoque, do mais antigo para o mais novo. */
+  stockLots?: StockLot[]
+}
+
+/** Varejo: um lote do estoque, com o valor pelo custo (já sem as perdas) e os meses que passou na loja. */
+export interface StockLot {
+  units: number
+  cost: number
+  /** 0 = comprado neste mês. */
+  age: number
 }
 
 export interface LuckOutcome {
@@ -461,6 +512,38 @@ export interface IndustryResult {
   bigServed: number
 }
 
+export interface RetailResult {
+  /** Mês do calendário (1 a 12), procura do calendário (1 = normal) e promoção do mês. */
+  month: number
+  season: number
+  promo: number
+  /** Estoque que sobrou do mês passado, compra do mês (unidades e valor), vendido e o custo do vendido. */
+  startUnits: number
+  bought: number
+  purchase: number
+  sold: number
+  soldCost: number
+  /** Vendas possíveis com a mercadoria do mês (a loja só vende parte do que tem). */
+  sellable: number
+  /** Liquidação: unidades do estoque que sobrou vendidas com desconto e o desconto dado. */
+  promoUnits: number
+  promoCost: number
+  /** Perda do mês (validade e quebra). */
+  lostUnits: number
+  lostCost: number
+  /** Estoque parado: o que sobrou do mês passado e continua na loja, o que se perdeu (fora de moda, vencido ou
+   * avariado) e o custo do que se perdeu. */
+  oldUnits: number
+  staleUnits: number
+  writeDown: number
+  /** Estoque no fim do mês: unidades e valor pelo custo. */
+  stockUnits: number
+  stockValue: number
+  /** Giro no mês (custo do vendido ÷ estoque médio) e quantos dias de venda o estoque que sobrou aguenta. */
+  turnover: number
+  daysOfStock: number
+}
+
 /** Resultado do modo Matéria-prima. */
 export interface CommodityResult {
   /** Produção começada no mês e o mês em que fica pronta. */
@@ -553,6 +636,7 @@ export interface MonthResult {
   online?: OnlineResult
   commodity?: CommodityResult
   industry?: IndustryResult
+  retail?: RetailResult
 }
 
 export interface RankingRow {

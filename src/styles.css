@@ -526,6 +526,16 @@ select option {
   border-bottom-color: rgba(143, 179, 217, 0.4);
 }
 
+.app[data-mode='varejo'] {
+  --accent: #ef8f5a;
+  --accent-soft: rgba(239, 143, 90, 0.12);
+}
+
+.app[data-mode='varejo'] .topbar,
+.app[data-mode='varejo'] .tape {
+  border-bottom-color: rgba(239, 143, 90, 0.4);
+}
+
 /* Matéria-prima: cotações */
 .quote-table {
   display: grid;

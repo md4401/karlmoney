@@ -13,6 +13,7 @@ import { CopyRow, Notice, Panel, Shell, StatusPill } from '../components/ui'
 import { MAX_DEVICES } from '../engine/config'
 import { eventLabel } from '../engine/events'
 import { monthContext } from '../engine/game'
+import { monthLabel, monthTag } from '../engine/calendar'
 import { modeConfig } from '../engine/modes'
 import { defaultBusiness, defaultDecision, sanitizeDecision } from '../engine/rules'
 import type { Decision } from '../engine/types'
@@ -292,6 +293,7 @@ export default function Team() {
 
   const rounds = game.state.settings.rounds
   const mode = game.state.settings.mode
+  const settings = game.state.settings
   const modeInfo = modeConfig(mode)
   const market = buildMarket(game.state.history, Object.values(game.state.teams), teams)
   const tape = <GameTape market={market} teams={teams} highlight={session?.teamId} />
@@ -321,6 +323,7 @@ export default function Team() {
       {round > 0 && (
         <span>
           MÊS {round}/{rounds}
+          {monthTag(game.state.settings, round)}
         </span>
       )}
       <StatusPill status={game.status} />
@@ -439,7 +442,7 @@ export default function Team() {
       saved?.decision ??
       (myTeam
         ? sanitizeDecision(
-            { ...myTeam.lastDecision, location: myTeam.location, loan: 0, investment: 0, forward: 0, dilemma: 'decline' },
+            { ...myTeam.lastDecision, location: myTeam.location, loan: 0, investment: 0, forward: 0, promo: 0, dilemma: 'decline' },
             myTeam,
             round,
             rounds,
@@ -487,7 +490,7 @@ export default function Team() {
         {previous?.results[teamId] && (
           <Panel>
             <details>
-              <summary>Resultado do mês {previous.round}</summary>
+              <summary>Resultado do {monthLabel(settings, previous.round, 'mês')}</summary>
               <div className="stack top-gap">
                 <MonthReport
                   result={previous.results[teamId]}
@@ -517,7 +520,7 @@ export default function Team() {
           upTo={round}
         />
         <Panel
-          title={final ? 'Resultado final' : `Resultado do mês ${round}`}
+          title={final ? 'Resultado final' : `Resultado do ${monthLabel(settings, round, 'mês')}`}
           right={<span className="hint">{eventLabel(record?.event)}</span>}
         >
           {myResult ? (

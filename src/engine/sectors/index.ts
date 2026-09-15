@@ -4,6 +4,7 @@ import type { GameState, ModeId } from '../types'
 import { COMMODITY_RULES, openQuotes } from './commodities'
 import { INDUSTRY_RULES } from './industry'
 import { ONLINE_RULES } from './online'
+import { RETAIL_RULES } from './retail'
 
 /**
  * Etapas próprias do modo no fechamento do mês. Os modos sem etapas próprias usam só as regras gerais.
@@ -17,6 +18,8 @@ export function sectorRules(mode: ModeId): SectorRules | undefined {
       return COMMODITY_RULES
     case 'industria':
       return INDUSTRY_RULES
+    case 'varejo':
+      return RETAIL_RULES
     default:
       return undefined
   }

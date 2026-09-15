@@ -151,10 +151,10 @@ function prepare(month: Month, ref: TeamRef): Prepared | null {
   const raw = input.decisions[ref.id]
   if (!prev && !raw && round > 1) return null
 
-  // Quem não enviou repete a decisão anterior, sem financiamento, troca de local, venda antecipada ou dilema.
+  // Quem não enviou repete a decisão anterior, sem financiamento, troca de local, venda antecipada, promoção ou dilema.
   // No mês 1 não há decisão anterior: a equipe entra com a empresa padrão.
   const repeated: Partial<Decision> = prev
-    ? { ...prev.lastDecision, location: prev.location, loan: 0, investment: 0, forward: 0, dilemma: 'decline' }
+    ? { ...prev.lastDecision, location: prev.location, loan: 0, investment: 0, forward: 0, promo: 0, dilemma: 'decline' }
     : defaultDecision(defaultBusiness(state.settings.mode))
   const decision = sanitizeDecision(raw ?? repeated, prev, round, state.settings.rounds, state.settings.mode)
   const biz = BUSINESSES[decision.business]

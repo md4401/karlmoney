@@ -2,7 +2,7 @@
 
 Jogo web de educação empreendedora. De 2 a 30 equipes administram um negócio por 2 a 48 meses (durações
 rápida, média, longa ou personalizada), cada uma com 1 a 5 celulares. O organizador escolhe o modo de jogo
-(Clássico, Alimentação, Tecnologia, Crime, Online, Matéria-prima ou Indústria, cada um com negócios, eventos e regras próprios), liga um timer opcional em cada mês
+(Clássico, Alimentação, Tecnologia, Crime, Online, Matéria-prima, Indústria ou Varejo, cada um com negócios, eventos e regras próprios), liga um timer opcional em cada mês
 e controla a partida pelo próprio celular. O ritmo se ajusta à duração (rápidas mais fáceis, reta final das
 longas mais difícil) e o ranking mostra valuation, lucro, caixa, reputação e pontos. Dá para jogar sozinho contra
 bots (fácil, médio ou difícil) ou completar uma partida de pessoas com bots. Eventos com duração, sorte e azar por equipe, seguro e dilemas mensais,
