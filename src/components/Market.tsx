@@ -133,7 +133,7 @@ export function MarketTape({
   )
 }
 
-/** Letreiro da partida: cotações do último pregão fechado (ou do IPO) e o índice. */
+/** Letreiro da partida: cotações do último mês fechado (ou do IPO) e o índice. */
 export function GameTape({
   market,
   teams,
@@ -177,7 +177,7 @@ function MoverList({ title, rows, market, empty }: { title: string; rows: Rankin
   )
 }
 
-/** Índice KarlMoney e as maiores altas e baixas do pregão. */
+/** Índice KarlMoney e as maiores altas e baixas do mês. */
 export function MarketSummary({ market, round, big }: { market: Market; round: number; big?: boolean }) {
   const record = market.history.find((h) => h.round === round)
   if (!record) return null
@@ -271,7 +271,7 @@ export function StockHeader({
       ) : (
         !listed && (
           <p className="hint">
-            Sua empresa abre capital a {money2(series[0])} por ação. A cotação muda quando o organizador fechar o pregão.
+            Sua empresa abre capital a {money2(series[0])} por ação. A cotação muda quando o organizador fechar o mês.
           </p>
         )
       )}

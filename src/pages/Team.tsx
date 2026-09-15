@@ -209,7 +209,7 @@ export default function Team() {
   const lastSubmitAt = session ? (teams.find((t) => t.id === session.teamId)?.last_submit_at ?? null) : null
   const me = session && device.nickname ? { deviceId: device.id, nickname: device.nickname } : null
   const presence = useTeamPresence(session?.teamId ?? invite?.teamId ?? null, me)
-  // Explicação do jogo: aparece sozinha quando o pregão abre (uma vez por celular).
+  // Explicação do jogo: aparece sozinha quando o mês abre (uma vez por celular).
   const intro = useIntro(`team:${code}`, status === 'open' && Boolean(session) && Boolean(device.nickname))
   const timerView = useRoundTimer(game)
   useTimerAlerts(timerView, { vibrate: true })
@@ -442,8 +442,8 @@ export default function Team() {
         <MonthBanner state={game!.state} round={round} hideDilemma />
         {saved && (
           <Notice kind="ok">
-            Boleta do mês {round} enviada por {saved.by ?? 'um celular da equipe'} às {clock(saved.at)} ✓ Qualquer
-            celular da equipe pode alterar até o organizador fechar o pregão.
+            Decisões do mês {round} enviadas por {saved.by ?? 'um celular da equipe'} às {clock(saved.at)} ✓ Qualquer
+            celular da equipe pode alterar até o organizador fechar o mês.
           </Notice>
         )}
         <DecisionForm
@@ -527,7 +527,7 @@ export default function Team() {
           <StockHeader market={market} teamId={teamId} name={teamName} />
           <Panel title="Você está na partida">
             <div className="stack-sm">
-              <p className="muted">Aguardando o organizador abrir o pregão do mês 1.</p>
+              <p className="muted">Aguardando o organizador abrir o mês 1.</p>
               <button type="button" className="btn block" onClick={intro.show}>
                 Como jogar
               </button>
@@ -543,7 +543,7 @@ export default function Team() {
       {game.status === 'open' && renderOpen()}
 
       {game.status === 'closing' && (
-        <Panel title={`Fechando o pregão do mês ${round}`}>
+        <Panel title={`Fechando o mês ${round}`}>
           <p className="muted">Calculando as cotações…</p>
         </Panel>
       )}

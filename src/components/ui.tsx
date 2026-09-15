@@ -20,7 +20,7 @@ export function Shell({
   onHelp?: () => void
   /** Letreiro de cotações abaixo do topo. */
   tape?: ReactNode
-  /** Timer do pregão, preso ao topo junto com a barra. */
+  /** Timer do mês, preso ao topo junto com a barra. */
   timer?: ReactNode
 }) {
   return (
@@ -79,10 +79,10 @@ export function Panel({
 }
 
 const STATUS_LABEL: Record<GameStatus, string> = {
-  lobby: 'Pré-abertura',
-  open: 'Pregão aberto',
-  closing: 'Fechando pregão',
-  results: 'Pregão fechado',
+  lobby: 'Esperando equipes',
+  open: 'Mês aberto',
+  closing: 'Fechando o mês',
+  results: 'Mês fechado',
   finished: 'Encerrado',
 }
 

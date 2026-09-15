@@ -23,7 +23,7 @@ export function syncServerClock(): Promise<void> {
 
 export const serverNow = () => Date.now() + offsetMs
 
-/** Timer do pregão, atualizado 4 vezes por segundo enquanto corre. */
+/** Timer do mês, atualizado 4 vezes por segundo enquanto corre. */
 export function useRoundTimer(game: Pick<GameRow, 'timer' | 'status' | 'round'> | null): TimerView {
   const [now, setNow] = useState(serverNow)
   const timer = game?.timer ?? null

@@ -218,13 +218,13 @@ async function main() {
     check(registered === teams.length - skipped.size, `${registered} decisões registradas`)
 
     if (round === 5) {
-      // O tempo acaba: as boletas travam.
+      // O tempo acaba: as decisões travam.
       await api.hostTimer(gameId, host, 'start', 10)
       await sleep(12_500)
       await expectError(
         api.submitDecision(teams[0].id, teams[0].token, round, defaultDecision(teams[0].business, teams[0].location)),
         'acabou',
-        'boleta enviada depois do tempo é recusada',
+        'decisão enviada depois do tempo é recusada',
       )
     }
 
@@ -238,7 +238,7 @@ async function main() {
     if (!record) throw new Error(`mês ${round} sem resultado`)
     const results = Object.values(record.results)
     check(record.ranking.length === teams.length, `ranking com ${teams.length} equipes`)
-    check(game.timer === null, 'fechar o pregão desliga o timer')
+    check(game.timer === null, 'fechar o mês desliga o timer')
     check(
       record.ranking.every((r, i) => r.position === i + 1),
       'posições em ordem',
@@ -362,7 +362,7 @@ async function quickGame() {
   check(game.state.teams[a.team_id].bankDebt === 0, 'empréstimo quitado no mês 3')
   check(
     game.state.history[0].results[b.team_id]?.business === 'cafeteria',
-    'equipe sem boleta no mês 1 jogou com a cafeteria padrão',
+    'equipe sem decisão no mês 1 jogou com a cafeteria padrão',
   )
 }
 

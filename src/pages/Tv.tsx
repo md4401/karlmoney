@@ -14,7 +14,7 @@ import { useRoundTimer } from '../lib/useRoundTimer'
 export default function Tv() {
   const code = (useParams().code ?? '').toUpperCase()
   const { game, teams, error, loading } = useGame(code)
-  // No telão, a explicação passa sozinha quando o pregão do mês 1 abre.
+  // No telão, a explicação passa sozinha quando o mês 1 abre.
   const intro = useIntro(`tv:${code}`, game?.status === 'open' && game.round === 1)
   const timerView = useRoundTimer(game)
   const [sound, setSound] = useState(false)
@@ -93,7 +93,7 @@ export default function Tv() {
             {(game.status === 'open' || game.status === 'closing') && (
               <div className="grid-2">
                 <MonthBanner state={game.state} round={round} />
-                <Panel title={`Boletas do mês ${round}`}>
+                <Panel title={`Decisões do mês ${round}`}>
                   <div className="chips">
                     {teams.map((t) => (
                       <span key={t.id} className={`chip ${t.submitted_round === round ? 'ok' : ''}`}>
@@ -118,13 +118,13 @@ export default function Tv() {
                   ? 'Ranking'
                   : game.status === 'finished'
                     ? 'Resultado final'
-                    : `Fechamento do pregão · mês ${last.round}`
+                    : `Fechamento do mês ${last.round}`
               }
             >
               {rows.length ? (
                 <RankingTable rows={rows} big={rows.length <= 8} market={market} round={last?.round} />
               ) : (
-                <p className="muted">As cotações aparecem quando o pregão do mês 1 fechar.</p>
+                <p className="muted">As cotações aparecem quando o mês 1 fechar.</p>
               )}
             </Panel>
           </>

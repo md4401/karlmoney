@@ -46,7 +46,7 @@ interface Props {
   lastResult?: MonthResult
   /** Grava a decisão e devolve o horário do servidor. */
   onSubmit: (decision: Decision) => Promise<string>
-  /** O tempo do pregão acabou: não dá mais para enviar. */
+  /** O tempo do mês acabou: não dá mais para enviar. */
   locked?: boolean
 }
 
@@ -76,7 +76,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
       setBaseAt(saved.at)
       setFeedback({
         kind: 'ok',
-        text: `${saved.by ?? 'Outro celular'} enviou uma nova boleta às ${clock(saved.at)}. O formulário foi atualizado.`,
+        text: `${saved.by ?? 'Outro celular'} enviou novas decisões às ${clock(saved.at)}. O formulário foi atualizado.`,
       })
     } else {
       setIncoming(saved)
@@ -98,7 +98,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
       setBaseAt(at)
       setDirty(false)
       setIncoming(null)
-      setFeedback({ kind: 'ok', text: `Boleta do mês ${round} enviada. Dá para alterar até o pregão fechar.` })
+      setFeedback({ kind: 'ok', text: `Decisões do mês ${round} enviadas. Dá para alterar até o mês fechar.` })
     } catch (e) {
       setFeedback({ kind: 'error', text: (e as Error).message })
     } finally {
@@ -108,14 +108,14 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
 
   return (
     <div className="stack">
-      <div className="boleta-head">
-        <span>Boleta · mês {round}</span>
-        <span className="hint">{saved ? '✓ enviada' : 'ainda não enviada'}</span>
+      <div className="decision-head">
+        <span>Decisões · mês {round}</span>
+        <span className="hint">{saved ? '✓ enviadas' : 'ainda não enviadas'}</span>
       </div>
       {incoming && (
         <div className="notice info stack-sm">
           <span>
-            {incoming.by ?? 'Outro celular'} enviou outra boleta às {clock(incoming.at)} enquanto você editava.
+            {incoming.by ?? 'Outro celular'} enviou outras decisões às {clock(incoming.at)} enquanto você editava.
           </span>
           <div className="row">
             <button
@@ -128,7 +128,7 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
                 setIncoming(null)
               }}
             >
-              Ver a boleta enviada
+              Ver as decisões enviadas
             </button>
             <button
               type="button"
@@ -365,9 +365,9 @@ export function DecisionForm({ round, team, ctx, initial, saved, deviceId, lastR
 
       <div className="sticky-submit">
         {feedback && <Notice kind={feedback.kind}>{feedback.text}</Notice>}
-        {locked && <Notice kind="error">O tempo acabou: as boletas estão travadas até o pregão fechar.</Notice>}
+        {locked && <Notice kind="error">O tempo acabou: as decisões estão travadas até o mês fechar.</Notice>}
         <button type="button" className="btn primary block" disabled={busy || locked} onClick={submit}>
-          {busy ? 'Enviando…' : saved ? `Atualizar boleta do mês ${round}` : `Enviar boleta do mês ${round}`}
+          {busy ? 'Enviando…' : saved ? `Atualizar decisões do mês ${round}` : `Enviar decisões do mês ${round}`}
         </button>
       </div>
     </div>

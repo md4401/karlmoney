@@ -28,18 +28,18 @@ export function QrPanel({ code, size = 200 }: { code: string; size?: number }) {
   )
 }
 
-/** Plantão de notícias: eventos em vigor no mês (com quantos meses faltam) e o dilema do mês. */
+/** Notícias do mês: eventos em vigor no mês (com quantos meses faltam) e o dilema do mês. */
 export function MonthBanner({ state, round, hideDilemma }: { state: GameState; round: number; hideDilemma?: boolean }) {
   const active = activeEvents(state.events, round)
   const dilemma = state.settings.dilemmas ? state.dilemmas[round] : undefined
   const intensity = INTENSITY[state.settings.intensity]
   const pace = describePace(paceFor(state.settings, round))
   return (
-    <section className="plantao">
-      <div className="plantao-head">
+    <section className="month-news">
+      <div className="month-news-head">
         <span className="live-dot" />
-        <span className="grow">Plantão · notícias do mercado</span>
-        <span className="plantao-round">Mês {round}</span>
+        <span className="grow">Notícias do mês</span>
+        <span className="month-news-round">Mês {round}</span>
       </div>
       {active.length === 0 ? (
         <div className="news calm">
@@ -65,7 +65,7 @@ export function MonthBanner({ state, round, hideDilemma }: { state: GameState; r
         </div>
       )}
       {active.length > 0 && intensity.factor !== 1 && (
-        <p className="hint plantao-note">
+        <p className="hint month-news-note">
           Intensidade {intensity.label.toLowerCase()}: efeitos ×{String(intensity.factor).replace('.', ',')}.
         </p>
       )}
@@ -320,7 +320,7 @@ export function EventSettings({
       />
       <div className="stack-sm">
         <Segmented
-          label="Timer de cada pregão"
+          label="Timer de cada mês"
           value={settings.timer.enabled ? 'on' : 'off'}
           options={[
             ['off', 'Sem timer'],
@@ -330,8 +330,8 @@ export function EventSettings({
           disabled={disabled}
           hint={
             settings.timer.enabled
-              ? 'Começa ao abrir cada pregão. Quando zera, as boletas travam e o pregão fecha sozinho.'
-              : 'Você fecha cada pregão quando quiser.'
+              ? 'Começa ao abrir cada mês. Quando zera, as decisões travam e o mês fecha sozinho.'
+              : 'Você fecha cada mês quando quiser.'
           }
         />
         {settings.timer.enabled && (

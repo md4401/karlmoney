@@ -69,7 +69,7 @@ export function paceFor(settings: Pick<GameSettings, 'pace' | 'rounds'>, round: 
 const percent = (fraction: number) => `${Math.round(Math.abs(fraction) * 100)}%`
 const times = (value: number) => `×${String(Math.round(value * 100) / 100).replace('.', ',')}`
 
-/** Notícia do plantão sobre o ritmo do mês (ou null quando não há ajuste). */
+/** Notícia do mês sobre o ritmo do mês (ou null quando não há ajuste). */
 export function describePace(pace: Pace): { tone: 'easy' | 'late'; kicker: string; title: string; effects: string } | null {
   if (pace.stretch) {
     const { month, months } = pace.stretch

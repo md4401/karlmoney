@@ -453,13 +453,13 @@ Pedido: explicar o básico quando a partida começa e deixar o jogo com cara de 
 ## 10. Versão 4 — modos de jogo, timer e remover empresas
 
 Respostas do organizador: duração de 2 a 48 meses; crescimento ajustado à duração; dois tempos de timer
-(mês 1 e demais); timer desligado por padrão; tempo esgotado trava as boletas e fecha o pregão; no mês 1
+(mês 1 e demais); timer desligado por padrão; tempo esgotado trava as decisões e fecha o mês; no mês 1
 quem não enviou entra com empresa padrão; pausar, +1 min e desligar; vibração e alarme. Pedidos extras:
-fechar o pregão antes do tempo e remover empresas no meio do jogo.
+fechar o mês antes do tempo e remover empresas no meio do jogo.
 
 ### 10.1 Duração da partida
 - `settings.rounds` (2 a 48, padrão 6). Modos na tela: Rápido (3), Médio (6), Longo (12) e Outro.
-  Só muda na pré-abertura.
+  Só muda antes do mês 1.
 - `rampAt`: a curva de crescimento, escrita para 6 meses, é esticada ou encolhida para terminar em
   `min(meses da partida, 12)` meses (`RAMP_MAX_MONTHS`). Em 6 meses fica igual à versão anterior.
 - Empréstimo e investidor até o penúltimo mês; parcelas divididas até o último mês; a reforma não
@@ -483,19 +483,19 @@ fechar o pregão antes do tempo e remover empresas no meio do jogo.
 - Os aparelhos contam pelo relógio do servidor (diferença medida com `server_time`).
 - O relógio aparece:
   - no topo do organizador e das equipes;
-  - no painel "Timer do pregão" do organizador;
+  - no painel "Timer do mês" do organizador;
   - grande no telão.
   - Fica amarelo no último minuto e vermelho nos últimos 30 s.
-- **Tempo esgotado:** o celular do organizador fecha o pregão sozinho, uma vez por timer. Com a página
+- **Tempo esgotado:** o celular do organizador fecha o mês sozinho, uma vez por timer. Com a página
   fechada, fecha quando ela for aberta.
 - **Controles:** iniciar (quando está desligado), pausar/continuar, +1 min e desligar.
 - **Alertas:** os celulares vibram no último minuto e no fim; o telão toca alarme depois de "Ligar som
   do timer".
 
 ### 10.3 Fechar antes do tempo e remover empresas
-- "Fechar pregão" funciona a qualquer momento, com confirmação se faltam boletas.
+- "Fechar mês" funciona a qualquer momento, com confirmação se faltam decisões.
 - No mês 1, quem não enviou entra com a cafeteria padrão (`defaultDecision`, `submitted = false`).
-- `host_remove_team` aceita pré-abertura, pregão aberto e pregão fechado. A empresa removida:
+- `host_remove_team` aceita esperando equipes, mês aberto e mês fechado. A empresa removida:
   - sai da tabela `teams`, e os celulares dela perdem o acesso;
   - some do próximo ranking e do letreiro;
   - continua no relatório dos meses já fechados, com o mesmo código de ação.
@@ -527,7 +527,7 @@ Vale para partidas de 9 meses ou mais (`finalStretch`):
 - Partidas de 6 a 8 meses não mudam.
 - `settings.pace` vem ligado por padrão, e o organizador pode desligar.
 - O ajuste aparece:
-  - no plantão ("Mercado aquecido para empresas novas" ou "Mercado maduro · reta final");
+  - nas notícias do mês ("Mercado aquecido para empresas novas" ou "Mercado maduro · reta final");
   - na previsão de gastos (salários e aluguel);
   - no manual.
 
@@ -547,3 +547,13 @@ acumulado, com o ritmo desligado → ligado:
 A startup continua vencendo a maioria das partidas de 24 meses ou mais, mesmo com o múltiplo de
 receita menor na reta final. A vantagem dela vem mais do lucro e do caixa acumulados do que da parte do
 valuation baseada em receita.
+
+## 12. Versão 6 — termos simples e modos de jogo
+
+### 12.1 Termos mais simples
+Os termos de bolsa da seção 9.2 ficaram difíceis para quem joga. Trocas:
+- **Pregão** → **mês**: Esperando equipes, Mês aberto, Fechando o mês, Mês fechado; botões "Abrir mês N",
+  "Fechar mês N", "Reabrir mês N".
+- **Boleta** → **decisões**: "Decisões · mês N" e "Enviar decisões do mês N".
+- **Plantão** → **Notícias do mês**.
+- O resto do visual de bolsa continua (código da ação, cotação, índice, letreiro).

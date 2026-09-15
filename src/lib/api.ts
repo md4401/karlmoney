@@ -108,7 +108,7 @@ export const api = {
       p_device: device ?? null,
     }),
 
-  /** Liga, pausa, continua, soma tempo ou desliga o timer do pregão aberto. */
+  /** Liga, pausa, continua, soma tempo ou desliga o timer do mês aberto. */
   hostTimer: (gameId: string, hostToken: string, action: TimerAction, seconds = 0) =>
     rpc<RoundTimer | null>('host_timer', {
       p_game_id: gameId,

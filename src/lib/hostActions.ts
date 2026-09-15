@@ -37,7 +37,7 @@ export async function openRound(
     dilemmas: { ...s.dilemmas, [next]: dilemma },
   }
   await api.updateGame(game.id, hostToken, 'open', next, state)
-  // O timer começa depois de abrir: o banco só aceita timer com o pregão aberto.
+  // O timer começa depois de abrir: o banco só aceita timer com o mês aberto.
   if (s.settings.timer.enabled) {
     await api.hostTimer(game.id, hostToken, 'start', timerSecondsFor(s.settings, next))
   }

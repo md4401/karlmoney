@@ -68,7 +68,7 @@ describe('duração da partida', () => {
   })
 })
 
-describe('equipe sem boleta', () => {
+describe('equipe sem decisões', () => {
   const teams = [
     { id: 'a', name: 'A' },
     { id: 'b', name: 'B' },

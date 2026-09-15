@@ -124,8 +124,7 @@ export default function Manual() {
             <strong>{money(START_CASH)}</strong> e a administra pelos meses que o organizador escolher (1 rodada = 1 mês):{' '}
             {GAME_MODES.map((m) => `${m.label.toLowerCase()} (${m.rounds})`).join(', ')} ou personalizado, de {MIN_ROUNDS}{' '}
             a {MAX_ROUNDS} meses.
-            Cada mês é um <strong>pregão</strong>: as equipes enviam a boleta com as decisões ao mesmo tempo, o organizador
-            fecha o pregão e as cotações e o ranking são atualizados.
+            Em cada mês as equipes enviam as decisões ao mesmo tempo, o organizador fecha o mês e as cotações e o ranking são atualizados.
           </p>
           <p>
             Vence quem tiver mais <strong>pontos</strong> no fim do último mês: {pct(SCORE_WEIGHTS.valuation)} valuation,{' '}
@@ -165,19 +164,19 @@ export default function Manual() {
               </thead>
               <tbody>
                 <tr>
-                  <td className="left">Pregão</td>
+                  <td className="left">Mês aberto / fechado</td>
                   <td className="left">
-                    Um mês de jogo. <strong>Pregão aberto</strong>: as equipes podem enviar a boleta.{' '}
-                    <strong>Pregão fechado</strong>: resultado publicado.
+                    <strong>Mês aberto</strong>: as equipes podem enviar as decisões. <strong>Mês fechado</strong>:
+                    resultado publicado.
                   </td>
                 </tr>
                 <tr>
-                  <td className="left">Pré-abertura</td>
+                  <td className="left">Esperando equipes</td>
                   <td className="left">Partida criada, esperando as equipes entrarem.</td>
                 </tr>
                 <tr>
-                  <td className="left">Boleta</td>
-                  <td className="left">O formulário de decisões do mês.</td>
+                  <td className="left">Decisões</td>
+                  <td className="left">O formulário que a equipe preenche e envia em cada mês.</td>
                 </tr>
                 <tr>
                   <td className="left">Código da ação</td>
@@ -207,8 +206,8 @@ export default function Manual() {
                   <td className="left">As 3 ações que mais subiram e as 3 que mais caíram no mês.</td>
                 </tr>
                 <tr>
-                  <td className="left">Plantão</td>
-                  <td className="left">As notícias do mês: eventos em vigor e o dilema.</td>
+                  <td className="left">Notícias do mês</td>
+                  <td className="left">Eventos em vigor, o dilema e o ritmo da partida.</td>
                 </tr>
                 <tr>
                   <td className="left">Letreiro</td>
@@ -224,7 +223,7 @@ export default function Manual() {
 
           <h3>Como jogar (explicação rápida)</h3>
           <p>
-            Quando o pregão do mês 1 abre, cada celular de equipe mostra uma explicação curta, passo a passo, com os botões
+            Quando o mês 1 abre, cada celular de equipe mostra uma explicação curta, passo a passo, com os botões
             principais. O organizador vê a explicação dos botões dele ao criar a partida, e o telão passa a explicação
             sozinho (16 segundos por passo) quando o mês 1 abre. Ela aparece uma vez por aparelho. O botão{' '}
             <strong>?</strong> no topo (no telão, <strong>Como jogar</strong>) mostra de novo, com o link para este manual.
@@ -271,7 +270,7 @@ export default function Manual() {
             </li>
             <li>
               Opcional: abra o link do <strong>Telão</strong> num computador ligado à TV ou ao projetor. Ele mostra o QR
-              code, o plantão, quem já enviou a boleta, as cotações e o ranking, e passa a explicação do jogo quando o
+              code, as notícias do mês, quem já enviou as decisões, as cotações e o ranking, e passa a explicação do jogo quando o
               mês 1 abre.
             </li>
             <li>Mostre o QR code ou dite o código de 5 letras. Uma pessoa de cada equipe cria a equipe.</li>
@@ -285,15 +284,14 @@ export default function Manual() {
           <h3>Em cada mês</h3>
           <ol>
             <li>
-              No modo manual, escolha o evento e o dilema. Toque em <strong>Abrir pregão · mês N</strong>. Todos veem o
-              plantão com os eventos (e quantos meses faltam) antes de decidir.
+              No modo manual, escolha o evento e o dilema. Toque em <strong>Abrir mês N</strong>. Todos veem as notícias com os eventos (e quantos meses faltam) antes de decidir.
             </li>
             <li>
-              Acompanhe a lista: quem ainda não enviou a boleta aparece primeiro; quem enviou mostra ✓ e o apelido de
+              Acompanhe a lista: quem ainda não enviou as decisões aparece primeiro; quem enviou mostra ✓ e o apelido de
               quem enviou.
             </li>
             <li>
-              Toque em <strong>Fechar pregão</strong> quando quiser, mesmo antes de o tempo acabar. Quem não enviou repete
+              Toque em <strong>Fechar mês</strong> quando quiser, mesmo antes de o tempo acabar. Quem não enviou repete
               a decisão anterior, sem empréstimo, investidor, troca de local ou dilema. No mês 1, quem não enviou entra
               com uma cafeteria padrão.
             </li>
@@ -303,7 +301,7 @@ export default function Manual() {
               imprevistos e a resposta ao dilema de cada equipe.
             </li>
             <li>
-              Fechou por engano? <strong>Reabrir pregão</strong> desfaz o fechamento, as equipes podem corrigir e o mês é
+              Fechou por engano? <strong>Reabrir mês</strong> desfaz o fechamento, as equipes podem corrigir e o mês é
               calculado de novo. Os imprevistos sorteados continuam os mesmos para as mesmas decisões.
             </li>
           </ol>
@@ -311,7 +309,7 @@ export default function Manual() {
           <h3 id="timer">Timer</h3>
           <ul>
             <li>
-              Com o timer ligado, ele começa sozinho ao abrir cada pregão, com o tempo do mês 1 ou o tempo dos outros
+              Com o timer ligado, ele começa sozinho ao abrir cada mês, com o tempo do mês 1 ou o tempo dos outros
               meses. Com ele desligado, dá para iniciar um timer só para o mês aberto.
             </li>
             <li>
@@ -319,12 +317,11 @@ export default function Manual() {
               minuto e vermelho nos últimos 30 segundos; os celulares vibram quando o aparelho permite.
             </li>
             <li>
-              No painel <strong>Timer do pregão</strong>: <strong>Pausar</strong> / <strong>Continuar</strong>,{' '}
+              No painel <strong>Timer do mês</strong>: <strong>Pausar</strong> / <strong>Continuar</strong>,{' '}
               <strong>+1 min</strong> e <strong>Desligar timer</strong>.
             </li>
             <li>
-              Quando zera, as boletas travam e o celular do organizador fecha o pregão sozinho. Se a página do organizador
-              estiver fechada, o pregão fecha assim que ela for aberta de novo.
+              Quando zera, as decisões travam e o celular do organizador fecha o mês sozinho. Se a página do organizador estiver fechada, o mês fecha assim que ela for aberta de novo.
             </li>
             <li>
               No telão, clique em <strong>Ligar som do timer</strong> para tocar um alarme quando o tempo acabar (o
@@ -361,9 +358,9 @@ export default function Manual() {
               No mês 1, escolham o <strong>tipo de negócio</strong> (não muda depois) e o <strong>local</strong>.
             </li>
             <li>
-              Todo mês, leiam o plantão (eventos e dilema), preencham a boleta e toquem em{' '}
-              <strong>Enviar boleta</strong>. Qualquer celular da equipe pode enviar e alterar até o organizador fechar o
-              pregão. Vale o último envio.
+              Todo mês, leiam as notícias (eventos e dilema), preencham as decisões e toquem em{' '}
+              <strong>Enviar decisões</strong>. Qualquer celular da equipe pode enviar e alterar até o organizador fechar o
+              mês. Vale o último envio.
             </li>
             <li>
               Quando outro celular envia, todos os celulares da equipe recebem a decisão na hora. Se você estiver
@@ -811,8 +808,7 @@ atendidos  = menor valor entre procura, capacidade e estoque`}
         <Section id="ritmo" title="Ritmo pela duração">
           <p>
             Com <strong>ritmo pela duração</strong> ligado (padrão), partidas rápidas ficam mais fáceis e a reta final
-            das partidas longas fica mais difícil. Partidas de 6 a 8 meses não mudam. O ajuste do mês aparece no plantão de
-            notícias, e o organizador pode desligar na configuração da partida.
+            das partidas longas fica mais difícil. Partidas de 6 a 8 meses não mudam. O ajuste do mês aparece nas notícias do mês, e o organizador pode desligar na configuração da partida.
           </p>
 
           <h3>Partidas rápidas</h3>
@@ -1023,7 +1019,7 @@ caixa líquido = caixa − dívidas`}
               <strong>“Conexão instável”.</strong> Espere a internet voltar; nada se perde, tudo fica salvo no servidor.
             </li>
             <li>
-              <strong>“O tempo do mês acabou”.</strong> O timer zerou e as boletas travaram. Vale a última boleta enviada;
+              <strong>“O tempo do mês acabou”.</strong> O timer zerou e as decisões travaram. Vale o último envio;
               quem não enviou repete a decisão anterior.
             </li>
             <li>
@@ -1031,7 +1027,7 @@ caixa líquido = caixa − dívidas`}
               outra partida).
             </li>
             <li>
-              <strong>Organizador ficou em “Fechando pregão”.</strong> Toque em <strong>Tentar fechar de novo</strong>. O
+              <strong>Organizador ficou em “Fechando o mês”.</strong> Toque em <strong>Tentar fechar de novo</strong>. O
               resultado é sempre o mesmo para as mesmas decisões.
             </li>
             <li>

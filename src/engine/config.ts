@@ -23,7 +23,7 @@ export const GAME_MODES = [
  */
 export const RAMP_MAX_MONTHS = 12
 
-/** Timer de cada pregão, em segundos. Desligado por padrão; o mês 1 tem um tempo próprio. */
+/** Timer de cada mês, em segundos. Desligado por padrão; o mês 1 tem um tempo próprio. */
 export const DEFAULT_TIMER: TimerSettings = { enabled: false, firstSeconds: 15 * 60, otherSeconds: 8 * 60 }
 export const MIN_TIMER_SECONDS = 60
 export const MAX_TIMER_SECONDS = 120 * 60

@@ -4,7 +4,7 @@ import { clamp } from '../engine/rules'
 import type { TimerAction } from '../lib/api'
 import { TIMER_WARN_SECONDS, clockText, timerLevel, type TimerView } from '../lib/timer'
 
-/** Relógio do pregão: faixa no topo (celulares), painel (organizador) ou grande (telão). */
+/** Relógio do mês: faixa no topo (celulares), painel (organizador) ou grande (telão). */
 export function RoundClock({ view, variant = 'bar' }: { view: TimerView; variant?: 'bar' | 'panel' | 'tv' }) {
   if (view.phase === 'off') return null
   const level = timerLevel(view)
@@ -21,7 +21,7 @@ export function RoundClock({ view, variant = 'bar' }: { view: TimerView; variant
   )
 }
 
-/** Botões do organizador para o timer do pregão aberto. */
+/** Botões do organizador para o timer do mês aberto. */
 export function HostTimerControls({
   view,
   defaultSeconds,

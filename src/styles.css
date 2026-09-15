@@ -639,8 +639,8 @@ tr.me td {
   border-color: rgba(78, 161, 255, 0.45);
 }
 
-/* Plantão de notícias */
-.plantao {
+/* Notícias do mês */
+.month-news {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -648,7 +648,7 @@ tr.me td {
   min-width: 0;
 }
 
-.plantao-head {
+.month-news-head {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -663,7 +663,7 @@ tr.me td {
   color: var(--down);
 }
 
-.plantao-round {
+.month-news-round {
   color: var(--muted);
 }
 
@@ -690,7 +690,7 @@ tr.me td {
   border-top: 1px solid var(--line);
 }
 
-.plantao-head + .news {
+.month-news-head + .news {
   border-top: 0;
 }
 
@@ -737,7 +737,7 @@ tr.me td {
   color: var(--down);
 }
 
-.plantao-note {
+.month-news-note {
   padding: 0 14px 10px;
 }
 
@@ -1100,7 +1100,7 @@ details[open] summary {
   font-size: clamp(18px, 2vw, 32px);
 }
 
-.tv .plantao-head {
+.tv .month-news-head {
   font-size: clamp(11px, 1vw, 16px);
 }
 
@@ -1374,7 +1374,7 @@ td.spark-cell .spark {
   font-weight: 600;
 }
 
-.boleta-head {
+.decision-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1391,7 +1391,7 @@ td.spark-cell .spark {
   color: var(--up);
 }
 
-.boleta-head .hint {
+.decision-head .hint {
   font-family: var(--font);
   letter-spacing: 0;
   text-transform: none;
@@ -1647,7 +1647,7 @@ td.spark-cell .spark {
   padding: 8px 18px;
 }
 
-/* Timer do pregão */
+/* Timer do mês */
 .round-clock {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

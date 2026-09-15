@@ -10,14 +10,14 @@ const timer = (patch: Partial<RoundTimer> = {}): RoundTimer => ({
   ...patch,
 })
 
-describe('timer do pregão', () => {
+describe('timer do mês', () => {
   it('rodando, esgotado e pausado', () => {
     expect(timerView(timer(), 'open', 2, now)).toEqual({ phase: 'running', seconds: 91, duration: 480 })
     expect(timerView(timer(), 'open', 2, now + 91_000)).toEqual({ phase: 'expired', seconds: 0, duration: 480 })
     expect(timerView(timer({ deadline: null, remaining: 42 }), 'open', 2, now).phase).toBe('paused')
   })
 
-  it('não aparece com o pregão fechado, em outro mês ou sem timer', () => {
+  it('não aparece com o mês fechado, em outro mês ou sem timer', () => {
     expect(timerView(timer(), 'results', 2, now).phase).toBe('off')
     expect(timerView(timer(), 'open', 3, now).phase).toBe('off')
     expect(timerView(null, 'open', 2, now).phase).toBe('off')

@@ -5,7 +5,7 @@ rápido, médio, longo ou personalizado), com timer opcional em cada mês e ritm
 mais fáceis, reta final das longas mais difícil), cada uma com 1 a 5 celulares; o organizador controla a partida pelo próprio celular e o ranking mostra valuation,
 lucro, caixa, reputação e pontos. Eventos com duração, sorte e azar por equipe, seguro e dilemas mensais,
 em modo automático ou manual. Visual de bolsa de valores (código da ação, cotação, Índice KarlMoney, letreiro,
-plantão de notícias e boleta) e explicação passo a passo para equipes, organizador e telão.
+notícias do mês e formulário de decisões) e explicação passo a passo para equipes, organizador e telão.
 
 - Site: https://karlmoney.vercel.app
 - Manual do jogo: https://karlmoney.vercel.app/manual

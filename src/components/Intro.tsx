@@ -156,12 +156,12 @@ function MockQuote({ ticker, name, value, change, series }: { ticker: string; na
   )
 }
 
-function MockPlantao() {
+function MockNews() {
   return (
-    <div className="plantao">
-      <div className="plantao-head">
+    <div className="month-news">
+      <div className="month-news-head">
         <span className="live-dot" />
-        <span className="grow">Plantão · notícias do mercado</span>
+        <span className="grow">Notícias do mês</span>
       </div>
       <div className="news">
         <div className="news-kicker">Urgente · mês 1 de 3</div>
@@ -215,15 +215,14 @@ export function teamSteps({
 }): IntroStep[] {
   const steps: IntroStep[] = [
     {
-      title: 'Bem-vindos ao pregão',
+      title: 'Bem-vindos ao KarlMoney',
       text: (
         <>
           <p>
             Cada equipe abre uma empresa com <strong>{money(START_CASH)}</strong> e vira uma ação na Bolsa KarlMoney.
           </p>
           <p>
-            São <strong>{rounds} meses</strong>, e cada mês é um <strong>pregão</strong>: as equipes decidem, o
-            organizador fecha o pregão e sai o ranking.
+            São <strong>{rounds} meses</strong>. Em cada mês as equipes decidem, o organizador fecha o mês e sai o ranking.
           </p>
         </>
       ),
@@ -233,7 +232,7 @@ export function teamSteps({
             right={
               <>
                 <span>MÊS 1/{rounds}</span>
-                <span className="pill open">Pregão aberto</span>
+                <span className="pill open">Mês aberto</span>
               </>
             }
           />
@@ -243,11 +242,11 @@ export function teamSteps({
       ),
     },
     {
-      title: 'Leiam o plantão de notícias',
+      title: 'Leiam as notícias do mês',
       text: (
         <>
           <p>
-            O <strong>plantão</strong> mostra os eventos do mês. Eles mudam a procura, os custos e os juros, e alguns duram
+            As <strong>notícias do mês</strong> mostram os eventos. Eles mudam a procura, os custos e os juros, e alguns duram
             mais de um mês.
           </p>
           {dilemmas && (
@@ -258,14 +257,14 @@ export function teamSteps({
           {luck && <p>Cada equipe também pode ter um imprevisto de sorte ou azar no fechamento.</p>}
         </>
       ),
-      visual: <MockPlantao />,
+      visual: <MockNews />,
     },
     {
-      title: 'Preencham a boleta',
+      title: 'Preencham as decisões',
       text: (
         <>
           <p>
-            A <strong>boleta</strong> é o formulário de decisões da empresa.
+            No formulário de <strong>decisões</strong> a equipe escolhe o que a empresa vai fazer no mês.
           </p>
           <p>
             No mês 1, escolham o <strong>tipo de negócio</strong> (não muda depois) e o <strong>local</strong>. Todo mês:
@@ -276,8 +275,8 @@ export function teamSteps({
       ),
       visual: (
         <>
-          <div className="boleta-head">
-            <span>Boleta · mês 1</span>
+          <div className="decision-head">
+            <span>Decisões · mês 1</span>
           </div>
           <MockField label="Preço de venda" prefix="R$" value="7,00" />
           <div className="field">
@@ -296,12 +295,12 @@ export function teamSteps({
             Confiram a <strong>previsão de gastos</strong> e toquem no botão verde para enviar.
           </p>
           <p>
-            Dá para alterar até o organizador <strong>fechar o pregão</strong>. Todos os celulares da equipe podem enviar;
+            Dá para alterar até o organizador <strong>fechar o mês</strong>. Todos os celulares da equipe podem enviar;
             vale o último envio.
           </p>
           {timer && (
             <p>
-              Fiquem de olho no <strong>timer</strong> no topo da tela: quando ele zera, a boleta trava. Quem não enviou
+              Fiquem de olho no <strong>timer</strong> no topo da tela: quando ele zera, as decisões travam. Quem não enviou
               repete a decisão anterior (no mês 1, entra com uma cafeteria padrão).
             </p>
           )}
@@ -319,8 +318,8 @@ export function teamSteps({
               <dd>R$ 28.700</dd>
             </div>
           </dl>
-          <span className="btn primary block">Enviar boleta do mês 1</span>
-          <div className="notice ok">Boleta enviada por Ana às 14:02 ✓</div>
+          <span className="btn primary block">Enviar decisões do mês 1</span>
+          <div className="notice ok">Decisões enviadas por Ana às 14:02 ✓</div>
         </>
       ),
     },
@@ -329,7 +328,7 @@ export function teamSteps({
       text: (
         <>
           <p>
-            Quando o pregão fecha, cada ação ganha uma <strong>cotação</strong>: valuation ÷ {SHARES.toLocaleString('pt-BR')}{' '}
+            Quando o mês fecha, cada ação ganha uma <strong>cotação</strong>: valuation ÷ {SHARES.toLocaleString('pt-BR')}{' '}
             ações. Todas começam a {price(IPO_PRICE)}.
           </p>
           <p>
@@ -367,15 +366,14 @@ export function teamSteps({
       text: (
         <>
           <p>
-            O <strong>pregão do mês 1</strong> está aberto. Abram o jogo no celular da equipe, leiam o plantão e enviem a
-            boleta.
+            O <strong>mês 1</strong> está aberto. Abram o jogo no celular da equipe, leiam as notícias e enviem as decisões.
           </p>
           <p>Cada equipe pode usar até {MAX_DEVICES} celulares. O botão “?” no celular mostra esta explicação de novo.</p>
         </>
       ),
       visual: (
         <div className="mock-bell">
-          <span className="pill open">Pregão aberto</span>
+          <span className="pill open">Mês aberto</span>
           <span className="mono">MÊS 1/{rounds}</span>
         </div>
       ),
@@ -419,13 +417,12 @@ export function teamSteps({
 export function hostSteps(rounds: number): IntroStep[] {
   return [
     {
-      title: 'Você comanda o pregão',
+      title: 'Você comanda a partida',
       text: (
         <>
           <p>Este celular controla a partida.</p>
           <p>
-            São <strong>{rounds} meses</strong>, e cada mês é um <strong>pregão</strong>: você abre, as equipes enviam as
-            boletas e você fecha para sair o ranking.
+            São <strong>{rounds} meses</strong>. Em cada mês você abre, as equipes enviam as decisões e você fecha para sair o ranking.
           </p>
         </>
       ),
@@ -434,7 +431,7 @@ export function hostSteps(rounds: number): IntroStep[] {
           right={
             <>
               <span>ABCDE</span>
-              <span className="pill">Pré-abertura</span>
+              <span className="pill">Esperando equipes</span>
               <span className="help-link">?</span>
             </>
           }
@@ -481,11 +478,11 @@ export function hostSteps(rounds: number): IntroStep[] {
         <>
           <p>
             Escolha a <strong>duração</strong>: rápida (3 meses), média (6), longa (12) ou personalizada. Ela só muda antes
-            do mês 1. Se quiser, ligue o <strong>timer</strong> de cada pregão.
+            do mês 1. Se quiser, ligue o <strong>timer</strong> de cada mês.
           </p>
           <p>
             <strong>Automático</strong> sorteia o evento e o dilema de cada mês; <strong>Manual</strong> deixa você escolher
-            antes de abrir cada pregão.
+            antes de abrir cada mês.
           </p>
         </>
       ),
@@ -503,16 +500,16 @@ export function hostSteps(rounds: number): IntroStep[] {
       ),
     },
     {
-      title: 'Abra o pregão',
+      title: 'Abra o mês',
       text: (
         <>
           <p>
-            O botão verde <strong>Abrir pregão</strong> começa o mês e publica o plantão de notícias para todos.
+            O botão verde <strong>Abrir mês</strong> começa o mês e publica as notícias para todos.
           </p>
-          <p>A lista mostra quem já enviou a boleta (✓ e o apelido de quem enviou) e quem ainda falta.</p>
+          <p>A lista mostra quem já enviou as decisões (✓ e o apelido de quem enviou) e quem ainda falta.</p>
           <p>
             Com o timer ligado, o relógio aparece para todos. Dá para <strong>pausar</strong> e dar <strong>+1 min</strong>;
-            quando zera, as boletas travam e o pregão fecha sozinho.
+            quando zera, as decisões travam e o mês fecha sozinho.
           </p>
         </>
       ),
@@ -525,7 +522,7 @@ export function hostSteps(rounds: number): IntroStep[] {
               <i style={{ width: '64%' }} />
             </span>
           </div>
-          <span className="btn primary block">Abrir pregão · mês 1</span>
+          <span className="btn primary block">Abrir mês 1</span>
           <ul className="team-list">
             <li>
               <span className="team-name">Café do Zé</span>
@@ -540,22 +537,22 @@ export function hostSteps(rounds: number): IntroStep[] {
       ),
     },
     {
-      title: 'Feche o pregão',
+      title: 'Feche o mês',
       text: (
         <>
           <p>
-            <strong>Fechar pregão</strong> calcula o mês e publica cotações e ranking, mesmo antes de o tempo acabar. Quem
+            <strong>Fechar mês</strong> calcula o resultado e publica cotações e ranking, mesmo antes de o tempo acabar. Quem
             não enviou repete a decisão anterior (no mês 1, entra com uma cafeteria padrão).
           </p>
           <p>
-            Fechou por engano? <strong>Reabrir pregão</strong> desfaz o fechamento.
+            Fechou por engano? <strong>Reabrir mês</strong> desfaz o fechamento.
           </p>
         </>
       ),
       visual: (
         <>
-          <span className="btn primary block">Fechar pregão · mês 1</span>
-          <span className="btn ghost block">Reabrir pregão do mês 1</span>
+          <span className="btn primary block">Fechar mês 1</span>
+          <span className="btn ghost block">Reabrir mês 1</span>
         </>
       ),
     },

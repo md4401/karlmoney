@@ -47,7 +47,7 @@ export default function Host() {
   const timerView = useRoundTimer(game)
   const autoClosed = useRef<string | null>(null)
 
-  // Tempo esgotado: este celular fecha o pregão sozinho (uma vez por timer).
+  // Tempo esgotado: este celular fecha o mês sozinho (uma vez por timer).
   useEffect(() => {
     if (!token || !game || game.status !== 'open' || timerView.phase !== 'expired') return
     const key = `${game.round}:${game.timer?.deadline}`
@@ -137,7 +137,7 @@ export default function Host() {
     if (
       missing > 0 &&
       !window.confirm(
-        `${missing} equipe(s) não enviaram a boleta. ${consequence} Fechar o pregão do mês ${round} mesmo assim?`,
+        `${missing} equipe(s) não enviaram as decisões. ${consequence} Fechar o mês ${round} mesmo assim?`,
       )
     ) {
       return
@@ -152,7 +152,7 @@ export default function Host() {
   function reopen() {
     if (
       !window.confirm(
-        `Reabrir o pregão do mês ${round}? As equipes poderão mudar as boletas e o mês será calculado de novo.`,
+        `Reabrir o mês ${round}? As equipes poderão mudar as decisões e o mês será calculado de novo.`,
       )
     ) {
       return
@@ -268,7 +268,7 @@ export default function Host() {
                   disabled={busy || teams.length < MIN_TEAMS}
                   onClick={() => openMonth(1)}
                 >
-                  Abrir pregão · mês 1
+                  Abrir mês 1
                 </button>
                 {teams.length < MIN_TEAMS && <p className="hint">Mínimo de {MIN_TEAMS} equipes para começar.</p>}
               </div>
@@ -284,7 +284,7 @@ export default function Host() {
       {g.status === 'open' && (
         <>
           <MonthBanner state={g.state} round={round} />
-          <Panel title="Timer do pregão">
+          <Panel title="Timer do mês">
             <div className="stack-sm">
               <RoundClock view={timerView} variant="panel" />
               <HostTimerControls
@@ -297,7 +297,7 @@ export default function Host() {
             </div>
           </Panel>
           <Panel
-            title={`Pregão do mês ${round} · boletas`}
+            title={`Mês ${round} · decisões`}
             right={
               <span className="mono small-text">
                 {submitted}/{teams.length} enviaram
@@ -311,7 +311,7 @@ export default function Host() {
                 disabled={busy || teams.length === 0}
                 onClick={close}
               >
-                {busy ? 'Fechando pregão…' : `Fechar pregão · mês ${round}`}
+                {busy ? 'Fechando o mês…' : `Fechar mês ${round}`}
               </button>
               {missing > 0 && (
                 <p className="hint">
@@ -341,7 +341,7 @@ export default function Host() {
             </Panel>
           )}
           {previous && (
-            <Panel title={`Ranking após o pregão do mês ${previous.round}`}>
+            <Panel title={`Ranking após o mês ${previous.round}`}>
               <RankingTable rows={previous.ranking} market={market} round={previous.round} />
             </Panel>
           )}
@@ -349,14 +349,14 @@ export default function Host() {
       )}
 
       {g.status === 'closing' && (
-        <Panel title={`Fechando o pregão do mês ${round}`}>
+        <Panel title={`Fechando o mês ${round}`}>
           <p className="muted">As cotações estão sendo calculadas. Se a tela ficar parada aqui, tente de novo.</p>
           <div className="actions">
             <button type="button" className="btn primary" disabled={busy} onClick={close}>
               Tentar fechar de novo
             </button>
             <button type="button" className="btn ghost" disabled={busy} onClick={() => run(() => backToOpen(g, hostToken))}>
-              Voltar a aceitar boletas
+              Voltar a aceitar decisões
             </button>
           </div>
         </Panel>
@@ -370,7 +370,7 @@ export default function Host() {
                 <>
                   {nextControls(round + 1)}
                   <button type="button" className="btn primary block" disabled={busy} onClick={() => openMonth(round + 1)}>
-                    Abrir pregão · mês {round + 1}
+                    Abrir mês {round + 1}
                   </button>
                 </>
               ) : (
@@ -384,12 +384,12 @@ export default function Host() {
                 </button>
               )}
               <button type="button" className="btn ghost block" disabled={busy} onClick={reopen}>
-                Reabrir pregão do mês {round}
+                Reabrir mês {round}
               </button>
             </div>
           </Panel>
           <MarketSummary market={market} round={round} />
-          <Panel title={`Fechamento do pregão · mês ${round}`} right={<span className="hint">{eventLabel(record?.event)}</span>}>
+          <Panel title={`Fechamento do mês ${round}`} right={<span className="hint">{eventLabel(record?.event)}</span>}>
             {record ? (
               <RankingTable rows={record.ranking} market={market} round={round} />
             ) : (
