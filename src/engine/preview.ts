@@ -26,6 +26,7 @@ import { retailPreview, type RetailPreview } from './sectors/retail'
 import { servicesPreview, type ServicesPreview } from './sectors/services'
 import { tourismPreview, type TourismPreview } from './sectors/tourism'
 import { transportPreview, type TransportPreview } from './sectors/transport'
+import { constructionPreview, type ConstructionPreview } from './sectors/construction'
 import { platformFeeRate, returningCustomers } from './sectors/online'
 import {
   bribeHeat,
@@ -122,6 +123,8 @@ export interface MonthPreview {
   tourism?: TourismPreview
   /** Transporte: combustível, frota (compra, venda, manutenção e quebras esperadas) ou motoristas do app de corrida. */
   transport?: TransportPreview
+  /** Construção: juros do mês e a situação das obras, dos imóveis ou dos contratos. */
+  construction?: ConstructionPreview
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -171,6 +174,13 @@ export function previewMonth(
   const transport = MODES[ctx.settings.mode].mechanics.transport
     ? transportPreview(team, decision, ctx.fuel, mods, { raise: accepted('aumento'), green: accepted('sustentavel') })
     : undefined
+  // Construção: juros do mês, obras, imóveis ou contratos.
+  const construction = MODES[ctx.settings.mode].mechanics.construction
+    ? constructionPreview(team, decision, round, ctx.settings, mods, {
+        raise: accepted('aumento'),
+        green: accepted('sustentavel'),
+      })
+    : undefined
   const goods = commodities
     ? Math.round(decision.produce * biz.unitCost * costMult)
     : factory
@@ -207,7 +217,18 @@ export function previewMonth(
     crimeCosts +
     frontCost +
     (factory?.machineSpend ?? 0) +
-    (transport?.fleet ? transport.fleet.purchase - transport.fleet.saleValue + transport.fleet.maintenanceCost : 0)
+    (transport?.fleet ? transport.fleet.purchase - transport.fleet.saleValue + transport.fleet.maintenanceCost : 0) +
+    (construction?.builder
+      ? construction.builder.buildSpend - construction.builder.financed + construction.builder.interest
+      : 0) +
+    (construction?.rental
+      ? construction.rental.purchaseCash +
+        construction.rental.payoff -
+        construction.rental.saleValue +
+        construction.rental.saleCost +
+        construction.rental.interest +
+        construction.rental.amortization
+      : 0)
   const cashNow = team?.cash ?? START_CASH
   const inflow = decision.loan + decision.investment + dilemmaInflow
   const appsOn = deliveryApps(ctx.settings.mode, biz, { apps: true }, team?.reputation ?? START_REPUTATION, mods.appDemand)
@@ -217,7 +238,13 @@ export function previewMonth(
 
   return {
     decision,
-    capacity: transport
+    capacity: construction?.builder
+      ? construction.builder.stock
+      : construction?.rental
+        ? Math.min(construction.rental.units, construction.rental.capacity)
+        : construction?.broker
+          ? construction.broker.salesCapacity
+          : transport
       ? Math.min(transport.staffCapacity, transport.fleet?.expectedCapacity ?? transport.drivers?.capacity ?? 0)
       : factory
       ? factory.capacity
@@ -232,7 +259,9 @@ export function previewMonth(
         QUALITY[decision.quality].capacityMult *
         (accepted('aumento') ? RAISE.capacityMult : 1),
     ),
-    stockAvailable: factory
+    stockAvailable: construction?.builder
+      ? construction.builder.stock
+      : factory
       ? factory.finishedStock + factory.produced
       : commodities
       ? (team?.stockUnits ?? 0)
@@ -307,5 +336,6 @@ export function previewMonth(
         )
       : undefined,
     transport,
+    construction,
   }
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   AFFINITY,
   BUSINESSES,
+  CONSTRUCTION,
   CRIME,
   INSURANCE_COVERAGE,
   LOCATIONS,
@@ -21,6 +22,7 @@ import { modeConfig } from '../engine/modes'
 import { previewMonth } from '../engine/preview'
 import {
   allowedLocations,
+  buildLag,
   defaultDecision,
   devEffortFor,
   frontUpgradeCost,
@@ -31,6 +33,7 @@ import {
 import type { Decision, MonthResult, TeamState } from '../engine/types'
 import { clock, int, money, money2, share, signedMoney } from '../lib/format'
 import { CommodityPanels } from './modes/CommodityPanels'
+import { ConstructionPanels } from './modes/ConstructionPanels'
 import { IndustryPanels } from './modes/IndustryPanels'
 import { RetailPanels } from './modes/RetailPanels'
 import { ServicesPanels } from './modes/ServicesPanels'
@@ -119,6 +122,7 @@ export function DecisionForm({
   const servicesMode = mode.mechanics.services === true
   const tourismMode = mode.mechanics.tourism === true
   const transportMode = mode.mechanics.transport === true
+  const constructionMode = mode.mechanics.construction === true
   const currentFront = team?.front ?? 'nenhuma'
   const rivals = others.filter((t) => t.location === decision.location).length
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
@@ -284,7 +288,7 @@ export function DecisionForm({
                     <span>
                       {commodity ? 'Produz por trabalhador' : industry ? 'Produz por funcionário' : 'Atende por funcionário'}
                     </span>
-                    <b>{int(b.capacityPerEmployee)}</b>
+                    <b>{decimal(b.capacityPerEmployee)}</b>
                     <span>{commodity ? 'Máx. trabalhadores' : 'Máx. funcionários'}</span>
                     <b>{b.maxEmployees}</b>
                     <span>Estoque</span>
@@ -385,6 +389,42 @@ export function DecisionForm({
                         <b>{bestMonths(b.season)}</b>
                       </>
                     )}
+                    {constructionMode &&
+                      (b.buildMonths ? (
+                        <>
+                          <span>Obra fica pronta em</span>
+                          <b>
+                            {buildLag(b, ctx.settings.rounds)} {buildLag(b, ctx.settings.rounds) === 1 ? 'mês' : 'meses'}
+                          </b>
+                          <span>Começa com</span>
+                          <b>{int(b.startHomes ?? 0)} casas prontas</b>
+                          <span>Casa pronta parada custa</span>
+                          <b>{money(b.holdingCost ?? 0)} ao mês</b>
+                        </>
+                      ) : b.propertyPrice ? (
+                        <>
+                          <span>Imóvel custa</span>
+                          <b>{money(b.propertyPrice)}</b>
+                          <span>Começa com</span>
+                          <b>{int(b.startProperties ?? 0)} imóveis</b>
+                          <span>Inquilinos saem</span>
+                          <b>{percent(b.churn ?? 0)} ao mês</b>
+                        </>
+                      ) : b.adminFee ? (
+                        <>
+                          <span>Contratos de administração</span>
+                          <b>começa com {int(b.startPortfolio ?? 0)}</b>
+                          <span>Cada contrato paga</span>
+                          <b>{money(b.adminFee)} ao mês</b>
+                          <span>Vendas que viram contrato</span>
+                          <b>{percent(b.memberShare ?? 0)}</b>
+                        </>
+                      ) : (
+                        <>
+                          <span>Juros afastam clientes</span>
+                          <b>{level(b.rateDemand ?? 0, 0.6, 1.2)}</b>
+                        </>
+                      ))}
                     {transportMode &&
                       (b.ridesPerDriver ? (
                         <>
@@ -556,7 +596,16 @@ export function DecisionForm({
                   ? ` · combustível ×${decimal(QUALITY[decision.quality].costMult)} · salários ×${decimal(
                       TRANSPORT.qualitySalary[decision.quality],
                     )} · desgaste ×${decimal(TRANSPORT.qualityWear[decision.quality])}`
-                  : ''
+                  : // Construção: acabamento melhor custa mais na obra, pede equipe mais cara e segura mais inquilinos.
+                    constructionMode
+                    ? ` · salários ×${decimal(CONSTRUCTION.qualitySalary[decision.quality])}${
+                        biz.buildMonths
+                          ? ` · acabamento ×${decimal(
+                              1 + (QUALITY[decision.quality].costMult - 1) * (biz.qualityCostSpread ?? 1),
+                            )}`
+                          : ''
+                      }${biz.churn ? ` · saídas ×${decimal(CONSTRUCTION.qualityChurn[decision.quality])}` : ''}`
+                    : ''
             }`}
           />
           <NumberField
@@ -564,7 +613,12 @@ export function DecisionForm({
             step={1}
             value={draft.employees}
             onChange={(employees) => update({ employees })}
-            hint={`Capacidade: ${int(preview.capacity)} ${biz.unitLabel} · máx. ${biz.maxEmployees} funcionários${
+            hint={`Capacidade: ${
+              // Construtora: a equipe não atende clientes, toca as casas em obra.
+              preview.construction?.builder
+                ? `${int(preview.construction.builder.capacity)} casas em obra`
+                : `${int(preview.capacity)} ${biz.unitLabel}`
+            } · máx. ${biz.maxEmployees} funcionários${
               preview.monthsToLaunch > 0 ? ' · cada um soma 1 pessoa-mês ao produto' : ''
             }`}
           />
@@ -641,6 +695,18 @@ export function DecisionForm({
 
       {transportMode && (
         <TransportPanels draft={draft} decision={decision} preview={preview} lastResult={lastResult} update={update} />
+      )}
+
+      {constructionMode && (
+        <ConstructionPanels
+          round={round}
+          rounds={ctx.settings.rounds}
+          draft={draft}
+          decision={decision}
+          preview={preview}
+          lastResult={lastResult}
+          update={update}
+        />
       )}
 
       {online && (
@@ -877,7 +943,11 @@ export function DecisionForm({
               label={
                 preview.transport?.fleet
                   ? `Custo por ${biz.unitLabel.replace(/s$/, '')} (com combustível)`
-                  : 'Custo por cliente atendido'
+                  : preview.construction?.builder
+                    ? 'Custo de cada casa'
+                    : preview.construction?.rental
+                      ? 'Manutenção de cada imóvel'
+                      : 'Custo por cliente atendido'
               }
               value={money2(preview.variableCostPerUnit)}
             />
@@ -905,6 +975,31 @@ export function DecisionForm({
           )}
           {preview.transport?.fleet && preview.transport.fleet.maintenanceCost > 0 && (
             <Line label="Manutenção da frota" value={money(-preview.transport.fleet.maintenanceCost)} />
+          )}
+          {preview.construction?.builder && preview.construction.builder.buildSpend > 0 && (
+            <Line
+              label="Obras do mês (fora o financiado)"
+              value={money(-(preview.construction.builder.buildSpend - preview.construction.builder.financed))}
+            />
+          )}
+          {preview.construction?.rental && preview.construction.rental.purchaseCash > 0 && (
+            <Line label="Imóveis novos (fora o financiado)" value={money(-preview.construction.rental.purchaseCash)} />
+          )}
+          {preview.construction?.rental && preview.construction.rental.saleValue > 0 && (
+            <>
+              <Line label="Venda de imóveis" value={signedMoney(preview.construction.rental.saleValue)} tone="up" />
+              <Line label="Custo da venda e quitação" value={money(-(preview.construction.rental.saleCost + preview.construction.rental.payoff))} />
+            </>
+          )}
+          {preview.construction?.rental &&
+            preview.construction.rental.interest + preview.construction.rental.amortization > 0 && (
+              <Line
+                label="Parcelas do financiamento"
+                value={money(-(preview.construction.rental.interest + preview.construction.rental.amortization))}
+              />
+            )}
+          {preview.construction?.builder && preview.construction.builder.interest > 0 && (
+            <Line label="Juros do financiamento" value={money(-preview.construction.builder.interest)} />
           )}
           <Line total label="Total de gastos" value={money(-preview.totalSpend)} />
           <Line label="Caixa atual" value={money(preview.cashNow)} />

@@ -1132,3 +1132,67 @@ anteriores mudou: 48 partidas gravadas antes e depois (bots e decisões sorteada
   - 30 equipes, 6 sorteios (3 a 48 meses): valuation mediana de R$ 1,46 mi a R$ 4,49 mi, sem equipe com prejuízo nem com
     empréstimo emergencial; pontos médios da locadora 64 a 82, app 71 a 79, entregas 62 a 76 e transportadora 69 a 75;
   - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 58, 42 e 32; médio 57, 56 e 57; difícil 67, 69 e 71.
+
+### 14.9 Construção e imóveis
+- **Negócios:** construtora (casas), imobiliária (vendas), reformas (reformas) e aluguel de imóveis (aluguéis).
+  - Locais próprios, sem penalidade entre negócios diferentes: área de expansão, bairro nobre, região central e
+    periferia.
+  - Bolsa Imobiliária, Índice da Construção e Imóveis (ICI).
+- **Financiamento próprio** (decisão `financeShare`, de 0 a 70%, metade por padrão):
+  - juros de 1,2% ao mês mais os eventos (as mudanças nos juros do banco contam 25%);
+  - vale para as obras começadas e para os imóveis comprados no mês: o financiamento paga essa parte na hora, os juros
+    correm todo mês sobre o que falta pagar e a dívida sai do valuation, mesmo quando as parcelas passam do fim da
+    partida;
+  - juros altos afastam quem depende de financiamento: procura × (juros normais ÷ juros do mês)^sensibilidade
+    (construtora 1,5, imobiliária 1,2 e reformas 0,5).
+- **Obras** (`projects` do time: mês em que fica pronta, casas, gasto por mês, custo, dívida, parte financiada e
+  acabamento):
+  - a obra fica pronta em 1 mês nas partidas de até 3 meses, 2 nas de até 12 e 3 nas mais longas;
+  - a empresa abre com 6 casas prontas de R$ 36 mil (o custo delas está no investimento inicial) e vende a R$ 50 mil;
+  - cada casa em obra paga custo ÷ meses de obra por mês (a parte financiada vira dívida) e a equipe toca 2 casas em
+    obra por funcionário; casa pronta parada custa R$ 400 por mês;
+  - a venda usa o custo médio das casas prontas e quita a parte financiada delas; obra que não fica pronta até o fim
+    conta pelo custo já gasto no valuation;
+  - o comprador vê o acabamento das casas à venda (a qualidade de quando foram construídas), não a qualidade do mês;
+  - reputação: +4 quando vende para todos os compradores do mês e até −5 quando faltam casas.
+- **Aluguel de imóveis** (`properties`: lotes com preço pago, valor, dívida, principal e meses desde a compra;
+  `tenants`):
+  - a empresa abre com 30 imóveis de R$ 30 mil, 85% deles alugados por R$ 1.000, e a manutenção custa R$ 50 por imóvel;
+  - decisões: comprar imóveis pelo preço do mês e vender (vão os mais antigos, por 6% de custo, quitando a dívida deles);
+  - os imóveis valorizam 0,3% ao mês (mais ou menos com os eventos) e amortizam em 120 meses; imóvel vago custa R$ 200
+    por mês e recebe quem procurar;
+  - inquilinos que saem no mês = 4% × qualidade (econômica ×1,3, premium ×0,75) × (preço ÷ referência)² × eventos, de 1%
+    a 40%; a equipe dá conta de 40 imóveis por funcionário.
+- **Imobiliária** (`portfolio`): cada contrato de administração paga R$ 250 por mês e ocupa 0,08 venda da equipe; 20% das
+  vendas viram contrato novo, e os contratos saem com a mesma conta dos inquilinos. Começa com 40 contratos.
+- **Reformas:** serviço rápido, com estoque de material (perde 1% por mês) e pouca sensibilidade aos juros.
+- **Qualidade:** salários ×0,9 na econômica e ×1,3 no premium; na construtora o acabamento muda o custo da casa em 60%
+  do normal (e é o que o comprador vê nas casas prontas).
+- **Telas:** painéis "Juros e financiamento", "Obras e casas prontas", "Imóveis e inquilinos" e "Carteira de contratos";
+  gastos do mês com obras, compras, venda e parcelas; seções "Obras e casas", "Imóveis e inquilinos" e "Carteira de
+  contratos" no relatório, com juros, custo das casas paradas e dos imóveis vagos, custo da venda e salários pela
+  qualidade no resultado do mês; colunas novas na planilha.
+- **Eventos:** 12 novos (Selic sobe, crédito imobiliário, cimento caro, boom imobiliário, chuvas nas obras, habitação
+  popular, reformas em alta, falta de pedreiros, aluguéis em alta, inquilinos atrasam, insegurança no centro e imóveis
+  valorizam) e 6 do Clássico.
+- **Bots:** o médio começa obras para a procura dos próximos meses, compra imóveis quando faltam vagos e financia
+  metade; o difícil não começa obra que só fica pronta depois do fim, financia menos quando os juros sobem e só compra
+  imóvel quando o aluguel paga os juros da parte financiada; o fácil erra as obras e as compras e sorteia o
+  financiamento.
+- **Primeiras versões descartadas no balanceamento:**
+  - aluguel de R$ 900 com 25 imóveis: o negócio ficava em 46 a 53 pontos nas multidões, sempre o último;
+  - sem a saída de inquilinos crescer ao quadrado com o preço, o premium dava 114% a 119%;
+  - obra de 3 meses nas partidas de 12: a construtora caía para 51 pontos, contra 73 com obra de 2 meses;
+  - construtora com 10 casas prontas e custo de R$ 37,5 mil: abria com 86 pontos em 3 meses e desabava para 52 em 12.
+- **Balanceamento** (empresa sozinha, gestão equilibrada, média dos locais; `npm run balance -- construcao`):
+  - valuation em 6 meses: construtora R$ 2,15 mi, aluguel R$ 2,08 mi, reformas R$ 1,74 mi e imobiliária R$ 1,55 mi; em
+    24 meses o aluguel passa na frente (R$ 4,43 mi contra R$ 3,29 mi da construtora);
+  - construtora sem financiamento: 55% (os juros de 1,2% ao mês custam menos que a obra parada); com 70%: 103%; sem
+    começar obras: 13%. No aluguel, sem financiamento 94%, com 70% 99% e sem comprar imóveis 88%;
+  - econômica barata: 65% a 83%. Premium: 96% na construtora e 103% a 112% nos outros (o preço alto tira inquilinos e
+    contratos);
+  - subdimensionada (60% da procura): 20% a 56%, menos no aluguel (100%, porque os imóveis já estão alugados);
+  - 30 equipes, 6 sorteios (3 a 48 meses): valuation mediana de R$ 1,79 mi a R$ 5,58 mi, sem equipe com prejuízo nem com
+    empréstimo emergencial; pontos médios da construtora 80 a 63, reformas 73 a 76, imobiliária 66 a 70 e aluguel 53 a
+    67 (o aluguel guarda o dinheiro em patrimônio, que pesa menos nos pontos que o caixa);
+  - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 59, 45 e 50; médio 66, 56 e 56; difícil 70, 65 e 68.

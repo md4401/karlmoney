@@ -388,6 +388,36 @@ export const TRANSPORT = {
   },
 }
 
+/** Construção e imóveis: obras que levam meses, financiamento próprio, inquilinos e contratos de administração. */
+export const CONSTRUCTION = {
+  /** Financiamento próprio de até 70% das obras e dos imóveis comprados (padrão: metade). */
+  maxFinance: 0.7,
+  defaultFinance: 0.5,
+  /** Juros do financiamento: 1,2% ao mês + eventos (as mudanças nos juros do banco contam 25%). */
+  rate: 0.012,
+  bankRateShare: 0.25,
+  /** Imóveis comprados: amortização em 120 meses, valorização de 0,3% ao mês e venda com 6% de custos. */
+  termMonths: 120,
+  appreciation: 0.003,
+  saleCost: 0.06,
+  maxProperties: 80,
+  /** Obras: 1 mês em partidas de até 3 meses, 2 em partidas de até 12 e os meses do negócio nas mais longas. */
+  shortRounds: 3,
+  mediumRounds: 12,
+  /** Construtora: reputação +4 quando vende para todos os compradores; até −5 quando faltam casas. */
+  fullSaleReputation: 4,
+  maxMissedReputation: 5,
+  /** Ocupação dos imóveis no começo e saída de inquilinos (e de contratos da imobiliária) pela qualidade. */
+  startOccupancy: 0.85,
+  qualityChurn: { economica: 1.3, padrao: 1, premium: 0.75 } as Record<Quality, number>,
+  /** Aluguel e taxa caros pesam ao quadrado na saída: dobrar o preço quadruplica quem vai embora. */
+  churnPriceExp: 2,
+  minChurn: 0.01,
+  maxChurn: 0.4,
+  /** Salários pela qualidade: acabamento e atendimento premium pedem equipe mais cara. */
+  qualitySalary: { economica: 0.9, padrao: 1, premium: 1.3 } as Record<Quality, number>,
+}
+
 export const FIRST_DILEMMA_ROUND = 2
 /** Reformas somadas aumentam a procura em no máximo 25%. */
 export const MAX_BONUS_ATTRACTION = 1.25
@@ -535,6 +565,19 @@ export interface BusinessConfig {
   ridesPerDriver?: number
   startDrivers?: number
   driverCost?: number
+  /** Construtora: meses de obra (nas partidas longas), casas prontas com que começa e custo de cada casa parada por mês. */
+  buildMonths?: number
+  startHomes?: number
+  holdingCost?: number
+  /** Construção: quanto os juros do financiamento mudam a procura (juros altos afastam quem precisa de crédito). */
+  rateDemand?: number
+  /** Aluguel de imóveis: preço de um imóvel no começo da partida e com quantos a empresa começa. */
+  propertyPrice?: number
+  startProperties?: number
+  /** Imobiliária: contratos de administração com que começa, taxa mensal de cada um e quanto cada um ocupa da equipe (em vendas). */
+  startPortfolio?: number
+  adminFee?: number
+  adminEffort?: number
 }
 
 const STANDARD_RAMP = [0.85, 1, 1, 1, 1, 1]
@@ -1949,6 +1992,112 @@ export const BUSINESSES: Record<BusinessId, BusinessConfig> = {
     fuelPerUnit: 0,
     fuelDemand: 0.5,
   },
+  construtora: {
+    id: 'construtora',
+    label: 'Construtora',
+    unitLabel: 'casas',
+    spaceLabel: 'Escritório e canteiro',
+    online: false,
+    refPrice: 50_000,
+    baseDemand: 3,
+    unitCost: 36_000,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 3200,
+    capacityPerEmployee: 2,
+    maxEmployees: 30,
+    setupCost: 15_000,
+    space: { kind: 'rent', mult: 0.8 },
+    relocationFee: 8000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.08,
+    buildMonths: 3,
+    startHomes: 6,
+    holdingCost: 400,
+    rateDemand: 1.5,
+    priceSensitivity: 2.5,
+    qualityCostSpread: 0.6,
+  },
+  imobiliaria: {
+    id: 'imobiliaria',
+    label: 'Imobiliária',
+    unitLabel: 'vendas',
+    spaceLabel: 'Aluguel',
+    online: false,
+    refPrice: 4000,
+    baseDemand: 10,
+    unitCost: 600,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 3500,
+    capacityPerEmployee: 2.5,
+    maxEmployees: 30,
+    setupCost: 12_000,
+    space: { kind: 'rent', mult: 0.8 },
+    relocationFee: 5000,
+    revenueMultiple: 0.15,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.07,
+    rateDemand: 1.2,
+    churn: 0.04,
+    memberShare: 0.2,
+    startPortfolio: 40,
+    adminFee: 250,
+    adminEffort: 0.08,
+  },
+  reformas: {
+    id: 'reformas',
+    label: 'Reformas',
+    unitLabel: 'reformas',
+    spaceLabel: 'Depósito',
+    online: false,
+    refPrice: 7000,
+    baseDemand: 10,
+    unitCost: 2900,
+    hasStock: true,
+    stockLoss: 0.01,
+    salary: 2800,
+    capacityPerEmployee: 2,
+    maxEmployees: 30,
+    setupCost: 10_000,
+    space: { kind: 'rent', mult: 0.6 },
+    relocationFee: 4000,
+    revenueMultiple: 0.15,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.07,
+    rateDemand: 0.5,
+  },
+  aluguel_imoveis: {
+    id: 'aluguel_imoveis',
+    label: 'Aluguel de imóveis',
+    unitLabel: 'aluguéis',
+    spaceLabel: 'Escritório',
+    online: false,
+    refPrice: 1000,
+    baseDemand: 3,
+    unitCost: 50,
+    hasStock: false,
+    stockLoss: 0,
+    salary: 2800,
+    capacityPerEmployee: 40,
+    maxEmployees: 30,
+    setupCost: 8000,
+    space: { kind: 'rent', mult: 0.5 },
+    relocationFee: 3000,
+    revenueMultiple: 0.1,
+    profitMultiple: 2.5,
+    ramp: STANDARD_RAMP,
+    volatility: 0.05,
+    churn: 0.04,
+    priceSensitivity: 1.5,
+    propertyPrice: 30_000,
+    startProperties: 30,
+    holdingCost: 200,
+  },
 }
 
 export interface LocationConfig {
@@ -2388,6 +2537,54 @@ export const LOCATIONS: Record<LocationId, LocationConfig> = {
     volatility: 0.05,
     noCrossPenalty: true,
   },
+  area_expansao: {
+    id: 'area_expansao',
+    label: 'Área em expansão',
+    online: false,
+    movement: 1,
+    rent: 2500,
+    priceSensitivity: 1.1,
+    qualitySensitivity: 0.9,
+    loyalty: 0.9,
+    volatility: 0.07,
+    noCrossPenalty: true,
+  },
+  bairro_nobre: {
+    id: 'bairro_nobre',
+    label: 'Bairro nobre',
+    online: false,
+    movement: 0.9,
+    rent: 6000,
+    priceSensitivity: 0.7,
+    qualitySensitivity: 1.3,
+    loyalty: 1,
+    volatility: 0.05,
+    noCrossPenalty: true,
+  },
+  regiao_central: {
+    id: 'regiao_central',
+    label: 'Região central',
+    online: false,
+    movement: 1.2,
+    rent: 5000,
+    priceSensitivity: 1,
+    qualitySensitivity: 1,
+    loyalty: 0.8,
+    volatility: 0.06,
+    noCrossPenalty: true,
+  },
+  periferia: {
+    id: 'periferia',
+    label: 'Periferia',
+    online: false,
+    movement: 1,
+    rent: 1800,
+    priceSensitivity: 1.4,
+    qualitySensitivity: 0.7,
+    loyalty: 1.1,
+    volatility: 0.06,
+    noCrossPenalty: true,
+  },
 }
 
 export const LOCATION_IDS: LocationId[] = [
@@ -2426,6 +2623,10 @@ export const LOCATION_IDS: LocationId[] = [
   'centro_cidade',
   'aeroporto',
   'bairros_afastados',
+  'area_expansao',
+  'bairro_nobre',
+  'regiao_central',
+  'periferia',
 ]
 
 export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> = {
@@ -2486,4 +2687,8 @@ export const AFFINITY: Record<BusinessId, Partial<Record<LocationId, number>>> =
   entregas_moto: { rodovia: 0.7, centro_cidade: 1.3, aeroporto: 0.9, bairros_afastados: 1.1 },
   app_corrida: { centro_cidade: 1.25, aeroporto: 1.2, bairros_afastados: 1 },
   locadora: { rodovia: 0.9, centro_cidade: 1, aeroporto: 1.25 },
+  construtora: { area_expansao: 1.35, bairro_nobre: 0.9, periferia: 1.1 },
+  imobiliaria: { area_expansao: 1, bairro_nobre: 1.2, regiao_central: 1.25 },
+  reformas: { bairro_nobre: 1.2, regiao_central: 1, periferia: 1.1 },
+  aluguel_imoveis: { area_expansao: 1, bairro_nobre: 0.9, regiao_central: 1.3, periferia: 1.1 },
 }

@@ -5,7 +5,7 @@
  * Uso: npm run e2e -- 30
  */
 import { BOT_BY } from '../src/engine/bots'
-import { BUSINESSES, DEFAULT_ROUNDS, MAX_TEAMS } from '../src/engine/config'
+import { BUSINESSES, CONSTRUCTION, DEFAULT_ROUNDS, MAX_TEAMS } from '../src/engine/config'
 import { EVENTS } from '../src/engine/events'
 import { normalizeState } from '../src/engine/game'
 import { MODES, MODE_IDS } from '../src/engine/modes'
@@ -499,6 +499,12 @@ async function modeGame(mode: ModeId) {
           sellVehicles: i === 0 && round === 3 ? 1 : 0,
           maintenance: (['nenhuma', 'preventiva', 'completa'] as const)[i % 3],
           commission: 0.3,
+          // Construção: a construtora começa 2 casas por mês; o aluguel compra um imóvel no mês 2 e vende um no mês 3;
+          // metade das empresas financia o máximo e a outra metade não financia nada.
+          produce: 2,
+          buyProperties: i === 3 && round === 2 ? 1 : 0,
+          sellProperties: i === 3 && round === 3 ? 1 : 0,
+          financeShare: i % 2 === 0 ? CONSTRUCTION.maxFinance : 0,
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
         })
       }),
@@ -589,6 +595,46 @@ async function modeGame(mode: ModeId) {
     check(
       apps.length > 0 && apps.every((r) => r.decision.commission === 0.3 && r.transport!.drivers!.start > 0),
       `${apps.length} resultados do app de corrida com motoristas e comissão`,
+    )
+  }
+  if (info.mechanics.construction) {
+    check(
+      results.every((r) => r.construction !== undefined && r.construction.rate > 0),
+      'juros do financiamento em todos os resultados',
+    )
+    const builders = results.filter((r) => r.construction?.builder)
+    check(
+      builders.length > 0 &&
+        builders.every((r) => {
+          const b = r.construction!.builder!
+          return b.started === r.decision.produce && b.sold <= b.stockStart + b.readyNow
+        }),
+      `${builders.length} resultados da construtora: obras começadas e vendas até as casas prontas`,
+    )
+    check(
+      builders.some((r) => r.construction!.builder!.inProgress > 0 && r.construction!.debt > 0),
+      'casas em obra e dívida do financiamento no fim do mês',
+    )
+    const rentals = results.filter((r) => r.construction?.rental)
+    check(
+      rentals.length > 0 &&
+        rentals.every((r) => {
+          const x = r.construction!.rental!
+          return x.units === x.unitsStart - x.sold + x.bought && x.tenants + x.vacant <= x.units
+        }),
+      `${rentals.length} resultados do aluguel: imóveis do começo − vendidos + comprados`,
+    )
+    const landlord = joined[3]?.team_id
+    check(game.state.history[1].results[landlord]?.construction?.rental?.bought === 1, 'imóvel comprado no mês 2')
+    check(game.state.history[2].results[landlord]?.construction?.rental?.sold === 1, 'imóvel vendido no mês 3')
+    const brokers = results.filter((r) => r.construction?.broker)
+    check(
+      brokers.length > 0 &&
+        brokers.every((r) => {
+          const b = r.construction!.broker!
+          return b.portfolio === b.portfolioStart - b.lost + b.newContracts
+        }),
+      `${brokers.length} resultados da imobiliária: carteira do começo − saídas + contratos novos`,
     )
   }
   if (info.mechanics.services) {

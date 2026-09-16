@@ -2,6 +2,7 @@ import {
   AFFINITY,
   BUSINESSES,
   COMMODITY,
+  CONSTRUCTION,
   CRIME,
   INDUSTRY,
   DELIVERY_APPS,
@@ -12,6 +13,7 @@ import {
   MAX_INVESTOR_STAKE,
   MAX_MARKETING,
   MAX_STOCK,
+  MIN_INTEREST_RATE,
   PRICE_RATIO_MAX,
   PRICE_RATIO_MIN,
   QUALITY,
@@ -25,7 +27,19 @@ import {
   type LocationConfig,
 } from './config'
 import { MODES } from './modes'
-import type { BusinessId, Decision, FrontId, LocationId, ModeId, Quality, TeamState, VehicleLot } from './types'
+import type { Modifiers } from './events'
+import type {
+  BuildProject,
+  BusinessId,
+  Decision,
+  FrontId,
+  LocationId,
+  ModeId,
+  PropertyLot,
+  Quality,
+  TeamState,
+  VehicleLot,
+} from './types'
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
@@ -133,6 +147,48 @@ export function breakChance(wear: number): number {
 /** Transporte: valor de mercado de um veículo pela idade e pelo desgaste. */
 export function marketValue(biz: BusinessConfig, lot: Pick<VehicleLot, 'price' | 'age' | 'wear'>): number {
   return lot.price * (1 - (biz.ageDepreciation ?? 0)) ** lot.age * (1 - (TRANSPORT.wearValue * lot.wear) / 100)
+}
+
+/** Construção: meses de obra (partidas curtas têm obras mais rápidas); 0 em negócios sem obra. */
+export function buildLag(biz: BusinessConfig, rounds: number): number {
+  if (!biz.buildMonths) return 0
+  if (rounds <= CONSTRUCTION.shortRounds) return 1
+  return rounds <= CONSTRUCTION.mediumRounds ? Math.min(2, biz.buildMonths) : biz.buildMonths
+}
+
+/** Construtora: casas que a equipe consegue manter em obra ao mesmo tempo. */
+export function buildCapacity(biz: BusinessConfig, employees: number, quality: Quality): number {
+  return Math.floor(employees * biz.capacityPerEmployee * QUALITY[quality].capacityMult)
+}
+
+/** Construtora: casas que continuam em obra no mês (as que ficam prontas nele já saíram da obra). */
+export function unitsInProgress(projects: BuildProject[] | undefined, round: number): number {
+  return (projects ?? []).filter((x) => x.ready > round).reduce((sum, x) => sum + x.units, 0)
+}
+
+/** Construção: juros do financiamento no mês (1% ao mês + eventos; as mudanças nos juros do banco contam 25%). */
+export function financingRate(mods: Pick<Modifiers, 'bankRateAdd' | 'financingRateAdd'>): number {
+  return Math.max(
+    MIN_INTEREST_RATE,
+    CONSTRUCTION.rate + mods.financingRateAdd + mods.bankRateAdd * CONSTRUCTION.bankRateShare,
+  )
+}
+
+/** Aluguel de imóveis: imóveis com que a empresa começa (quitados, já incluídos na abertura). */
+export function startingProperties(biz: BusinessConfig): PropertyLot[] {
+  const units = biz.startProperties ?? 0
+  const price = biz.propertyPrice ?? 0
+  return units > 0 ? [{ units, price, value: price, principal: 0, debt: 0, age: 0 }] : []
+}
+
+/** Aluguel de imóveis: quantos imóveis a empresa tem. */
+export function propertyCount(lots: PropertyLot[] | undefined): number {
+  return (lots ?? []).reduce((sum, lot) => sum + lot.units, 0)
+}
+
+/** Aluguel de imóveis: preço de um imóvel no mês (valoriza 0,3% ao mês desde o começo da partida). */
+export function propertyPriceNow(biz: BusinessConfig, round: number): number {
+  return Math.round((biz.propertyPrice ?? 0) * (1 + CONSTRUCTION.appreciation) ** Math.max(0, round - 1))
 }
 
 /** Crime: custo para trocar de empresa de fachada (a antiga é vendida pela metade do preço). */
@@ -269,7 +325,14 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
             ((biz.startDrivers ?? 0) * (biz.ridesPerDriver ?? 0) + (biz.startVehicles ?? 0) * (biz.vehicleTrips ?? 0)) /
               biz.capacityPerEmployee,
           )
-        : Math.round(biz.baseDemand / biz.capacityPerEmployee),
+        : biz.buildMonths
+          ? // Construtora: equipe para manter em obra os meses de obra × a procura base.
+            Math.ceil((biz.baseDemand * biz.buildMonths) / biz.capacityPerEmployee)
+          : biz.propertyPrice
+            ? Math.ceil((biz.startProperties ?? 0) / biz.capacityPerEmployee)
+            : biz.adminFee
+              ? Math.ceil((biz.baseDemand + (biz.startPortfolio ?? 0) * (biz.adminEffort ?? 0)) / biz.capacityPerEmployee)
+              : Math.round(biz.baseDemand / biz.capacityPerEmployee),
       1,
       biz.maxEmployees,
     ),
@@ -284,7 +347,7 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     security: 0,
     attack: false,
     front: 'nenhuma',
-    produce: biz.harvestLag || biz.machineOutput ? biz.baseDemand : 0,
+    produce: biz.harvestLag || biz.machineOutput || biz.buildMonths ? biz.baseDemand : 0,
     sell: biz.harvestLag ? biz.baseDemand : 0,
     forward: 0,
     machines: biz.startMachines ?? 0,
@@ -297,6 +360,9 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     sellVehicles: 0,
     maintenance: 'preventiva',
     commission: TRANSPORT.app.defaultCommission,
+    buyProperties: 0,
+    sellProperties: 0,
+    financeShare: CONSTRUCTION.defaultFinance,
     dilemma: 'decline',
   }
 }
@@ -329,6 +395,12 @@ export function sanitizeDecision(
   const hasFleet = transport && biz.vehiclePrice !== undefined
   const vehicles = hasFleet ? fleetSize(team?.fleet ?? startingFleet(biz)) : 0
   const sellVehicles = hasFleet ? Math.round(clamp(finite(raw.sellVehicles, 0), 0, vehicles)) : 0
+  // Construção: obras novas até a capacidade da equipe; venda de imóveis até os que a empresa tem.
+  const construction = MODES[mode].mechanics.construction === true
+  const builder = construction && biz.buildMonths !== undefined
+  const landlord = construction && biz.propertyPrice !== undefined
+  const properties = landlord ? propertyCount(team?.properties ?? startingProperties(biz)) : 0
+  const sellProperties = landlord ? Math.round(clamp(finite(raw.sellProperties, 0), 0, properties)) : 0
   const machines = industry
     ? Math.round(clamp(finite(raw.machines, biz.startMachines ?? 1), 1, INDUSTRY.maxMachines))
     : 0
@@ -360,7 +432,15 @@ export function sanitizeDecision(
         )
       : industry
         ? Math.round(clamp(finite(raw.produce, 0), 0, factoryCapacity(biz, employees, machines, quality).total))
-        : 0,
+        : builder
+          ? Math.round(
+              clamp(
+                finite(raw.produce, 0),
+                0,
+                Math.max(0, buildCapacity(biz, employees, quality) - unitsInProgress(team?.projects, round)),
+              ),
+            )
+          : 0,
     sell: commodities ? Math.round(clamp(finite(raw.sell, 0), 0, MAX_STOCK)) : 0,
     // A venda antecipada é entregue no mês seguinte: não vale no último mês.
     forward: commodities && round < rounds ? Math.round(clamp(finite(raw.forward, 0), 0, MAX_STOCK)) : 0,
@@ -386,6 +466,16 @@ export function sanitizeDecision(
               TRANSPORT.app.maxCommission,
             ) * 100,
           ) / 100
+        : 0,
+    buyProperties: landlord
+      ? Math.round(
+          clamp(finite(raw.buyProperties, 0), 0, Math.max(0, CONSTRUCTION.maxProperties - properties + sellProperties)),
+        )
+      : 0,
+    sellProperties,
+    financeShare:
+      builder || landlord
+        ? Math.round(clamp(finite(raw.financeShare, CONSTRUCTION.defaultFinance), 0, CONSTRUCTION.maxFinance) * 100) / 100
         : 0,
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }

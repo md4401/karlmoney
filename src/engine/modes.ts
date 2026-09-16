@@ -2,6 +2,7 @@ import { int, money, money2 } from '../lib/format'
 import {
   BUSINESSES,
   COMMODITY,
+  CONSTRUCTION,
   DELIVERY_APPS,
   INDUSTRY,
   RETAIL,
@@ -54,6 +55,8 @@ export interface ModeMechanics {
   tourism?: boolean
   /** Transporte e logística: combustível que muda todo mês, frota que se desgasta e quebra, manutenção e depreciação. */
   transport?: boolean
+  /** Construção e imóveis: obras que levam meses, financiamento próprio com juros que mudam, inquilinos e contratos. */
+  construction?: boolean
 }
 
 export interface ModeConfig {
@@ -1059,6 +1062,111 @@ export const MODES: Record<ModeId, ModeConfig> = {
       },
       reforma: {
         label: 'Sistema de rastreamento',
+        summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
+      },
+    },
+  },
+  construcao: {
+    id: 'construcao',
+    label: 'Construção e imóveis',
+    icon: '🏗️',
+    tagline: 'Construtoras, imobiliárias, reformas e aluguel de imóveis, com obras que levam meses e juros que pesam.',
+    teaches: 'Investimento de longo prazo.',
+    rules: [
+      `As casas levam meses para ficar prontas (1 mês em partidas de até ${CONSTRUCTION.shortRounds} meses, até 2 nas de até ${CONSTRUCTION.mediumRounds} e 3 nas mais longas): a construtora gasta durante a obra e só recebe quando vende.`,
+      `Financiamento próprio de até ${Math.round(
+        CONSTRUCTION.maxFinance * 100,
+      )}% das obras e dos imóveis comprados: os juros saem todo mês, e o que falta pagar é dívida que sai do valuation, mesmo com parcelas depois do fim da partida.`,
+      `Os juros do financiamento (${String(CONSTRUCTION.rate * 100).replace(
+        '.',
+        ',',
+      )}% ao mês) mudam com os eventos, e juros altos afastam quem precisa de crédito para comprar ou reformar.`,
+      `Aluguel de imóveis: os inquilinos ficam meses, parte sai todo mês e os imóveis valorizam aos poucos. Vender um imóvel custa ${Math.round(
+        CONSTRUCTION.saleCost * 100,
+      )}% do valor.`,
+      'Imobiliária: além da comissão das vendas, cada venda pode virar um contrato de administração de aluguel, que paga todo mês.',
+    ],
+    mechanics: { construction: true },
+    businesses: ['construtora', 'imobiliaria', 'reformas', 'aluguel_imoveis'],
+    events: [
+      'selic_sobe',
+      'crise',
+      'boom_imobiliario',
+      'cimento_caro',
+      'credito_imobiliario',
+      'salario',
+      'chuvas_nas_obras',
+      'habitacao_popular',
+      'juros_altos',
+      'reformas_em_alta',
+      'falta_pedreiros',
+      'alugueis_em_alta',
+      'juros_baixos',
+      'inquilinos_atrasam',
+      'inseguranca_centro',
+      'imoveis_valorizam',
+      'impostos',
+      'inflacao',
+    ],
+    dilemmas: ALL_DILEMMAS,
+    exchange: { name: 'Bolsa Imobiliária', index: 'Índice da Construção e Imóveis', indexShort: 'ICI' },
+    reputationLabel: 'Reputação',
+    luckText: {
+      viral: { label: 'Lançamento viralizou' },
+      cliente_vip: { label: 'Investidor pagou à vista' },
+      elogio: { label: 'Prêmio de melhor obra do ano' },
+      desconto: { label: 'Fornecedor deu desconto no material' },
+      doente: { label: 'Pedreiro doente' },
+      quebra: { label: 'Betoneira quebrou' },
+      furto: { label: 'Furto de material na obra' },
+      avaliacao: { label: 'Reclamação de cliente viralizou' },
+      demissao: { label: 'Mestre de obras pediu demissão' },
+      multa: { label: 'Multa da prefeitura' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Encomenda de uma empresa',
+        summary: 'Uma empresa quer um lote extra com 20% de desconto. Quem aceitar e não atender tudo paga multa.',
+        acceptLabel: 'Aceitar a encomenda',
+        text: (n, biz) =>
+          `Uma empresa quer ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada, além dos clientes normais. ` +
+          (biz.buildMonths
+            ? 'Sai das casas prontas que sobrarem. '
+            : biz.propertyPrice
+              ? 'Ela aluga imóveis vagos por um mês. '
+              : `Usa a capacidade que sobrar da equipe${biz.hasStock ? ' e o material em estoque' : ''}. `) +
+          `O que não atender custa ${money2(n.pedidoPenalty)} de multa por unidade e reputação −5.`,
+      },
+      influenciador: {
+        label: 'Estande num feirão de imóveis',
+        summary: 'Um estande no feirão custa R$ 4.000: 60% de chance de a procura subir 30% no mês.',
+        text: (n) =>
+          `Pague ${money(n.influencerFee)} agora. Com 60% de chance a procura sobe 30% neste mês; se o feirão for fraco, o dinheiro é perdido.`,
+      },
+      aumento: {
+        label: 'Pedreiros pedem aumento',
+        summary: 'Os funcionários pedem 10% de aumento. Recusar pode causar greve.',
+        text: () =>
+          'Aceitar: salários +10% neste mês, capacidade da equipe +5% e reputação +2. Recusar: 35% de chance de greve, com capacidade da equipe −30% neste mês.',
+      },
+      sustentavel: {
+        label: 'Selo de obra sustentável',
+        summary: 'Custo +10% no mês em troca de reputação +4.',
+        text: () =>
+          'Usar material certificado e reaproveitar água e entulho: custo das obras novas, do material e da manutenção +10% neste mês e reputação +4.',
+      },
+      fundo: {
+        label: 'Fundo imobiliário quer investir',
+        summary: 'Um fundo imobiliário oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      promocao: {
+        label: 'Feirão com desconto',
+        summary: 'Preço −30% no mês com procura +60%. Cuidado com a capacidade.',
+        text: () =>
+          'Neste mês seu preço cai 30% e a procura sobe 60%; reputação +2. Garanta casas prontas, imóveis vagos ou equipe para atender, senão a reputação cai.',
+      },
+      reforma: {
+        label: 'Estande de vendas novo',
         summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
       },
     },

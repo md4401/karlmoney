@@ -3,6 +3,7 @@ import {
   BUSINESSES,
   CITY_BASE_TEAMS,
   COMMODITY,
+  CONSTRUCTION,
   CRIME,
   DELIVERY_APPS,
   INDUSTRY,
@@ -30,12 +31,15 @@ import { openQuotes, startingHoldings } from './sectors/commodities'
 import { purchaseToSell, seasonIndex } from './sectors/retail'
 import { returnRate } from './sectors/online'
 import { averageWear, fleetBreakChance } from './sectors/transport'
+import { tenantChurn } from './sectors/construction'
 import {
   allowedLocations,
+  buildLag,
   clamp,
   defaultDecision,
   deliveryApps,
   devEffortFor,
+  financingRate,
   fleetSize,
   frontUpgradeCost,
   harvestLag,
@@ -43,10 +47,14 @@ import {
   maxLoan,
   monthsUntilEnd,
   productionCapacity,
+  propertyCount,
+  propertyPriceNow,
   rampAt,
   sanitizeDecision,
   spaceCost,
   startingFleet,
+  startingProperties,
+  unitsInProgress,
 } from './rules'
 import { closeMonth } from './simulate'
 import type {
@@ -184,6 +192,13 @@ function openingScore(business: BusinessId, location: LocationId, state: GameSta
     const selling = Math.max(1, rounds - harvestLag(biz, rounds) + 1) / rounds
     return ((biz.baseDemand * unit - staff - spaceCost(biz, loc)) * selling) / (biz.setupCost + 20_000)
   }
+  // Aluguel de imóveis: rende o aluguel dos imóveis com que a empresa começa, não a procura de um mês.
+  if (MODES[mode].mechanics.construction && biz.propertyPrice) {
+    const units = biz.startProperties ?? 0
+    const rent = units * (biz.refPrice * CONSTRUCTION.startOccupancy * (1 - TAX_RATE) - biz.unitCost)
+    const staff = Math.ceil(units / biz.capacityPerEmployee) * biz.salary
+    return (rent - staff - spaceCost(biz, loc)) / (biz.setupCost + 20_000)
+  }
   let demand =
     biz.baseDemand * loc.movement * (AFFINITY[business][location] ?? 0) * rampAt(biz.ramp, Math.min(3, rounds), rounds)
   if (loc.online) demand *= 0.9
@@ -206,7 +221,10 @@ function openingScore(business: BusinessId, location: LocationId, state: GameSta
       ? biz.refPrice * (1 - TAX_RATE) - biz.unitCost - (biz.rawCost ?? 0)
       : MODES[mode].mechanics.transport
         ? transportUnitProfit(biz)
-        : biz.refPrice - biz.unitCost
+        : MODES[mode].mechanics.construction && biz.buildMonths
+          ? // Construtora: a margem da casa menos os salários dos meses de obra.
+            biz.refPrice * (1 - TAX_RATE) - biz.unitCost - (biz.salary * biz.buildMonths) / biz.capacityPerEmployee
+          : biz.refPrice - biz.unitCost
   let profit = demand * unitProfit - staff - spaceCost(biz, loc)
   profit -= (devEffortFor(biz, rounds, mode) * biz.salary) / rounds
   if (level === 'dificil' && MODES[mode].mechanics.crime) profit -= (biz.heat ?? 0) * 800
@@ -823,6 +841,93 @@ function transportChoices(
   decision.employees = staffFor(Math.min(c.target, capacity))
 }
 
+/**
+ * Construção: o fácil erra as obras e a compra de imóveis e sorteia o financiamento; o médio começa obras para a procura
+ * dos próximos meses, compra imóveis quando faltam vagos e financia metade; o difícil não começa obra que só fica pronta
+ * depois do fim, financia menos quando os juros sobem e só compra imóvel quando o aluguel paga os juros.
+ */
+function constructionChoices(
+  decision: Decision,
+  c: {
+    level: BotLevel
+    random: () => number
+    biz: BusinessConfig
+    team: TeamState | null
+    target: number
+    last: MonthResult | undefined
+    state: GameState
+    round: number
+  },
+) {
+  const { level, random, biz, team, state, round } = c
+  const rounds = state.settings.rounds
+  const hard = level === 'dificil'
+  if (level === 'facil') {
+    decision.price = Math.max(decision.price, roundPrice(biz.refPrice * 0.9))
+    if (decision.quality === 'premium' && decision.price < biz.refPrice * 1.15) decision.quality = 'padrao'
+  }
+  const quality = QUALITY[decision.quality]
+  const staffFor = (units: number) =>
+    Math.min(biz.maxEmployees, Math.max(1, Math.ceil(units / (biz.capacityPerEmployee * quality.capacityMult))))
+  const mods = modifiersFor(
+    activeEvents(state.events, round).map((a) => a.event),
+    biz.id,
+    decision.location,
+    decision.quality,
+    state.settings.intensity,
+  )
+  const rate = financingRate(mods)
+  decision.financeShare =
+    level === 'facil'
+      ? [0, 0.3, 0.5, 0.7][Math.floor(random() * 4)]
+      : hard && rate > CONSTRUCTION.rate + 0.003
+        ? 0.3
+        : CONSTRUCTION.defaultFinance
+  const cash = (team?.cash ?? START_CASH) - (team ? 0 : biz.setupCost) - 15_000
+  const room = level === 'facil' ? 0 : maxLoan(team, round, rounds)
+
+  if (biz.buildMonths) {
+    const lag = buildLag(biz, rounds)
+    const projects = team?.projects ?? []
+    const ready = projects.filter((x) => x.ready <= round).reduce((sum, x) => sum + x.units, 0)
+    const stock = (team ? team.stockUnits : (biz.startHomes ?? 0)) + ready
+    const inProgress = unitsInProgress(projects, round)
+    // Casas para (meses de obra + 1) meses de procura; médio e difícil não começam o que só fica pronto depois do fim.
+    const useful = level === 'facil' || round + lag <= rounds
+    const wanted = useful ? Math.max(0, Math.ceil(c.target * (lag + 1)) - stock - inProgress) : 0
+    const unitCost = biz.unitCost * (1 + (quality.costMult - 1) * (biz.qualityCostSpread ?? 1)) * mods.cost
+    const perMonthCash = (unitCost / lag) * (1 - decision.financeShare)
+    const ongoingCash = projects.filter((x) => x.ready > round).reduce((sum, x) => sum + x.perMonth * (1 - x.share), 0)
+    const affordable = perMonthCash > 0 ? Math.max(0, Math.floor((cash + room - ongoingCash) / perMonthCash)) : wanted
+    decision.produce =
+      level === 'facil' ? Math.min(affordable, Math.round(wanted * (0.5 + random()))) : Math.min(wanted, affordable)
+    decision.employees = staffFor(inProgress + decision.produce)
+    return
+  }
+
+  if (biz.propertyPrice) {
+    const units = propertyCount(team?.properties ?? startingProperties(biz))
+    const tenants = Math.min(team?.tenants ?? Math.round(units * CONSTRUCTION.startOccupancy), units)
+    const staying = tenants * (1 - tenantChurn(biz, decision.quality, decision.price / biz.refPrice, mods.churn))
+    // Quem procurou imóvel no mês passado (no mês 1, a procura base).
+    const lookers = c.last?.construction?.rental?.lookers ?? biz.baseDemand
+    const price = propertyPriceNow(biz, round)
+    const perUnitCash = price * (1 - decision.financeShare)
+    const need = Math.max(0, Math.ceil(staying + lookers - units))
+    let buy = perUnitCash > 0 ? Math.min(need, Math.max(0, Math.floor((cash + room) / perUnitCash))) : 0
+    // O difícil só compra quando o aluguel paga os juros da parte financiada e o custo do imóvel.
+    if (hard && decision.price * (1 - TAX_RATE) < price * decision.financeShare * rate + biz.unitCost) buy = 0
+    if (level === 'facil') buy = random() < 0.5 ? 0 : Math.min(buy + 1, Math.max(0, Math.floor(cash / Math.max(1, perUnitCash))))
+    decision.buyProperties = buy
+    decision.employees = staffFor(units + buy)
+    return
+  }
+
+  if (biz.adminFee) {
+    decision.employees = staffFor(c.target + (team?.portfolio ?? biz.startPortfolio ?? 0) * (biz.adminEffort ?? 0))
+  }
+}
+
 /** Decisões de um bot no mês, só com o que uma equipe de pessoas sabe (o próprio resultado, as notícias e o ranking). */
 export function botDecision(input: BotInput): Decision {
   const state = normalizeState(input.state)
@@ -907,6 +1012,8 @@ export function botDecision(input: BotInput): Decision {
   }
   // Transporte: veículos (ou a comissão do app), manutenção e funcionários para a procura estimada.
   if (mode.mechanics.transport) transportChoices(decision, { level, random, biz, team, target, state, round })
+  // Construção: obras, imóveis ou contratos, financiamento e funcionários para a procura estimada.
+  if (mode.mechanics.construction) constructionChoices(decision, { level, random, biz, team, target, last, state, round })
 
   const dilemma = settings.dilemmas ? state.dilemmas[round] : undefined
   if (dilemma && dilemma !== 'none') {

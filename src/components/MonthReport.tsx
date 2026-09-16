@@ -48,6 +48,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const services = result.services
   const tourism = result.tourism
   const transport = result.transport
+  const construction = result.construction
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -92,6 +93,16 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
               `comprar ${int(d.buyVehicles)} · vender ${int(d.sellVehicles)}`,
             ],
           transport?.drivers !== undefined && ['Comissão do app', `${Math.round(d.commission * 100)}%`],
+          construction?.builder !== undefined && ['Começar casas', int(d.produce)],
+          construction?.rental !== undefined &&
+            (d.buyProperties > 0 || d.sellProperties > 0) && [
+              'Imóveis',
+              `comprar ${int(d.buyProperties)} · vender ${int(d.sellProperties)}`,
+            ],
+          (construction?.builder !== undefined || construction?.rental !== undefined) && [
+            'Parte financiada',
+            `${Math.round(d.financeShare * 100)}%`,
+          ],
           commodity === undefined && [online ? 'Anúncios' : 'Marketing', money(d.marketing)],
           d.insurance && ['Seguro', 'contratado'],
           food !== undefined && !biz.deliveryOnly && ['Apps de entrega', d.apps ? 'sim' : 'não'],
@@ -357,6 +368,106 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           ]}
         />
       )}
+      {construction?.builder && (
+        <Section
+          title="Obras e casas"
+          rows={[
+            [
+              'Juros do financiamento',
+              `${String(Math.round(construction.rate * 1000) / 10).replace('.', ',')}% ao mês · ${money(construction.interest)}`,
+            ],
+            [
+              'Casas prontas',
+              `${int(construction.builder.stockStart)} no começo${
+                construction.builder.readyNow > 0 ? ` · ficaram prontas ${int(construction.builder.readyNow)}` : ''
+              }`,
+            ],
+            ['Vendas', `${int(construction.builder.sold)} de ${int(result.demand)} compradores`],
+            [
+              'Sobraram para o próximo mês',
+              `${int(construction.builder.stockLeft)} · custo ${money(construction.builder.holding)}`,
+              construction.builder.stockLeft > 0 ? 'down' : undefined,
+            ],
+            [
+              'Obras',
+              `começou ${int(construction.builder.started)} · ${int(construction.builder.inProgress)} em obra · ficam prontas no mês ${
+                construction.builder.readyRound
+              }`,
+            ],
+            [
+              'Gasto nas obras',
+              `${money(construction.builder.buildSpend)} · ${money(construction.builder.financed)} financiado`,
+            ],
+            construction.builder.payoff > 0 && [
+              'Dívida quitada nas vendas',
+              money(construction.builder.payoff),
+              'up',
+            ],
+            ['Dívida do financiamento', money(construction.debt), 'strong'],
+          ]}
+        />
+      )}
+      {construction?.rental && (
+        <Section
+          title="Imóveis e inquilinos"
+          rows={[
+            [
+              'Parcelas do financiamento',
+              `juros ${money(construction.interest)} · amortização ${money(construction.rental.amortization)} · ${String(
+                Math.round(construction.rate * 1000) / 10,
+              ).replace('.', ',')}% ao mês`,
+            ],
+            [
+              'Imóveis',
+              `${int(construction.rental.unitsStart)} no começo${
+                construction.rental.sold > 0
+                  ? ` · vendeu ${int(construction.rental.sold)} por ${money(construction.rental.saleValue)}`
+                  : ''
+              }${
+                construction.rental.bought > 0
+                  ? ` · comprou ${int(construction.rental.bought)} por ${money(
+                      construction.rental.purchaseCash + construction.rental.financed,
+                    )}`
+                  : ''
+              } · ${int(construction.rental.units)} no mês`,
+            ],
+            [
+              'Inquilinos',
+              `${int(construction.rental.tenantsStart)} no começo · saíram ${int(
+                construction.rental.moveOuts,
+              )} · procuraram ${int(construction.rental.lookers)} · entraram ${int(construction.rental.newTenants)}`,
+              construction.rental.moveOuts > construction.rental.newTenants ? 'down' : undefined,
+            ],
+            [
+              'Alugados no fim do mês',
+              `${int(construction.rental.tenants)} · vagos ${int(construction.rental.vacant)} (custo ${money(
+                construction.rental.holding,
+              )})`,
+              'strong',
+            ],
+            ['Valor dos imóveis', money(construction.rental.value), 'strong'],
+            ['Dívida do financiamento', money(construction.debt)],
+          ]}
+        />
+      )}
+      {construction?.broker && (
+        <Section
+          title="Carteira de contratos"
+          rows={[
+            [
+              'Contratos de administração',
+              `${int(construction.broker.portfolioStart)} no começo · saíram ${int(
+                construction.broker.lost,
+              )} · novos ${int(construction.broker.newContracts)}`,
+              construction.broker.lost > construction.broker.newContracts ? 'down' : undefined,
+            ],
+            ['Receita dos contratos', money(construction.broker.adminRevenue), 'up'],
+            ['Receita das vendas', money(construction.broker.salesRevenue), 'up'],
+            ['Vendas que a equipe deu conta', `${int(construction.broker.salesCapacity)} no mês`],
+            ['Contratos no fim do mês', int(construction.broker.portfolio), 'strong'],
+          ]}
+        />
+      )}
       <Section
         title="Eventos e imprevistos"
         rows={happenings.length ? happenings : [['Nada aconteceu', '—']]}
@@ -380,7 +491,11 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
                   ? 'Mercadoria'
                   : transport?.fleet
                     ? 'Combustível e custo por viagem'
-                    : 'Custo variável',
+                    : construction?.builder
+                      ? 'Custo das casas vendidas'
+                      : construction?.rental
+                        ? 'Manutenção dos imóveis'
+                        : 'Custo variável',
             money(-result.goods),
           ],
           commodity === undefined && [online ? 'Anúncios' : 'Marketing', money(-result.marketing)],
@@ -394,6 +509,16 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
             transport.fleet.saleLoss !== 0 && ['Perda na venda dos usados', money(-transport.fleet.saleLoss)],
           transport !== undefined &&
             transport.qualityPay !== 0 && ['Salários pela qualidade', money(-transport.qualityPay)],
+          construction !== undefined &&
+            construction.interest > 0 && ['Juros do financiamento', money(-construction.interest)],
+          construction?.builder !== undefined &&
+            construction.builder.holding > 0 && ['Custo das casas paradas', money(-construction.builder.holding)],
+          construction?.rental !== undefined &&
+            construction.rental.holding > 0 && ['Custo dos imóveis vagos', money(-construction.rental.holding)],
+          construction?.rental !== undefined &&
+            construction.rental.saleCost > 0 && ['Custo da venda de imóveis', money(-construction.rental.saleCost)],
+          construction !== undefined &&
+            construction.qualityPay !== 0 && ['Salários pela qualidade', money(-construction.qualityPay)],
           result.interest > 0 && ['Juros', money(-result.interest)],
           result.relocationFee > 0 && ['Troca de local', money(-result.relocationFee)],
           insuranceCost > 0 && ['Seguro', money(-insuranceCost)],

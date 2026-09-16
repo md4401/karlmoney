@@ -4,6 +4,7 @@
  */
 import {
   BUSINESSES,
+  CONSTRUCTION,
   DEFAULT_ROUNDS,
   DEFAULT_SETTINGS,
   INDUSTRY,
@@ -14,7 +15,20 @@ import {
 import { emptyGameState } from '../src/engine/game'
 import { MODES, MODE_IDS } from '../src/engine/modes'
 import { seededRandom } from '../src/engine/rng'
-import { allowedLocations, defaultDecision, devEffortFor, fleetSize, maxLoan, startingFleet } from '../src/engine/rules'
+import {
+  allowedLocations,
+  buildCapacity,
+  buildLag,
+  defaultDecision,
+  devEffortFor,
+  fleetSize,
+  maxLoan,
+  propertyCount,
+  propertyPriceNow,
+  startingFleet,
+  startingProperties,
+  unitsInProgress,
+} from '../src/engine/rules'
 import { closeMonth } from '../src/engine/simulate'
 import { purchaseToSell } from '../src/engine/sectors/retail'
 import { averageWear, fleetBreakChance } from '../src/engine/sectors/transport'
@@ -59,6 +73,8 @@ const INDUSTRY_MODE = MODES[MODE].mechanics.industry === true
 const RETAIL_MODE = MODES[MODE].mechanics.retail === true
 /** Transporte: as estratégias compram os veículos que faltam (até o caixa e o empréstimo pagarem). */
 const TRANSPORT_MODE = MODES[MODE].mechanics.transport === true
+/** Construção: as estratégias começam as obras e compram os imóveis que faltam para a procura. */
+const CONSTRUCTION_MODE = MODES[MODE].mechanics.construction === true
 console.log(`\nModo: ${MODES[MODE].label}`)
 
 interface Strategy {
@@ -69,6 +85,8 @@ interface Strategy {
   loan?: number
   /** Indústria: compra matéria-prima em lote grande (a menor compra com desconto) quando o estoque acaba. */
   bulk?: boolean
+  /** Construção: não começa obras nem compra imóveis (vive do que a empresa já tem). */
+  idle?: boolean
 }
 
 const STRATEGIES: Strategy[] = [
@@ -155,6 +173,36 @@ const STRATEGIES: Strategy[] = [
         },
       ]
     : []),
+  ...(CONSTRUCTION_MODE
+    ? [
+        {
+          name: 'sem financiamento',
+          base: (b: BusinessId) => ({
+            price: BUSINESSES[b].refPrice,
+            quality: 'padrao' as const,
+            marketing: 3000,
+            financeShare: 0,
+          }),
+          sizing: 1.05,
+        },
+        {
+          name: `financiamento ${Math.round(CONSTRUCTION.maxFinance * 100)}%`,
+          base: (b: BusinessId) => ({
+            price: BUSINESSES[b].refPrice,
+            quality: 'padrao' as const,
+            marketing: 3000,
+            financeShare: CONSTRUCTION.maxFinance,
+          }),
+          sizing: 1.05,
+        },
+        {
+          name: 'sem obras nem compras',
+          base: (b: BusinessId) => ({ price: BUSINESSES[b].refPrice, quality: 'padrao' as const, marketing: 3000 }),
+          sizing: 1.05,
+          idle: true,
+        },
+      ]
+    : []),
   ...(ADS
     ? [
         {
@@ -238,6 +286,71 @@ function transportPlan(decision: Decision, demand: number, team: TeamState | nul
   }
 }
 
+/**
+ * Construção: a construtora começa as casas que faltam para a procura dos próximos meses (até o caixa e o empréstimo
+ * pagarem), o aluguel compra os imóveis que faltam para quem procura e a imobiliária divide a equipe com os contratos.
+ */
+function constructionPlan(
+  decision: Decision,
+  demand: number,
+  team: TeamState | null,
+  round: number,
+  rounds: number,
+  idle = false,
+): Decision {
+  const biz = BUSINESSES[decision.business]
+  const quality = QUALITY[decision.quality]
+  const staff = (units: number) =>
+    Math.min(biz.maxEmployees, Math.max(1, Math.ceil(units / (biz.capacityPerEmployee * quality.capacityMult))))
+  const cash = (team?.cash ?? START_CASH) - (team ? 0 : biz.setupCost) - 15_000
+  const room = maxLoan(team, round, rounds)
+  const borrow = (need: number) => decision.loan + Math.min(room, Math.max(0, Math.ceil(need / 1000) * 1000))
+
+  if (biz.buildMonths) {
+    const lag = buildLag(biz, rounds)
+    const projects = team?.projects ?? []
+    const ready = projects.filter((x) => x.ready <= round).reduce((total, x) => total + x.units, 0)
+    const stock = (team ? team.stockUnits : (biz.startHomes ?? 0)) + ready
+    const inProgress = unitsInProgress(projects, round)
+    // Casas para os meses de obra mais um mês de procura; não começa o que só fica pronto depois do fim.
+    const wanted = idle || round + lag > rounds ? 0 : Math.max(0, Math.ceil(demand * (lag + 1)) - stock - inProgress)
+    const unitCost = biz.unitCost * (1 + (quality.costMult - 1) * (biz.qualityCostSpread ?? 1))
+    const perMonthCash = (unitCost / lag) * (1 - decision.financeShare)
+    const ongoing = projects.filter((x) => x.ready > round).reduce((total, x) => total + x.perMonth * (1 - x.share), 0)
+    const produce = Math.min(
+      wanted,
+      perMonthCash > 0 ? Math.max(0, Math.floor((cash + room - ongoing) / perMonthCash)) : wanted,
+      Math.max(0, buildCapacity(biz, biz.maxEmployees, decision.quality) - inProgress),
+    )
+    return {
+      ...decision,
+      produce,
+      loan: borrow(produce * perMonthCash + ongoing - cash),
+      employees: staff(inProgress + produce),
+    }
+  }
+
+  if (biz.propertyPrice) {
+    const lots = team?.properties ?? startingProperties(biz)
+    const units = propertyCount(lots)
+    const tenants = Math.min(team?.tenants ?? Math.round(units * CONSTRUCTION.startOccupancy), units)
+    const perUnit = Math.max(1, propertyPriceNow(biz, round) * (1 - decision.financeShare))
+    const buy = idle
+      ? 0
+      : Math.min(Math.max(0, Math.ceil(tenants + demand) - units), Math.max(0, Math.floor((cash + room) / perUnit)))
+    return { ...decision, buyProperties: buy, loan: borrow(buy * perUnit - cash), employees: staff(units + buy) }
+  }
+
+  // Imobiliária: os contratos de administração já ocupam parte da equipe.
+  if (biz.adminFee) {
+    return {
+      ...decision,
+      employees: staff(demand + (team?.portfolio ?? biz.startPortfolio ?? 0) * (biz.adminEffort ?? 0)),
+    }
+  }
+  return decision
+}
+
 function probeDemand(state: GameState, round: number, decision: Decision): number {
   const biz = BUSINESSES[decision.business]
   const s = closeMonth({
@@ -286,7 +399,9 @@ function play(business: BusinessId, location: LocationId, strategy: Strategy, ro
           ? factoryPlan(decision, demand, state.teams.x ?? null, strategy.bulk)
           : TRANSPORT_MODE
             ? transportPlan(decision, demand, state.teams.x ?? null, round, rounds)
-            : decision,
+            : CONSTRUCTION_MODE
+              ? constructionPlan(decision, demand, state.teams.x ?? null, round, rounds, strategy.idle)
+              : decision,
       },
       randomness: false,
     })
@@ -375,6 +490,9 @@ function crowdState(n: number, seed: string, sizing = 1.05, options: CrowdOption
       if (INDUSTRY_MODE) decisions[t.id] = factoryPlan(decisions[t.id], demand, state.teams[t.id] ?? null)
       if (TRANSPORT_MODE) {
         decisions[t.id] = transportPlan(decisions[t.id], demand, state.teams[t.id] ?? null, round, rounds)
+      }
+      if (CONSTRUCTION_MODE) {
+        decisions[t.id] = constructionPlan(decisions[t.id], demand, state.teams[t.id] ?? null, round, rounds)
       }
     }
     state = closeMonth({

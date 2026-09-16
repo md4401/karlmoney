@@ -70,6 +70,9 @@ export interface GameEvent {
   maintenanceMult?: number
   /** App de corrida: ganho que os motoristas esperam. */
   driverIncomeMult?: number
+  /** Construção: soma nos juros do financiamento (0,004 = +0,4 p.p. ao mês) e na valorização dos imóveis por mês. */
+  financingRateAdd?: number
+  appreciationAdd?: number
 }
 
 export const EVENTS: Record<EventId, GameEvent> = {
@@ -1199,6 +1202,95 @@ export const EVENTS: Record<EventId, GameEvent> = {
     effects: 'Procura: app de corrida −20%',
     demandBusiness: { app_corrida: 0.8 },
   },
+  // Construção e imóveis
+  selic_sobe: {
+    id: 'selic_sobe',
+    label: 'Banco Central sobe a Selic',
+    duration: 3,
+    effects: 'Juros do financiamento +0,4 p.p. ao mês · procura: construtora e imobiliária −10%',
+    financingRateAdd: 0.004,
+    demandBusiness: { construtora: 0.9, imobiliaria: 0.9 },
+  },
+  credito_imobiliario: {
+    id: 'credito_imobiliario',
+    label: 'Crédito imobiliário mais barato',
+    duration: 2,
+    effects: 'Juros do financiamento −0,3 p.p. ao mês · procura: construtora e imobiliária +15%',
+    financingRateAdd: -0.003,
+    demandBusiness: { construtora: 1.15, imobiliaria: 1.15 },
+  },
+  cimento_caro: {
+    id: 'cimento_caro',
+    label: 'Cimento e aço mais caros',
+    duration: 2,
+    effects: 'Custo das obras novas e do material: construtora e reformas +15%',
+    costBusiness: { construtora: 1.15, reformas: 1.15 },
+  },
+  boom_imobiliario: {
+    id: 'boom_imobiliario',
+    label: 'Boom imobiliário',
+    duration: 2,
+    effects: 'Procura: construtora +25% · imobiliária +20% · aluguel de imóveis +10%',
+    demandBusiness: { construtora: 1.25, imobiliaria: 1.2, aluguel_imoveis: 1.1 },
+  },
+  chuvas_nas_obras: {
+    id: 'chuvas_nas_obras',
+    label: 'Chuvas atrasam as obras',
+    duration: 1,
+    effects: 'Custo das obras novas +10% · procura por reformas −10%',
+    costBusiness: { construtora: 1.1 },
+    demandBusiness: { reformas: 0.9 },
+  },
+  habitacao_popular: {
+    id: 'habitacao_popular',
+    label: 'Programa de habitação popular',
+    duration: 3,
+    effects: 'Procura: periferia +25% · área em expansão +20%',
+    demandLocation: { periferia: 1.25, area_expansao: 1.2 },
+  },
+  reformas_em_alta: {
+    id: 'reformas_em_alta',
+    label: 'Home office: todo mundo quer reformar',
+    duration: 2,
+    effects: 'Procura: reformas +30%',
+    demandBusiness: { reformas: 1.3 },
+  },
+  falta_pedreiros: {
+    id: 'falta_pedreiros',
+    label: 'Falta de pedreiros',
+    duration: 3,
+    effects: 'Salários: construtora e reformas +15%',
+    salaryBusiness: { construtora: 1.15, reformas: 1.15 },
+  },
+  alugueis_em_alta: {
+    id: 'alugueis_em_alta',
+    label: 'Procura por aluguel em alta',
+    duration: 3,
+    effects: 'Procura: aluguel de imóveis +25% · imobiliária +10%',
+    demandBusiness: { aluguel_imoveis: 1.25, imobiliaria: 1.1 },
+  },
+  inquilinos_atrasam: {
+    id: 'inquilinos_atrasam',
+    label: 'Inquilinos atrasam o aluguel',
+    duration: 2,
+    effects: 'Saída de inquilinos e de contratos +30% · custo por imóvel alugado +20%',
+    churnMult: 1.3,
+    costBusiness: { aluguel_imoveis: 1.2 },
+  },
+  inseguranca_centro: {
+    id: 'inseguranca_centro',
+    label: 'Onda de assaltos na região central',
+    duration: 2,
+    effects: 'Procura na região central −15%',
+    demandLocation: { regiao_central: 0.85 },
+  },
+  imoveis_valorizam: {
+    id: 'imoveis_valorizam',
+    label: 'Imóveis valorizam',
+    duration: 2,
+    effects: 'Valorização dos imóveis +1% ao mês',
+    appreciationAdd: 0.01,
+  },
 }
 
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[]
@@ -1293,6 +1385,9 @@ export interface Modifiers {
   vehiclePrice: number
   maintenance: number
   driverIncome: number
+  /** Construção: soma nos juros do financiamento e na valorização dos imóveis. */
+  financingRateAdd: number
+  appreciationAdd: number
 }
 
 /** Junta os efeitos dos eventos ativos para uma equipe, já com a intensidade da partida. */
@@ -1338,6 +1433,8 @@ export function modifiersFor(
     vehiclePrice: 1,
     maintenance: 1,
     driverIncome: 1,
+    financingRateAdd: 0,
+    appreciationAdd: 0,
   }
   for (const ev of events) {
     mods.demand *= scale(ev.demandAll) * scale(ev.demandBusiness?.[business]) * scale(ev.demandLocation?.[location])
@@ -1371,6 +1468,8 @@ export function modifiersFor(
     mods.vehiclePrice *= scale(ev.vehiclePriceMult)
     mods.maintenance *= scale(ev.maintenanceMult)
     mods.driverIncome *= scale(ev.driverIncomeMult)
+    mods.financingRateAdd += (ev.financingRateAdd ?? 0) * k
+    mods.appreciationAdd += (ev.appreciationAdd ?? 0) * k
     if (ev.reputation && (!ev.reputation.businesses || ev.reputation.businesses.includes(business))) {
       mods.reputation += Math.round((ev.reputation.byQuality[quality] ?? 0) * k)
     }

@@ -67,6 +67,11 @@ export type BusinessId =
   | 'entregas_moto'
   | 'app_corrida'
   | 'locadora'
+  // Construção e imóveis
+  | 'construtora'
+  | 'imobiliaria'
+  | 'reformas'
+  | 'aluguel_imoveis'
 
 export type LocationId =
   | 'shopping'
@@ -110,6 +115,11 @@ export type LocationId =
   | 'centro_cidade'
   | 'aeroporto'
   | 'bairros_afastados'
+  // Construção e imóveis
+  | 'area_expansao'
+  | 'bairro_nobre'
+  | 'regiao_central'
+  | 'periferia'
 
 export type Quality = 'economica' | 'padrao' | 'premium'
 
@@ -284,6 +294,19 @@ export type EventId =
   | 'veiculos_caros'
   | 'pecas_caras'
   | 'app_concorrente'
+  // Construção e imóveis
+  | 'selic_sobe'
+  | 'credito_imobiliario'
+  | 'cimento_caro'
+  | 'boom_imobiliario'
+  | 'chuvas_nas_obras'
+  | 'habitacao_popular'
+  | 'reformas_em_alta'
+  | 'falta_pedreiros'
+  | 'alugueis_em_alta'
+  | 'inquilinos_atrasam'
+  | 'inseguranca_centro'
+  | 'imoveis_valorizam'
 
 export type EventChoice = EventId | 'none'
 
@@ -316,6 +339,7 @@ export type ModeId =
   | 'servicos'
   | 'turismo'
   | 'transporte'
+  | 'construcao'
 
 /** Crime: empresa de fachada que lava o dinheiro sujo. */
 export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
@@ -379,7 +403,7 @@ export interface Decision {
   attack: boolean
   /** Crime: empresa de fachada (só dá para trocar por uma maior). */
   front: FrontId
-  /** Matéria-prima: quanto começar a produzir (fica pronto depois da colheita). */
+  /** Matéria-prima: quanto começar a produzir (fica pronto depois da colheita). Construtora: casas a começar. */
   produce: number
   /** Matéria-prima: quanto vender do estoque pela cotação do mês. */
   sell: number
@@ -403,6 +427,11 @@ export interface Decision {
   maintenance: Maintenance
   /** App de corrida: parte da tarifa que fica com o app (de 0,1 a 0,4). */
   commission: number
+  /** Aluguel de imóveis: imóveis a comprar e a vender (os mais antigos) no começo do mês. */
+  buyProperties: number
+  sellProperties: number
+  /** Construção: parte financiada das obras novas e dos imóveis comprados (de 0 a 0,7). */
+  financeShare: number
   /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
   dilemma: 'accept' | 'decline'
 }
@@ -472,6 +501,41 @@ export interface TeamState {
   /** Transporte: frota em lotes (veículos comprados no mesmo mês) e motoristas parceiros do app de corrida. */
   fleet?: VehicleLot[]
   drivers?: number
+  /** Construtora: obras em andamento e a dívida do financiamento das casas prontas que ainda não foram vendidas. */
+  projects?: BuildProject[]
+  stockDebt?: number
+  /** Construtora: acabamento médio das casas prontas (1 = padrão). */
+  stockFinish?: number
+  /** Aluguel de imóveis: imóveis em lotes e inquilinos. Imobiliária: contratos de administração de aluguel. */
+  properties?: PropertyLot[]
+  tenants?: number
+  portfolio?: number
+}
+
+/** Construtora: obra começada num mês, com o gasto por mês, o que já foi gasto e financiado e a parte financiada. */
+export interface BuildProject {
+  /** Mês em que as casas ficam prontas para vender. */
+  ready: number
+  units: number
+  perMonth: number
+  cost: number
+  debt: number
+  share: number
+  /** Acabamento: atratividade da qualidade com que as casas foram construídas (1 = padrão). */
+  finish: number
+}
+
+/** Aluguel de imóveis: imóveis comprados no mesmo mês. */
+export interface PropertyLot {
+  units: number
+  /** Preço pago e valor de hoje, por imóvel. */
+  price: number
+  value: number
+  /** Financiamento do lote todo: valor financiado e o que falta pagar. */
+  principal: number
+  debt: number
+  /** Meses desde a compra. */
+  age: number
 }
 
 /** Transporte: veículos comprados no mesmo mês, com o preço pago, o valor de cada um hoje, a idade e o desgaste. */
@@ -770,6 +834,76 @@ export interface TransportResult {
   drivers?: DriversResult
 }
 
+/** Construtora: casas e obras do mês. */
+export interface BuilderResult {
+  /** Casas prontas no começo do mês, que ficaram prontas nele, vendidas (com o dilema) e as que sobraram. */
+  stockStart: number
+  readyNow: number
+  sold: number
+  stockLeft: number
+  /** Casas começadas, casas em obra no fim do mês e o mês em que as novas ficam prontas. */
+  started: number
+  inProgress: number
+  readyRound: number
+  /** Gasto do mês nas obras, parte financiada, dívida quitada nas vendas, custo das vendidas e custo das casas paradas. */
+  buildSpend: number
+  financed: number
+  payoff: number
+  soldCost: number
+  holding: number
+}
+
+/** Aluguel de imóveis: imóveis e inquilinos do mês. */
+export interface RentalResult {
+  /** Imóveis no começo e no fim, comprados e vendidos, preço de um imóvel no mês. */
+  unitsStart: number
+  units: number
+  bought: number
+  sold: number
+  price: number
+  /** Compra: dinheiro e financiado. Venda: valor, custo (6%) e dívida quitada. */
+  purchaseCash: number
+  financed: number
+  saleValue: number
+  saleCost: number
+  payoff: number
+  /** Quem procurou imóvel no mês; inquilinos no começo, que saíram, novos e no fim; imóveis vagos e o custo deles. */
+  lookers: number
+  tenantsStart: number
+  moveOuts: number
+  newTenants: number
+  tenants: number
+  vacant: number
+  holding: number
+  /** Parcelas pagas (amortização) e valor dos imóveis no fim do mês. */
+  amortization: number
+  value: number
+}
+
+/** Imobiliária: vendas e contratos de administração do mês. */
+export interface BrokerResult {
+  portfolioStart: number
+  lost: number
+  newContracts: number
+  portfolio: number
+  adminRevenue: number
+  salesRevenue: number
+  salesCapacity: number
+}
+
+export interface ConstructionResult {
+  /** Juros do financiamento no mês (ao mês) e juros pagos. */
+  rate: number
+  interest: number
+  /** Dívida do financiamento no fim do mês: sai do valuation, mesmo com parcelas depois do fim da partida. */
+  debt: number
+  /** Salários a mais (ou a menos) pela qualidade. */
+  qualityPay: number
+  builder?: BuilderResult
+  rental?: RentalResult
+  broker?: BrokerResult
+}
+
 /** Resultado do modo Matéria-prima. */
 export interface CommodityResult {
   /** Produção começada no mês e o mês em que fica pronta. */
@@ -866,6 +1000,7 @@ export interface MonthResult {
   services?: ServicesResult
   tourism?: TourismResult
   transport?: TransportResult
+  construction?: ConstructionResult
 }
 
 export interface RankingRow {

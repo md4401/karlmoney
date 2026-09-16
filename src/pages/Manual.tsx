@@ -8,6 +8,7 @@ import {
   BUSINESSES,
   CITY_BASE_TEAMS,
   COMMODITY,
+  CONSTRUCTION,
   CRIME,
   CROSS_TYPE_FLOOR,
   CROSS_TYPE_PENALTY,
@@ -121,6 +122,10 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   entregas_moto: ['Motos baratas e muita procura no centro', 'Motos se desgastam rápido e perdem valor'],
   app_corrida: ['Não compra veículos: os carros são dos motoristas', 'Precisa manter os motoristas ganhando bem'],
   locadora: ['O cliente paga o combustível', 'Frota cara, que vale boa parte da empresa'],
+  construtora: ['Cada casa vendida dá uma margem grande', 'Obras levam meses e pesam no caixa e nos juros'],
+  imobiliaria: ['Contratos de administração pagam todo mês', 'Vendas caem quando os juros sobem'],
+  reformas: ['Serviço rápido: o dinheiro entra no mês', 'Material caro e muitos funcionários'],
+  aluguel_imoveis: ['Inquilinos ficam meses e os imóveis valorizam', 'Aluguel rende pouco perto do preço do imóvel'],
 }
 
 const BOT_DETAILS: Record<BotLevel, string> = {
@@ -222,6 +227,72 @@ ataque: ${money(CRIME.attackCost)}; contra cada rival do mesmo local, chance de 
         {MODES.crime.businesses.map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].heat ?? 0}`).join(' · ')}
         . Trocar de fachada vende a antiga pela metade do preço.
       </p>
+    </>
+  )
+}
+
+/** Números das regras especiais do modo Construção e imóveis. */
+function ConstructionNumbers() {
+  const builder = BUSINESSES.construtora
+  return (
+    <>
+      <div className="formula">
+        {`juros do financiamento próprio = ${pct(CONSTRUCTION.rate)} ao mês + eventos (as mudanças nos juros do banco contam ${pct(CONSTRUCTION.bankRateShare)})
+financiamento: de 0 a ${pct(CONSTRUCTION.maxFinance)} das obras começadas e dos imóveis comprados no mês · a dívida sai do valuation e as parcelas podem passar do fim da partida
+juros altos afastam quem precisa de financiamento: procura × (juros normais ÷ juros do mês)^sensibilidade (construtora ${num(builder.rateDemand ?? 0)}, imobiliária ${num(BUSINESSES.imobiliaria.rateDemand ?? 0)}, reformas ${num(BUSINESSES.reformas.rateDemand ?? 0)})
+obra: fica pronta em 1 mês nas partidas de até ${CONSTRUCTION.shortRounds} meses, 2 nas de até ${CONSTRUCTION.mediumRounds} e ${builder.buildMonths} nas mais longas
+  cada casa em obra paga custo ÷ meses de obra por mês (a parte financiada vira dívida) · a equipe toca ${num(builder.capacityPerEmployee)} casas em obra por funcionário
+  casa pronta que não vende paga o custo da tabela por mês · cada casa vendida quita a parte financiada dela
+  o comprador vê o acabamento das casas à venda (a qualidade de quando foram construídas), não a qualidade do mês
+  reputação: +${CONSTRUCTION.fullSaleReputation} quando vende para todos os compradores do mês e até −${CONSTRUCTION.maxMissedReputation} quando faltam casas
+imóveis: valorizam ${pct(CONSTRUCTION.appreciation)} ao mês (mais ou menos com os eventos) · amortização em ${CONSTRUCTION.termMonths} meses · vender custa ${pct(CONSTRUCTION.saleCost)} do valor, sai dos mais antigos e quita a dívida deles
+  a empresa abre com ${pct(CONSTRUCTION.startOccupancy)} dos imóveis alugados · imóvel vago paga o custo da tabela e recebe quem procurar no mês
+inquilinos (e contratos da imobiliária) que saem no mês = saída do negócio × qualidade (econômica ×${num(CONSTRUCTION.qualityChurn.economica)}, premium ×${num(CONSTRUCTION.qualityChurn.premium)}) × (preço ÷ referência)^${CONSTRUCTION.churnPriceExp} × eventos, de ${pct(CONSTRUCTION.minChurn)} a ${pct(CONSTRUCTION.maxChurn)}
+imobiliária: cada contrato de administração paga a taxa da tabela todo mês e ocupa ${num(BUSINESSES.imobiliaria.adminEffort ?? 0)} venda da equipe · ${pct(BUSINESSES.imobiliaria.memberShare ?? 0)} das vendas viram contrato novo
+qualidade: salários ×${num(CONSTRUCTION.qualitySalary.economica)} na econômica e ×${num(CONSTRUCTION.qualitySalary.premium)} no premium · na construtora o acabamento muda o custo da casa em ${pct(builder.qualityCostSpread ?? 1)} do normal`}
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Negócio</th>
+              <th>Começa com</th>
+              <th>Preço de referência</th>
+              <th>Custo</th>
+              <th>Cada funcionário</th>
+              <th>Parado custa</th>
+            </tr>
+          </thead>
+          <tbody>
+            {MODES.construcao.businesses.map((id) => {
+              const b = BUSINESSES[id]
+              return (
+                <tr key={id}>
+                  <td className="left">
+                    <strong>{b.label}</strong>
+                    <div className="sub">{b.unitLabel}</div>
+                  </td>
+                  <td>
+                    {b.startHomes
+                      ? `${b.startHomes} casas prontas`
+                      : b.startProperties
+                        ? `${b.startProperties} imóveis de ${money(b.propertyPrice ?? 0)}`
+                        : b.startPortfolio
+                          ? `${b.startPortfolio} contratos de ${money(b.adminFee ?? 0)} ao mês`
+                          : '—'}
+                  </td>
+                  <td>{money(b.refPrice)}</td>
+                  <td>{money(b.unitCost)}</td>
+                  <td>
+                    {num(b.capacityPerEmployee)} {b.buildMonths ? 'casas em obra' : b.unitLabel}
+                  </td>
+                  <td>{b.holdingCost ? `${money(b.holdingCost)} ao mês` : '—'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }
@@ -882,6 +953,7 @@ export default function Manual() {
                 {id === 'servicos' && <ServicesNumbers />}
                 {id === 'turismo' && <TourismNumbers />}
                 {id === 'transporte' && <TransportNumbers />}
+                {id === 'construcao' && <ConstructionNumbers />}
               </div>
             )
           })}
@@ -1229,6 +1301,12 @@ export default function Manual() {
               comprar, quantos usados vender (vão os mais desgastados) e a manutenção da frota (nenhuma, preventiva ou
               completa). No app de corrida não há frota: a empresa escolhe a comissão (de {pct(TRANSPORT.app.minCommission)}{' '}
               a {pct(TRANSPORT.app.maxCommission)} da tarifa).
+            </li>
+            <li>
+              <strong>Construção e imóveis.</strong> A empresa escolhe quanto financiar (de 0 a{' '}
+              {pct(CONSTRUCTION.maxFinance)} das obras começadas e dos imóveis comprados no mês). A construtora decide
+              quantas casas começar; o aluguel de imóveis decide quantos imóveis comprar e quantos vender (vão os mais
+              antigos). Não há compra de estoque, menos nas reformas.
             </li>
           </ul>
 
