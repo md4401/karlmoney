@@ -343,12 +343,7 @@ export function ModeSettings({
                 {m.label}
               </strong>
               <span className="small-text">{m.tagline}</span>
-              <span className="hint">{m.businesses.map((b) => BUSINESSES[b].label).join(' · ')}</span>
-              {m.rules.map((rule) => (
-                <span key={rule} className="hint">
-                  • {rule}
-                </span>
-              ))}
+              <span className="hint">Ensina: {m.teaches}</span>
             </button>
           )
         })}
