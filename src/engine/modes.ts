@@ -4,6 +4,7 @@ import {
   COMMODITY,
   CONSTRUCTION,
   DELIVERY_APPS,
+  ECONOMY,
   INDUSTRY,
   RETAIL,
   RETAIL_DATES,
@@ -57,6 +58,8 @@ export interface ModeMechanics {
   transport?: boolean
   /** Construção e imóveis: obras que levam meses, financiamento próprio com juros que mudam, inquilinos e contratos. */
   construction?: boolean
+  /** Economia completa: as equipes compram e vendem umas das outras, com fornecedor e comprador de fora como reserva. */
+  economy?: boolean
 }
 
 export interface ModeConfig {
@@ -1167,6 +1170,114 @@ export const MODES: Record<ModeId, ModeConfig> = {
       },
       reforma: {
         label: 'Estande de vendas novo',
+        summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
+      },
+    },
+  },
+
+  economia: {
+    id: 'economia',
+    label: 'Economia completa',
+    icon: '🌐',
+    tagline: 'Fazendas, fábricas e lojas de três cadeias: as equipes compram e vendem umas das outras.',
+    teaches: 'Como as empresas dependem umas das outras.',
+    rules: [
+      'Três cadeias: grãos → indústria de alimentos → mercado e restaurante; algodão → confecção → loja de roupas; madeira → marcenaria → loja de móveis.',
+      'Mercado automático entre as equipes: quem vende diz quanto oferta e o preço mínimo; quem compra diz quanto quer e o preço máximo. O mais barato vende primeiro, e o negócio sai pelo preço de quem vende.',
+      `A compra chega no mês seguinte: quem não se planeja fica sem insumo (e a compra do último mês chegaria depois do fim).`,
+      `Sempre há um fornecedor de fora, que cobra ${Math.round((ECONOMY.externalBuy - 1) * 100)}% acima da referência, e um comprador de fora, que paga ${Math.round(
+        (1 - ECONOMY.externalSell) * 100,
+      )}% abaixo: ninguém trava, mas negociar entre equipes rende bem mais.`,
+      'Só as lojas vendem para os clientes da cidade. Fazendas e fábricas vivem do mercado entre equipes, e a reputação delas vem de vender para as outras equipes.',
+    ],
+    mechanics: { economy: true },
+    businesses: [
+      'fazenda_graos',
+      'industria_alimentos',
+      'mercado',
+      'restaurante_popular',
+      'fazenda_algodao',
+      'confeccao',
+      'magazine',
+      'serraria',
+      'marcenaria',
+      'loja_moveis',
+    ],
+    events: [
+      'quebra_safra',
+      'crise',
+      'safra_farta',
+      'energia_no_limite',
+      'moda_nova',
+      'salario',
+      'casa_nova',
+      'feira_de_alimentos',
+      'impostos',
+      'desemprego',
+      'madeira_escassa',
+      'algodao_em_alta',
+      'inflacao',
+      'turismo_na_cidade',
+      'frete_caro',
+      'juros_altos',
+      'roupas_importadas',
+      'juros_baixos',
+    ],
+    dilemmas: ALL_DILEMMAS,
+    exchange: { name: 'Bolsa da Economia', index: 'Índice Geral da Economia', indexShort: 'IGE' },
+    reputationLabel: 'Reputação',
+    luckText: {
+      viral: { label: 'Reportagem sobre a empresa' },
+      cliente_vip: { label: 'Pedido grande de uma rede' },
+      elogio: { label: 'Prêmio de melhor fornecedor' },
+      desconto: { label: 'Desconto na compra de insumos' },
+      doente: { label: 'Funcionário doente' },
+      quebra: { label: 'Máquina quebrou' },
+      furto: { label: 'Furto de carga no galpão' },
+      avaliacao: { label: 'Reclamação de cliente viralizou' },
+      demissao: { label: 'Encarregado pediu demissão' },
+      multa: { label: 'Multa da vigilância sanitária' },
+    },
+    dilemmaText: {
+      pedido: {
+        label: 'Pedido de uma rede grande',
+        summary: 'Uma rede quer um lote extra com 20% de desconto. Quem aceitar e não atender tudo paga multa.',
+        acceptLabel: 'Aceitar o pedido',
+        text: (n, biz) =>
+          `Uma rede quer ${int(n.lote)} ${biz.unitLabel} a ${money2(n.pedidoPrice)} cada, além dos clientes normais. ` +
+          (biz.consumer ? 'Sai do insumo que sobrar no estoque. ' : 'Sai do que a equipe produzir neste mês. ') +
+          `O que não atender custa ${money2(n.pedidoPenalty)} de multa por unidade e reputação −5.`,
+      },
+      influenciador: {
+        label: 'Patrocínio de um programa de culinária',
+        summary: 'O patrocínio custa R$ 4.000: 60% de chance de a procura subir 30% no mês.',
+        text: (n) =>
+          `Pague ${money(n.influencerFee)} agora. Com 60% de chance a procura sobe 30% neste mês; se o programa der audiência baixa, o dinheiro é perdido.`,
+      },
+      aumento: {
+        label: 'Equipe pede aumento',
+        summary: 'Os funcionários pedem 10% de aumento. Recusar pode causar greve.',
+        text: () =>
+          'Aceitar: salários +10% neste mês, capacidade da equipe +5% e reputação +2. Recusar: 35% de chance de greve, com capacidade da equipe −30% neste mês (e menos produção para vender).',
+      },
+      sustentavel: {
+        label: 'Selo de produção sustentável',
+        summary: 'Custo +10% no mês em troca de reputação +4.',
+        text: () =>
+          'Reduzir desperdício, tratar resíduos e comprar de quem tem certificado: custo +10% neste mês e reputação +4.',
+      },
+      fundo: {
+        label: 'Fundo do agronegócio quer investir',
+        summary: 'Um fundo oferece pagar 30% acima do valuation por 10% da empresa.',
+      },
+      promocao: {
+        label: 'Semana de ofertas',
+        summary: 'Preço −30% no mês com procura +60%. Cuidado com o insumo em estoque.',
+        text: () =>
+          'Neste mês seu preço cai 30% e a procura sobe 60%; reputação +2. Garanta insumo comprado e equipe para atender, senão a reputação cai.',
+      },
+      reforma: {
+        label: 'Reforma da loja e do depósito',
         summary: 'Investir 30% do investimento inicial para ter +8% de procura em todos os meses seguintes.',
       },
     },

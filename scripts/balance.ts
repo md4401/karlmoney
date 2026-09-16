@@ -6,6 +6,7 @@ import {
   BUSINESSES,
   CONSTRUCTION,
   DEFAULT_ROUNDS,
+  ECONOMY,
   DEFAULT_SETTINGS,
   INDUSTRY,
   QUALITY,
@@ -19,6 +20,8 @@ import {
   allowedLocations,
   buildCapacity,
   buildLag,
+  chainCapacity,
+  chainInputUnits,
   defaultDecision,
   devEffortFor,
   fleetSize,
@@ -75,6 +78,8 @@ const RETAIL_MODE = MODES[MODE].mechanics.retail === true
 const TRANSPORT_MODE = MODES[MODE].mechanics.transport === true
 /** Construção: as estratégias começam as obras e compram os imóveis que faltam para a procura. */
 const CONSTRUCTION_MODE = MODES[MODE].mechanics.construction === true
+/** Economia completa: as estratégias ofertam o que produzem e compram o insumo do mês seguinte. */
+const ECONOMY_MODE = MODES[MODE].mechanics.economy === true
 console.log(`\nModo: ${MODES[MODE].label}`)
 
 interface Strategy {
@@ -197,6 +202,36 @@ const STRATEGIES: Strategy[] = [
         },
         {
           name: 'sem obras nem compras',
+          base: (b: BusinessId) => ({ price: BUSINESSES[b].refPrice, quality: 'padrao' as const, marketing: 3000 }),
+          sizing: 1.05,
+          idle: true,
+        },
+      ]
+    : []),
+  ...(ECONOMY_MODE
+    ? [
+        {
+          name: 'oferta barata',
+          base: (b: BusinessId) => ({
+            price: BUSINESSES[b].refPrice,
+            quality: 'padrao' as const,
+            marketing: 3000,
+            minPrice: BUSINESSES[b].chainOutput ? ECONOMY.reference[BUSINESSES[b].chainOutput] * 0.85 : 0,
+          }),
+          sizing: 1.05,
+        },
+        {
+          name: 'oferta cara',
+          base: (b: BusinessId) => ({
+            price: BUSINESSES[b].refPrice,
+            quality: 'padrao' as const,
+            marketing: 3000,
+            minPrice: BUSINESSES[b].chainOutput ? ECONOMY.reference[BUSINESSES[b].chainOutput] * 1.15 : 0,
+          }),
+          sizing: 1.05,
+        },
+        {
+          name: 'sem comprar insumo',
           base: (b: BusinessId) => ({ price: BUSINESSES[b].refPrice, quality: 'padrao' as const, marketing: 3000 }),
           sizing: 1.05,
           idle: true,
@@ -351,6 +386,36 @@ function constructionPlan(
   return decision
 }
 
+/**
+ * Economia completa: oferta o que a equipe produz (a fábrica, o que o insumo deixa) e compra o insumo do mês seguinte.
+ * A estratégia `idle` não compra insumo nenhum.
+ */
+function chainPlan(decision: Decision, demand: number, team: TeamState | null, round: number, rounds: number, idle = false): Decision {
+  const biz = BUSINESSES[decision.business]
+  const input = chainInputUnits(team)
+  // Fazendas e fábricas crescem aos poucos (quem vende tudo aumenta a produção), até o limite da equipe.
+  const wanted = Math.min(
+    biz.consumer ? demand : biz.baseDemand * (1 + 0.08 * (round - 1)),
+    biz.maxEmployees * biz.capacityPerEmployee,
+  )
+  const employees = Math.min(biz.maxEmployees, Math.max(1, Math.ceil(wanted / biz.capacityPerEmployee)))
+  const capacity = chainCapacity(biz, employees, decision.quality)
+  return {
+    ...decision,
+    employees,
+    offer: biz.chainOutput ? Math.max(0, Math.min(Math.round(wanted), capacity, biz.chainInput ? input : capacity)) : 0,
+    // O insumo que está aqui vai ser usado neste mês: a compra é para o mês seguinte.
+    order:
+      biz.chainInput && !idle && round < rounds
+        ? (() => {
+            const use = biz.consumer ? demand : capacity
+            const leftover = Math.max(0, input - use)
+            return Math.max(0, Math.ceil(use * 1.1) - leftover)
+          })()
+        : 0,
+  }
+}
+
 function probeDemand(state: GameState, round: number, decision: Decision): number {
   const biz = BUSINESSES[decision.business]
   const s = closeMonth({
@@ -401,7 +466,9 @@ function play(business: BusinessId, location: LocationId, strategy: Strategy, ro
             ? transportPlan(decision, demand, state.teams.x ?? null, round, rounds)
             : CONSTRUCTION_MODE
               ? constructionPlan(decision, demand, state.teams.x ?? null, round, rounds, strategy.idle)
-              : decision,
+              : ECONOMY_MODE
+                ? chainPlan(decision, demand, state.teams.x ?? null, round, rounds, strategy.idle)
+                : decision,
       },
       randomness: false,
     })
@@ -493,6 +560,9 @@ function crowdState(n: number, seed: string, sizing = 1.05, options: CrowdOption
       }
       if (CONSTRUCTION_MODE) {
         decisions[t.id] = constructionPlan(decisions[t.id], demand, state.teams[t.id] ?? null, round, rounds)
+      }
+      if (ECONOMY_MODE) {
+        decisions[t.id] = chainPlan(decisions[t.id], demand, state.teams[t.id] ?? null, round, rounds)
       }
     }
     state = closeMonth({

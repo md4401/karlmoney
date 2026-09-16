@@ -148,6 +148,18 @@ const HEADER = [
   'Valor dos imóveis',
   'Contratos de administração',
   'Receita dos contratos',
+  'Produto',
+  'Ofertado',
+  'Vendido para equipes',
+  'Vendido para fora',
+  'Preço médio de venda',
+  'Insumo',
+  'Pedido',
+  'Comprado de equipes',
+  'Comprado de fora',
+  'Custo da compra',
+  'Insumo em estoque',
+  'Produzido',
 ]
 
 function cell(value: string | number): string {
@@ -307,6 +319,18 @@ export function buildCsv(state: GameState): string {
           r.construction?.rental?.value ?? '',
           r.construction?.broker?.portfolio ?? '',
           r.construction?.broker?.adminRevenue ?? '',
+          r.economy?.product ?? '',
+          r.economy?.offered ?? '',
+          r.economy?.soldTeams ?? '',
+          r.economy?.soldExternal ?? '',
+          r.economy?.marketPrice ?? '',
+          r.economy?.input ?? '',
+          r.economy?.ordered ?? '',
+          r.economy?.boughtTeams ?? '',
+          r.economy?.boughtExternal ?? '',
+          r.economy?.purchaseCost ?? '',
+          r.economy?.inputLeft ?? '',
+          r.economy?.produced ?? '',
         ]
           .map(cell)
           .join(';'),

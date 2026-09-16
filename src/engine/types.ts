@@ -72,6 +72,17 @@ export type BusinessId =
   | 'imobiliaria'
   | 'reformas'
   | 'aluguel_imoveis'
+  // Economia completa
+  | 'fazenda_graos'
+  | 'industria_alimentos'
+  | 'mercado'
+  | 'restaurante_popular'
+  | 'fazenda_algodao'
+  | 'confeccao'
+  | 'magazine'
+  | 'serraria'
+  | 'marcenaria'
+  | 'loja_moveis'
 
 export type LocationId =
   | 'shopping'
@@ -120,8 +131,16 @@ export type LocationId =
   | 'bairro_nobre'
   | 'regiao_central'
   | 'periferia'
+  // Economia completa
+  | 'zona_rural'
+  | 'distrito_industrial'
+  | 'centro_comercial'
+  | 'bairro_popular'
 
 export type Quality = 'economica' | 'padrao' | 'premium'
+
+/** Economia completa: produto que uma equipe vende para outra. */
+export type ProductId = 'graos' | 'alimentos' | 'algodao' | 'roupas' | 'madeira' | 'moveis'
 
 /** Turismo: política de cancelamento das reservas. */
 export type CancelPolicy = 'flexivel' | 'rigida'
@@ -307,6 +326,19 @@ export type EventId =
   | 'inquilinos_atrasam'
   | 'inseguranca_centro'
   | 'imoveis_valorizam'
+  // Economia completa
+  | 'quebra_safra'
+  | 'safra_farta'
+  | 'energia_no_limite'
+  | 'frete_caro'
+  | 'madeira_escassa'
+  | 'algodao_em_alta'
+  | 'moda_nova'
+  | 'casa_nova'
+  | 'feira_de_alimentos'
+  | 'turismo_na_cidade'
+  | 'desemprego'
+  | 'roupas_importadas'
 
 export type EventChoice = EventId | 'none'
 
@@ -340,6 +372,7 @@ export type ModeId =
   | 'turismo'
   | 'transporte'
   | 'construcao'
+  | 'economia'
 
 /** Crime: empresa de fachada que lava o dinheiro sujo. */
 export type FrontId = 'nenhuma' | 'lavajato' | 'bistro' | 'cambio'
@@ -432,6 +465,12 @@ export interface Decision {
   sellProperties: number
   /** Construção: parte financiada das obras novas e dos imóveis comprados (de 0 a 0,7). */
   financeShare: number
+  /** Economia completa: quanto ofertar no mercado entre equipes e o preço mínimo aceito. */
+  offer: number
+  minPrice: number
+  /** Economia completa: quanto comprar no mercado entre equipes e o preço máximo aceito. */
+  order: number
+  maxPrice: number
   /** Resposta ao dilema do mês (ignorada se o mês não tiver dilema). */
   dilemma: 'accept' | 'decline'
 }
@@ -510,6 +549,10 @@ export interface TeamState {
   properties?: PropertyLot[]
   tenants?: number
   portfolio?: number
+  /** Economia completa: insumo em estoque (e o que ele custou) e a compra que chega no mês seguinte. */
+  inputUnits?: number
+  inputCost?: number
+  incoming?: { units: number; cost: number }
 }
 
 /** Construtora: obra começada num mês, com o gasto por mês, o que já foi gasto e financiado e a parte financiada. */
@@ -667,6 +710,23 @@ export interface MonthMarket {
   quotes?: Partial<Record<BusinessId, MarketQuote>>
   /** Transporte: combustível do mês. */
   fuel?: FuelQuote
+  /** Economia completa: como ficou o mercado de cada produto entre as equipes. */
+  trades?: Partial<Record<ProductId, ProductTrade>>
+}
+
+/** Economia completa: o mercado de um produto no mês. */
+export interface ProductTrade {
+  /** O que as equipes ofereceram e pediram, o que elas negociaram entre si e o preço médio pago. */
+  offered: number
+  ordered: number
+  traded: number
+  price: number
+  /** O que sobrou foi para o comprador de fora; o que faltou veio do fornecedor de fora. */
+  toExternal: number
+  fromExternal: number
+  /** Preços de fora no mês: o fornecedor cobra mais caro, o comprador paga mais barato. */
+  externalBuy: number
+  externalSell: number
 }
 
 /** Resultado do modo Indústria. */
@@ -947,6 +1007,33 @@ export interface OnlineResult {
   adRevenue: number
 }
 
+/** Economia completa: o que a empresa comprou e vendeu no mercado entre equipes. */
+export interface EconomyResult {
+  /** Produto que a empresa vende no mercado e insumo que ela compra. */
+  product?: ProductId
+  input?: ProductId
+  /** Venda no mercado: ofertado, vendido para equipes e para o comprador de fora, e o preço médio. */
+  offered: number
+  soldTeams: number
+  soldExternal: number
+  marketRevenue: number
+  marketPrice: number
+  /** Compra: pedido, o que veio das equipes e do fornecedor de fora, quanto custou e o que chega no mês seguinte. */
+  ordered: number
+  boughtTeams: number
+  boughtExternal: number
+  purchaseCost: number
+  arriving: number
+  /** Insumo: o que chegou neste mês, o que foi usado, o que se perdeu e o que sobrou. */
+  arrived: number
+  inputUsed: number
+  inputLost: number
+  inputLeft: number
+  /** Produção do mês (fábricas e produtores). */
+  produced: number
+  capacity: number
+}
+
 export interface MonthResult {
   teamId: string
   name: string
@@ -1001,6 +1088,7 @@ export interface MonthResult {
   tourism?: TourismResult
   transport?: TransportResult
   construction?: ConstructionResult
+  economy?: EconomyResult
 }
 
 export interface RankingRow {

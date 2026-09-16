@@ -26,6 +26,7 @@ import { retailPreview, type RetailPreview } from './sectors/retail'
 import { servicesPreview, type ServicesPreview } from './sectors/services'
 import { tourismPreview, type TourismPreview } from './sectors/tourism'
 import { transportPreview, type TransportPreview } from './sectors/transport'
+import { economyPreview, type EconomyPreview } from './sectors/economy'
 import { constructionPreview, type ConstructionPreview } from './sectors/construction'
 import { platformFeeRate, returningCustomers } from './sectors/online'
 import {
@@ -125,6 +126,8 @@ export interface MonthPreview {
   transport?: TransportPreview
   /** Construção: juros do mês e a situação das obras, dos imóveis ou dos contratos. */
   construction?: ConstructionPreview
+  /** Economia completa: produção, insumo e os preços do mercado entre equipes e dos parceiros de fora. */
+  economy?: EconomyPreview
 }
 
 /** Gastos previstos do mês antes das vendas, para o formulário da equipe. */
@@ -181,6 +184,10 @@ export function previewMonth(
         green: accepted('sustentavel'),
       })
     : undefined
+  // Economia completa: produção, insumo comprado e os preços do mercado entre equipes.
+  const economy = MODES[ctx.settings.mode].mechanics.economy
+    ? economyPreview(team, decision, accepted('aumento'))
+    : undefined
   const goods = commodities
     ? Math.round(decision.produce * biz.unitCost * costMult)
     : factory
@@ -228,7 +235,9 @@ export function previewMonth(
         construction.rental.saleCost +
         construction.rental.interest +
         construction.rental.amortization
-      : 0)
+      : 0) +
+    // Economia completa: a compra do insumo sai do caixa agora, mesmo chegando só no mês seguinte.
+    (economy?.purchaseMax ?? 0)
   const cashNow = team?.cash ?? START_CASH
   const inflow = decision.loan + decision.investment + dilemmaInflow
   const appsOn = deliveryApps(ctx.settings.mode, biz, { apps: true }, team?.reputation ?? START_REPUTATION, mods.appDemand)
@@ -238,7 +247,11 @@ export function previewMonth(
 
   return {
     decision,
-    capacity: construction?.builder
+    capacity: economy
+      ? economy.consumer
+        ? Math.min(economy.capacity, economy.inputUnits)
+        : economy.canOffer
+      : construction?.builder
       ? construction.builder.stock
       : construction?.rental
         ? Math.min(construction.rental.units, construction.rental.capacity)
@@ -259,7 +272,9 @@ export function previewMonth(
         QUALITY[decision.quality].capacityMult *
         (accepted('aumento') ? RAISE.capacityMult : 1),
     ),
-    stockAvailable: construction?.builder
+    stockAvailable: economy
+      ? economy.inputUnits
+      : construction?.builder
       ? construction.builder.stock
       : factory
       ? factory.finishedStock + factory.produced
@@ -337,5 +352,6 @@ export function previewMonth(
       : undefined,
     transport,
     construction,
+    economy,
   }
 }

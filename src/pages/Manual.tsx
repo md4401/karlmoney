@@ -14,6 +14,7 @@ import {
   CROSS_TYPE_PENALTY,
   DELIVERY_APPS,
   DEPRECIATION,
+  ECONOMY,
   EMERGENCY_RATE,
   FIRST_DILEMMA_ROUND,
   FOOD_PAIR_PENALTY,
@@ -126,6 +127,16 @@ const PROS_CONS: Record<BusinessId, [string, string]> = {
   imobiliaria: ['Contratos de administração pagam todo mês', 'Vendas caem quando os juros sobem'],
   reformas: ['Serviço rápido: o dinheiro entra no mês', 'Material caro e muitos funcionários'],
   aluguel_imoveis: ['Inquilinos ficam meses e os imóveis valorizam', 'Aluguel rende pouco perto do preço do imóvel'],
+  fazenda_graos: ['Não depende de ninguém para produzir', 'Vive do preço que as fábricas aceitam pagar'],
+  fazenda_algodao: ['Produz muito com poucos funcionários', 'Sem confecção comprando, sobra para o comprador de fora'],
+  serraria: ['Insumo de duas pontas: marcenaria e construção', 'Custo alto por tábua'],
+  industria_alimentos: ['Transforma grãos baratos em caixas caras', 'Para a produção se o grão não chegar'],
+  confeccao: ['Margem grande por peça', 'Depende do algodão comprado no mês anterior'],
+  marcenaria: ['Cada móvel vale muito', 'Poucos móveis por funcionário'],
+  mercado: ['Vende todo mês para muita gente', 'Margem por cesta é pequena'],
+  restaurante_popular: ['Preço alto por refeição', 'Muita gente na cozinha e no salão'],
+  magazine: ['Margem grande em cada peça', 'Procura sobe e desce com a moda'],
+  loja_moveis: ['O móvel vendido rende muito', 'Poucos clientes por mês e estoque caro parado'],
 }
 
 const BOT_DETAILS: Record<BotLevel, string> = {
@@ -227,6 +238,60 @@ ataque: ${money(CRIME.attackCost)}; contra cada rival do mesmo local, chance de 
         {MODES.crime.businesses.map((b) => `${BUSINESSES[b].label.toLowerCase()} ${BUSINESSES[b].heat ?? 0}`).join(' · ')}
         . Trocar de fachada vende a antiga pela metade do preço.
       </p>
+    </>
+  )
+}
+
+/** Números das regras especiais do modo Economia completa. */
+function EconomyNumbers() {
+  return (
+    <>
+      <div className="formula">
+        {`mercado entre equipes: quem oferta mais barato vende primeiro, quem paga mais compra primeiro e cada negócio sai pelo preço de quem vende
+  o preço pedido fica entre ${pct(ECONOMY.minPriceRatio)} e ${pct(ECONOMY.maxPriceRatio)} da referência do produto
+  o que sobrar da oferta vai para o comprador de fora, que paga ${pct(ECONOMY.externalSell)} da referência
+  o que faltar vem do fornecedor de fora, que cobra ${pct(ECONOMY.externalBuy)} da referência (e só entra se o preço máximo da equipe alcançar)
+compra: sai do caixa no mês em que é feita e chega ${ECONOMY.deliveryLag} mês depois · no último mês não adianta comprar
+insumo: cada unidade produzida (ou vendida na loja) usa 1 de insumo · o que fica parado perde ${pct(ECONOMY.inputLoss)} por mês · entra no valuation pelo que custou
+produção: a empresa produz o que ofertar, até funcionários × produção por funcionário × qualidade (a fábrica só produz com insumo)
+lojas: vendem para os clientes da cidade, com preço, qualidade e marketing como nos outros modos
+reputação de fazendas e fábricas: +2 quando vendem tudo para as equipes e −2 quando entregam mais para o comprador de fora do que para elas`}
+      </div>
+      <div className="table-wrap">
+        <table className="text-table">
+          <thead>
+            <tr>
+              <th className="left">Negócio</th>
+              <th>Vende</th>
+              <th>Compra</th>
+              <th>Preço de referência</th>
+              <th>Custo próprio</th>
+              <th>Por funcionário</th>
+            </tr>
+          </thead>
+          <tbody>
+            {MODES.economia.businesses.map((id) => {
+              const b = BUSINESSES[id]
+              return (
+                <tr key={id}>
+                  <td className="left">
+                    <strong>{b.label}</strong>
+                    <div className="sub">{b.unitLabel}</div>
+                  </td>
+                  <td>{b.chainOutput ? ECONOMY.label[b.chainOutput] : 'para os clientes'}</td>
+                  <td>{b.chainInput ? ECONOMY.label[b.chainInput] : '—'}</td>
+                  <td>
+                    {money2(b.refPrice)}
+                    {b.chainInput ? <div className="sub">insumo {money2(ECONOMY.reference[b.chainInput])}</div> : null}
+                  </td>
+                  <td>{money2(b.unitCost)}</td>
+                  <td>{int(b.capacityPerEmployee)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }
@@ -954,6 +1019,7 @@ export default function Manual() {
                 {id === 'turismo' && <TourismNumbers />}
                 {id === 'transporte' && <TransportNumbers />}
                 {id === 'construcao' && <ConstructionNumbers />}
+                {id === 'economia' && <EconomyNumbers />}
               </div>
             )
           })}
@@ -1307,6 +1373,11 @@ export default function Manual() {
               {pct(CONSTRUCTION.maxFinance)} das obras começadas e dos imóveis comprados no mês). A construtora decide
               quantas casas começar; o aluguel de imóveis decide quantos imóveis comprar e quantos vender (vão os mais
               antigos). Não há compra de estoque, menos nas reformas.
+            </li>
+            <li>
+              <strong>Economia completa.</strong> Não há compra de estoque: a empresa decide quanto ofertar no mercado
+              entre equipes e o preço mínimo que aceita, e quanto comprar de insumo e o preço máximo que paga. A compra
+              sai do caixa agora e chega no mês seguinte.
             </li>
           </ul>
 

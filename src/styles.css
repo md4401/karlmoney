@@ -576,6 +576,16 @@ select option {
   border-bottom-color: rgba(201, 162, 39, 0.4);
 }
 
+.app[data-mode='economia'] {
+  --accent: #7bd88f;
+  --accent-soft: rgba(123, 216, 143, 0.12);
+}
+
+.app[data-mode='economia'] .topbar,
+.app[data-mode='economia'] .tape {
+  border-bottom-color: rgba(123, 216, 143, 0.4);
+}
+
 /* Transporte: lotes da frota · Construção: obras e imóveis */
 .fleet-lots {
   margin: 0.25rem 0 0.75rem;

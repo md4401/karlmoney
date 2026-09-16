@@ -4,6 +4,7 @@ import {
   COMMODITY,
   CONSTRUCTION,
   CRIME,
+  ECONOMY,
   INDUSTRY,
   DELIVERY_APPS,
   INSURANCE_MIN,
@@ -35,6 +36,7 @@ import type {
   FrontId,
   LocationId,
   ModeId,
+  ProductId,
   PropertyLot,
   Quality,
   TeamState,
@@ -310,6 +312,16 @@ export function relocationFee(team: TeamState | null, location: LocationId): num
   return BUSINESSES[team.business].relocationFee
 }
 
+/** Economia completa: o que a equipe produz (ou atende) no mês. */
+export function chainCapacity(biz: BusinessConfig, employees: number, quality: Quality, mult = 1): number {
+  return Math.floor(employees * biz.capacityPerEmployee * QUALITY[quality].capacityMult * mult)
+}
+
+/** Economia completa: insumo que a equipe tem no começo do mês, com a compra que chegou agora. */
+export function chainInputUnits(team: TeamState | null | undefined): number {
+  return (team?.inputUnits ?? 0) + (team?.incoming?.units ?? 0)
+}
+
 export function defaultDecision(business: BusinessId = 'cafeteria', location?: LocationId): Decision {
   const biz = BUSINESSES[business]
   const allowed = allowedLocations(business)
@@ -363,6 +375,11 @@ export function defaultDecision(business: BusinessId = 'cafeteria', location?: L
     buyProperties: 0,
     sellProperties: 0,
     financeShare: CONSTRUCTION.defaultFinance,
+    // Economia completa: oferta o que a equipe produz e pede o insumo do mês seguinte, pelo preço de referência.
+    offer: biz.chainOutput ? biz.baseDemand : 0,
+    minPrice: biz.chainOutput ? ECONOMY.reference[biz.chainOutput] : 0,
+    order: biz.chainInput ? biz.baseDemand : 0,
+    maxPrice: biz.chainInput ? Math.round(ECONOMY.reference[biz.chainInput] * ECONOMY.externalBuy * 100) / 100 : 0,
     dilemma: 'decline',
   }
 }
@@ -405,6 +422,16 @@ export function sanitizeDecision(
     ? Math.round(clamp(finite(raw.machines, biz.startMachines ?? 1), 1, INDUSTRY.maxMachines))
     : 0
   const employees = Math.round(clamp(finite(raw.employees, 1), 1, biz.maxEmployees))
+  // Economia completa: o preço pedido no mercado entre equipes fica entre metade e o dobro da referência do produto.
+  const economy = MODES[mode].mechanics.economy === true
+  const marketPrice = (value: number | undefined, product: ProductId) =>
+    Math.round(
+      clamp(
+        finite(value, ECONOMY.reference[product]),
+        ECONOMY.reference[product] * ECONOMY.minPriceRatio,
+        ECONOMY.reference[product] * ECONOMY.maxPriceRatio,
+      ) * 100,
+    ) / 100
   const currentFront = team?.front ?? 'nenhuma'
   const nextFront =
     raw.front && CRIME.frontOrder.indexOf(raw.front) > CRIME.frontOrder.indexOf(currentFront) ? raw.front : currentFront
@@ -477,6 +504,17 @@ export function sanitizeDecision(
       builder || landlord
         ? Math.round(clamp(finite(raw.financeShare, CONSTRUCTION.defaultFinance), 0, CONSTRUCTION.maxFinance) * 100) / 100
         : 0,
+    // Economia completa: oferta até o que a equipe produz; a compra do último mês chegaria depois do fim.
+    offer:
+      economy && biz.chainOutput
+        ? Math.round(clamp(finite(raw.offer, 0), 0, Math.min(ECONOMY.maxUnits, chainCapacity(biz, employees, quality))))
+        : 0,
+    minPrice: economy && biz.chainOutput ? marketPrice(raw.minPrice, biz.chainOutput) : 0,
+    order:
+      economy && biz.chainInput && round < rounds
+        ? Math.round(clamp(finite(raw.order, 0), 0, ECONOMY.maxUnits))
+        : 0,
+    maxPrice: economy && biz.chainInput ? marketPrice(raw.maxPrice, biz.chainInput) : 0,
     dilemma: raw.dilemma === 'accept' ? 'accept' : 'decline',
   }
 }

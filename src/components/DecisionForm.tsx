@@ -4,6 +4,7 @@ import {
   BUSINESSES,
   CONSTRUCTION,
   CRIME,
+  ECONOMY,
   INSURANCE_COVERAGE,
   LOCATIONS,
   PRICE_RATIO_MAX,
@@ -34,6 +35,7 @@ import type { Decision, MonthResult, TeamState } from '../engine/types'
 import { clock, int, money, money2, share, signedMoney } from '../lib/format'
 import { CommodityPanels } from './modes/CommodityPanels'
 import { ConstructionPanels } from './modes/ConstructionPanels'
+import { EconomyPanels } from './modes/EconomyPanels'
 import { IndustryPanels } from './modes/IndustryPanels'
 import { RetailPanels } from './modes/RetailPanels'
 import { ServicesPanels } from './modes/ServicesPanels'
@@ -123,6 +125,7 @@ export function DecisionForm({
   const tourismMode = mode.mechanics.tourism === true
   const transportMode = mode.mechanics.transport === true
   const constructionMode = mode.mechanics.construction === true
+  const economyMode = mode.mechanics.economy === true
   const currentFront = team?.front ?? 'nenhuma'
   const rivals = others.filter((t) => t.location === decision.location).length
   const dilemma = ctx.settings.dilemmas && ctx.dilemma !== 'none' ? dilemmaDef(ctx.dilemma, ctx.settings.mode) : null
@@ -387,6 +390,20 @@ export function DecisionForm({
                         <b>{percent(b.bookingShare ?? 0)}</b>
                         <span>Melhores meses</span>
                         <b>{bestMonths(b.season)}</b>
+                      </>
+                    )}
+                    {economyMode && (
+                      <>
+                        <span>Vende</span>
+                        <b>{b.chainOutput ? `${ECONOMY.label[b.chainOutput]} para as equipes` : 'para os clientes'}</b>
+                        <span>Compra</span>
+                        <b>
+                          {b.chainInput
+                            ? `${ECONOMY.label[b.chainInput]} (${money2(ECONOMY.reference[b.chainInput])} de referência)`
+                            : 'nada: produz do zero'}
+                        </b>
+                        <span>Produz por funcionário</span>
+                        <b>{int(b.capacityPerEmployee)} ao mês</b>
                       </>
                     )}
                     {constructionMode &&
@@ -697,6 +714,18 @@ export function DecisionForm({
         <TransportPanels draft={draft} decision={decision} preview={preview} lastResult={lastResult} update={update} />
       )}
 
+      {economyMode && (
+        <EconomyPanels
+          round={round}
+          rounds={ctx.settings.rounds}
+          draft={draft}
+          decision={decision}
+          preview={preview}
+          lastResult={lastResult}
+          update={update}
+        />
+      )}
+
       {constructionMode && (
         <ConstructionPanels
           round={round}
@@ -947,7 +976,9 @@ export function DecisionForm({
                     ? 'Custo de cada casa'
                     : preview.construction?.rental
                       ? 'Manutenção de cada imóvel'
-                      : 'Custo por cliente atendido'
+                      : preview.economy && !preview.economy.consumer
+                        ? `Custo de produção por ${biz.unitLabel.replace(/s$/, '')}`
+                        : 'Custo por cliente atendido'
               }
               value={money2(preview.variableCostPerUnit)}
             />
@@ -1000,6 +1031,12 @@ export function DecisionForm({
             )}
           {preview.construction?.builder && preview.construction.builder.interest > 0 && (
             <Line label="Juros do financiamento" value={money(-preview.construction.builder.interest)} />
+          )}
+          {preview.economy && preview.economy.purchaseMax > 0 && (
+            <Line
+              label={`Compra de ${preview.economy.inputLabel} (chega no mês que vem)`}
+              value={money(-preview.economy.purchaseMax)}
+            />
           )}
           <Line total label="Total de gastos" value={money(-preview.totalSpend)} />
           <Line label="Caixa atual" value={money(preview.cashNow)} />

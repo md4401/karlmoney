@@ -5,6 +5,7 @@ import {
   COMMODITY,
   CONSTRUCTION,
   CRIME,
+  ECONOMY,
   DELIVERY_APPS,
   INDUSTRY,
   LOCATIONS,
@@ -35,6 +36,8 @@ import { tenantChurn } from './sectors/construction'
 import {
   allowedLocations,
   buildLag,
+  chainCapacity,
+  chainInputUnits,
   clamp,
   defaultDecision,
   deliveryApps,
@@ -928,6 +931,67 @@ function constructionChoices(
   }
 }
 
+/**
+ * Economia completa: o fácil sorteia quanto ofertar e os preços; o médio oferta o que produz pelo preço de referência
+ * e compra o insumo do mês seguinte pelo preço do fornecedor de fora; o difícil pede um pouco abaixo da referência
+ * para vender antes dos outros, produz de acordo com o que conseguiu vender para as equipes e paga menos pelo insumo.
+ */
+function economyChoices(
+  decision: Decision,
+  c: {
+    level: BotLevel
+    random: () => number
+    biz: BusinessConfig
+    team: TeamState | null
+    target: number
+    last: MonthResult | undefined
+    state: GameState
+    round: number
+  },
+) {
+  const { level, random, biz, team, target, last, state, round } = c
+  const rounds = state.settings.rounds
+  const hard = level === 'dificil'
+  const cents = (value: number) => Math.round(value * 100) / 100
+  const input = chainInputUnits(team)
+  const sold = last?.economy
+
+  if (biz.chainOutput) {
+    // Quanto produzir: a escala do negócio; o difícil olha quanto conseguiu vender para as equipes no mês passado.
+    const base =
+      sold && sold.offered > 0 && level !== 'facil'
+        ? sold.soldExternal > sold.soldTeams
+          ? // Entregou mais para o comprador de fora do que para as equipes: produz menos no mês seguinte.
+            Math.max(1, hard ? sold.soldTeams : Math.round(sold.offered * 0.85))
+          : Math.round(sold.offered * (hard ? 1.15 : 1.08))
+        : biz.baseDemand
+    const wanted = level === 'facil' ? Math.round(base * (0.7 + random() * 0.5)) : base
+    decision.employees = Math.min(biz.maxEmployees, Math.max(1, Math.ceil(wanted / biz.capacityPerEmployee)))
+    const capacity = chainCapacity(biz, decision.employees, decision.quality)
+    decision.offer = Math.max(0, Math.min(wanted, capacity, biz.chainInput ? input : capacity))
+    const reference = ECONOMY.reference[biz.chainOutput]
+    decision.minPrice =
+      level === 'facil'
+        ? cents(reference * (0.85 + random() * 0.3))
+        : hard
+          ? cents(reference * 0.95)
+          : reference
+  }
+
+  if (biz.chainInput) {
+    const reference = ECONOMY.reference[biz.chainInput]
+    const external = cents(reference * ECONOMY.externalBuy)
+    // Insumo para o mês seguinte: o que está no estoque agora vai ser usado neste mês.
+    const capacity = chainCapacity(biz, decision.employees, decision.quality)
+    const use = biz.consumer ? target : capacity
+    const leftover = Math.max(0, input - use)
+    const need = Math.max(0, Math.ceil(use * (hard ? 1.05 : 1.2)) - leftover)
+    decision.order = round >= rounds ? 0 : level === 'facil' ? Math.round(need * (0.3 + random())) : need
+    // Sem insumo a empresa não produz nada: o preço máximo alcança o fornecedor de fora, que nunca falta.
+    decision.maxPrice = level === 'facil' ? cents(reference * (1 + random() * 0.3)) : external
+  }
+}
+
 /** Decisões de um bot no mês, só com o que uma equipe de pessoas sabe (o próprio resultado, as notícias e o ranking). */
 export function botDecision(input: BotInput): Decision {
   const state = normalizeState(input.state)
@@ -1014,6 +1078,8 @@ export function botDecision(input: BotInput): Decision {
   if (mode.mechanics.transport) transportChoices(decision, { level, random, biz, team, target, state, round })
   // Construção: obras, imóveis ou contratos, financiamento e funcionários para a procura estimada.
   if (mode.mechanics.construction) constructionChoices(decision, { level, random, biz, team, target, last, state, round })
+  // Economia completa: oferta no mercado entre equipes, preços e compra do insumo do mês seguinte.
+  if (mode.mechanics.economy) economyChoices(decision, { level, random, biz, team, target, last, state, round })
 
   const dilemma = settings.dilemmas ? state.dilemmas[round] : undefined
   if (dilemma && dilemma !== 'none') {

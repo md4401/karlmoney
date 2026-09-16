@@ -1196,3 +1196,58 @@ anteriores mudou: 48 partidas gravadas antes e depois (bots e decisões sorteada
     empréstimo emergencial; pontos médios da construtora 80 a 63, reformas 73 a 76, imobiliária 66 a 70 e aluguel 53 a
     67 (o aluguel guarda o dinheiro em patrimônio, que pesa menos nos pontos que o caixa);
   - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 59, 45 e 50; médio 66, 56 e 56; difícil 70, 65 e 68.
+
+### 14.10 Economia completa
+- **Negócios (três cadeias, 10 empresas):** grãos → indústria de alimentos → mercado de bairro e restaurante popular;
+  algodão → confecção → loja de roupas; madeira (serraria) → marcenaria → loja de móveis.
+  - Locais próprios, sem penalidade entre negócios diferentes: zona rural, distrito industrial, centro comercial e
+    bairro popular.
+  - Bolsa da Economia, Índice Geral da Economia (IGE).
+- **Mercado automático entre as equipes** (`market.trades` do histórico, um por produto):
+  - quem vende diz quanto oferta e o preço mínimo; quem compra diz quanto quer e o preço máximo (de metade ao dobro da
+    referência do produto);
+  - as ofertas são atendidas da mais barata para a mais cara e os pedidos, de quem paga mais para quem paga menos; cada
+    negócio sai **pelo preço de quem vende**;
+  - o que sobra da oferta vai para o **comprador de fora**, que paga 80% da referência; o que falta vem do **fornecedor
+    de fora**, que cobra 120% e só entra se o preço máximo da equipe alcançar;
+  - referências: grãos R$ 30, alimentos R$ 90, algodão R$ 36, roupas R$ 140, madeira R$ 55, móveis R$ 240.
+- **Insumo e entrega** (`inputUnits`, `inputCost` e `incoming` da equipe):
+  - a compra sai do caixa no mês do pedido e **chega no mês seguinte** (no último mês não adianta comprar);
+  - o insumo usado não sai do caixa de novo: vira custo no resultado quando é consumido;
+  - cada unidade produzida (ou vendida na loja) usa 1 de insumo; o que fica parado perde 2% por mês e entra no
+    valuation pelo que custou;
+  - fábricas e lojas começam com um mês de insumo (o custo está no investimento inicial).
+- **Produção:** a empresa produz o que ofertar, até funcionários × produção por funcionário × qualidade; a fábrica só
+  produz com insumo. As lojas vendem para os clientes da cidade, com preço, qualidade e marketing como nos outros modos.
+- **Reputação:** as lojas ganham reputação pelo atendimento; fazendas e fábricas, por vender para as outras equipes
+  (+2 quando vendem tudo para elas, −2 quando entregam mais para o comprador de fora do que para as equipes).
+- **Telas:** painéis "Vender X para as outras equipes" e "Comprar Y das outras equipes" (com estoque, custo médio, o que
+  chegou e os preços de fora); seção "Mercado entre equipes" no relatório; colunas novas na planilha.
+- **Eventos:** 12 novos (quebra de safra, safra farta, energia no limite, frete mais caro, madeira escassa, algodão em
+  alta, coleção nova na moda, bairro novo entregue, feira de alimentos, cidade cheia de turistas, desemprego em alta e
+  importados baratos) e 6 do Clássico.
+- **Bots:** o médio oferta o que produz pelo preço de referência e compra o insumo do mês seguinte; o difícil pede um
+  pouco abaixo da referência para vender antes dos outros e ajusta a produção pelo que conseguiu vender para as equipes;
+  o fácil sorteia quanto ofertar e os preços. Os dois níveis mais altos sempre alcançam o fornecedor de fora, senão
+  ficariam sem produzir.
+- **Primeiras versões descartadas no balanceamento:**
+  - o insumo saía do caixa duas vezes (na compra e de novo como custo ao ser usado): toda fábrica e loja entrava em
+    espiral de empréstimo emergencial, com dívida de R$ 166 mil a R$ 560 mil em 6 meses, mesmo dando lucro;
+  - com o pedido calculado como "o que preciso − o que tenho", o estoque que ia ser usado no mês contava como reserva:
+    as equipes compravam em mês sim, mês não e ficavam sem vender metade dos meses;
+  - sem o mês de insumo inicial, no mês 1 fábricas e lojas pagavam tudo e não vendiam nada;
+  - com o preço máximo do bot difícil abaixo do fornecedor de fora, ele ficava sem insumo e sem produção (1 a 9 pontos).
+- **Balanceamento** (`npm run balance -- economia`):
+  - 30 equipes, 6 sorteios, pontos médios: em 3 meses, de 44 (marcenaria e confecção) a 86 (mercado); em 6 meses, de 38
+    (serraria) a 70 (mercado); em 12 meses, de 30 (serraria) a 62 (indústria de alimentos); em 24 meses a indústria de
+    alimentos chega a 71;
+  - valuation mediana de R$ 165 mil a R$ 186 mil em 3 meses e de R$ 245 mil a R$ 533 mil em 6; a partida de 3 meses é
+    apertada (11 de 30 equipes terminam com prejuízo acumulado), porque a cadeia leva dois meses para girar — é o que o
+    modo ensina;
+  - empresa sozinha (sem parceiros, comprando do fornecedor de fora e vendendo para o comprador de fora): as fazendas e
+    a serraria seguem de pé (R$ 137 mil a R$ 447 mil em 24 meses), enquanto a indústria de alimentos, a loja de roupas e
+    a loja de móveis mal pagam os custos e chegam a zerar — negociar com as outras equipes é o que sustenta a cadeia;
+  - preço baixo rende mais que o equilibrado nas pontas da cadeia (fazenda de grãos R$ 260 mil contra R$ 153 mil;
+    indústria de alimentos R$ 242 mil contra R$ 117 mil); premium quebra (R$ 11 mil na fazenda, R$ 0 na indústria) e a
+    estratégia agressiva, com empréstimo de R$ 30 mil, zera as duas;
+  - bots (30 bots, 4 sorteios; 3, 6 e 12 meses): fácil 24, 21 e 13; médio 33, 32 e 26; difícil 56, 53 e 50.

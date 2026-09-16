@@ -49,6 +49,7 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
   const tourism = result.tourism
   const transport = result.transport
   const construction = result.construction
+  const economy = result.economy
   const biz = BUSINESSES[result.business]
   const d = result.decision
   const valuationTrend = trend(result.valuationChangePct)
@@ -103,6 +104,8 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
             'Parte financiada',
             `${Math.round(d.financeShare * 100)}%`,
           ],
+          economy?.product !== undefined && ['Ofertar no mercado', `${int(d.offer)} por ${money2(d.minPrice)} ou mais`],
+          economy?.input !== undefined && ['Comprar insumo', `${int(d.order)} por até ${money2(d.maxPrice)}`],
           commodity === undefined && [online ? 'Anúncios' : 'Marketing', money(d.marketing)],
           d.insurance && ['Seguro', 'contratado'],
           food !== undefined && !biz.deliveryOnly && ['Apps de entrega', d.apps ? 'sim' : 'não'],
@@ -468,6 +471,43 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
           ]}
         />
       )}
+      {economy && (economy.product || economy.input) && (
+        <Section
+          title="Mercado entre equipes"
+          rows={[
+            economy.product !== undefined && [
+              'Ofertou',
+              `${int(economy.offered)} · vendeu ${int(economy.soldTeams)} para equipes e ${int(
+                economy.soldExternal,
+              )} para o comprador de fora`,
+              economy.soldExternal > economy.soldTeams ? 'down' : undefined,
+            ],
+            economy.product !== undefined && [
+              'Recebeu pelas vendas',
+              `${money(economy.marketRevenue)} · ${money2(economy.marketPrice)} por unidade`,
+              'up',
+            ],
+            economy.input !== undefined && [
+              'Pediu',
+              `${int(economy.ordered)} · veio ${int(economy.boughtTeams)} das equipes e ${int(
+                economy.boughtExternal,
+              )} do fornecedor de fora`,
+              economy.boughtExternal > economy.boughtTeams ? 'down' : undefined,
+            ],
+            economy.input !== undefined && [
+              'Pagou pela compra',
+              `${money(economy.purchaseCost)} · chega ${int(economy.arriving)} no mês que vem`,
+            ],
+            economy.input !== undefined && [
+              'Insumo',
+              `chegaram ${int(economy.arrived)} · usou ${int(economy.inputUsed)} · perdeu ${int(
+                economy.inputLost,
+              )} · sobraram ${int(economy.inputLeft)}`,
+            ],
+            economy.product !== undefined && ['Produziu', `${int(economy.produced)} de ${int(economy.capacity)}`],
+          ]}
+        />
+      )}
       <Section
         title="Eventos e imprevistos"
         rows={happenings.length ? happenings : [['Nada aconteceu', '—']]}
@@ -495,7 +535,9 @@ export function MonthReport({ result, row }: { result: MonthResult; row?: Rankin
                       ? 'Custo das casas vendidas'
                       : construction?.rental
                         ? 'Manutenção dos imóveis'
-                        : 'Custo variável',
+                        : economy
+                          ? 'Insumo usado e custo de produção'
+                          : 'Custo variável',
             money(-result.goods),
           ],
           commodity === undefined && [online ? 'Anúncios' : 'Marketing', money(-result.marketing)],

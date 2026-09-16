@@ -5,7 +5,7 @@
  * Uso: npm run e2e -- 30
  */
 import { BOT_BY } from '../src/engine/bots'
-import { BUSINESSES, CONSTRUCTION, DEFAULT_ROUNDS, MAX_TEAMS } from '../src/engine/config'
+import { BUSINESSES, CONSTRUCTION, DEFAULT_ROUNDS, ECONOMY, MAX_TEAMS } from '../src/engine/config'
 import { EVENTS } from '../src/engine/events'
 import { normalizeState } from '../src/engine/game'
 import { MODES, MODE_IDS } from '../src/engine/modes'
@@ -505,6 +505,14 @@ async function modeGame(mode: ModeId) {
           buyProperties: i === 3 && round === 2 ? 1 : 0,
           sellProperties: i === 3 && round === 3 ? 1 : 0,
           financeShare: i % 2 === 0 ? CONSTRUCTION.maxFinance : 0,
+          // Economia completa: todo mundo oferta o que produz e compra insumo; metade paga o preço do fornecedor de
+          // fora e a outra metade só compra das equipes.
+          offer: biz.chainOutput ? biz.baseDemand : 0,
+          minPrice: biz.chainOutput ? ECONOMY.reference[biz.chainOutput] : 0,
+          order: biz.chainInput ? biz.baseDemand : 0,
+          maxPrice: biz.chainInput
+            ? ECONOMY.reference[biz.chainInput] * (i % 2 === 0 ? ECONOMY.externalBuy : 1)
+            : 0,
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
         })
       }),
@@ -595,6 +603,32 @@ async function modeGame(mode: ModeId) {
     check(
       apps.length > 0 && apps.every((r) => r.decision.commission === 0.3 && r.transport!.drivers!.start > 0),
       `${apps.length} resultados do app de corrida com motoristas e comissão`,
+    )
+  }
+  if (info.mechanics.economy) {
+    const sellers = results.filter((r) => r.economy?.product)
+    check(
+      sellers.length > 0 && sellers.every((r) => r.economy!.soldTeams + r.economy!.soldExternal === r.economy!.offered),
+      `${sellers.length} resultados de venda: tudo o que foi ofertado foi vendido (equipes ou comprador de fora)`,
+    )
+    check(
+      sellers.some((r) => r.economy!.soldTeams > 0),
+      'houve venda de uma equipe para outra',
+    )
+    const buyers = results.filter((r) => r.economy?.input)
+    check(
+      buyers.length > 0 &&
+        buyers.every((r) => r.economy!.boughtTeams + r.economy!.boughtExternal === r.economy!.arriving),
+      `${buyers.length} resultados de compra: o que foi comprado chega no mês seguinte`,
+    )
+    check(
+      game.state.history[1].results[joined[0].team_id] !== undefined &&
+        buyers.filter((r) => r.round > 1).every((r) => r.economy!.arrived >= 0 && r.economy!.inputUsed <= r.economy!.arrived + 100_000),
+      'o insumo do mês anterior chega antes de ser usado',
+    )
+    check(
+      results.every((r) => r.round < 3 || r.economy?.input === undefined || r.decision.order === 0),
+      'no último mês ninguém compra insumo (chegaria depois do fim)',
     )
   }
   if (info.mechanics.construction) {
