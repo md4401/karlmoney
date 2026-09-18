@@ -16,30 +16,51 @@ export function useGame(code: string) {
   const [teams, setTeams] = useState<TeamRow[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const lastUpdate = useRef<string | null>(null)
+  const lastRevision = useRef<number | null>(null)
+  const loadedCode = useRef('')
   const teamsKey = useRef('')
   const live = useRef(false)
   const lastRefresh = useRef(0)
+  const requestId = useRef(0)
+  const appliedRequest = useRef(0)
+  const activeCode = useRef(code)
+  activeCode.current = code
+
+  useEffect(() => {
+    lastRevision.current = null
+    loadedCode.current = ''
+    teamsKey.current = ''
+    setGame(null)
+    setTeams([])
+    setError(null)
+    setLoading(true)
+  }, [code])
 
   const refresh = useCallback(async () => {
+    const request = ++requestId.current
     lastRefresh.current = Date.now()
     try {
       const meta = await api.fetchGameMeta(code)
+      if (activeCode.current !== code || request < appliedRequest.current) return
       if (!meta) {
+        appliedRequest.current = request
         setError('Partida não encontrada')
         return
       }
-      if (meta.updated_at !== lastUpdate.current) {
-        const row = await api.fetchGame(code)
-        if (row) {
-          lastUpdate.current = row.updated_at
-          setGame({ ...row, state: normalizeState(row.state) })
-        }
+      const [row, list] = await Promise.all([
+        loadedCode.current !== code || meta.revision !== lastRevision.current ? api.fetchGame(code) : Promise.resolve(null),
+        api.fetchTeams(code),
+      ])
+      if (activeCode.current !== code || request < appliedRequest.current) return
+      appliedRequest.current = request
+      if (row) {
+        loadedCode.current = code
+        lastRevision.current = row.revision
+        setGame({ ...row, state: normalizeState(row.state) })
       } else {
         // O timer muda sem mexer em updated_at: atualiza só ele.
         setGame((g) => (g && JSON.stringify(g.timer) !== JSON.stringify(meta.timer) ? { ...g, timer: meta.timer } : g))
       }
-      const list = await api.fetchTeams(meta.id)
       const key = JSON.stringify(list)
       if (key !== teamsKey.current) {
         teamsKey.current = key
@@ -47,9 +68,9 @@ export function useGame(code: string) {
       }
       setError(null)
     } catch (e) {
-      setError((e as Error).message)
+      if (activeCode.current === code && request >= appliedRequest.current) setError((e as Error).message)
     } finally {
-      setLoading(false)
+      if (activeCode.current === code && request >= appliedRequest.current) setLoading(false)
     }
   }, [code])
 
@@ -67,8 +88,7 @@ export function useGame(code: string) {
     if (!gameId) return
     const channel = supabase
       .channel(`game-${gameId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'games', filter: `id=eq.${gameId}` }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'teams', filter: `game_id=eq.${gameId}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'game_signals', filter: `game_id=eq.${gameId}` }, refresh)
       .subscribe((status) => {
         live.current = status === 'SUBSCRIBED'
       })

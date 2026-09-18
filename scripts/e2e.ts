@@ -1,5 +1,5 @@
 /**
- * Teste ponta a ponta contra o Supabase real: partida completa de 6 meses com muitas equipes e timer,
+ * Teste ponta a ponta contra o Supabase local: partida completa de 6 meses com muitas equipes e timer,
  * mais uma partida rápida de 3 meses e uma partida curta em cada modo especial,
  * usando as mesmas funções que o site usa (api + ações do organizador + motor).
  * Uso: npm run e2e -- 30
@@ -24,6 +24,7 @@ import {
   type EventOption,
 } from '../src/lib/hostActions'
 import { buildCsv } from '../src/lib/report'
+import { supabase } from '../src/lib/supabase'
 
 interface TestTeam {
   id: string
@@ -37,6 +38,10 @@ const N = Number(process.argv[2] ?? MAX_TEAMS)
 const ROUNDS = DEFAULT_ROUNDS
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const failures: string[] = []
+const target = process.env.VITE_SUPABASE_URL
+if (!target || !['localhost', '127.0.0.1'].includes(new URL(target).hostname)) {
+  throw new Error('E2E exige VITE_SUPABASE_URL apontando para o Supabase local')
+}
 
 function check(ok: boolean, message: string) {
   console.log(`  ${ok ? '✓' : '✗'} ${message}`)
@@ -59,7 +64,42 @@ async function load(code: string): Promise<GameRow> {
   return { ...row, state: normalizeState(row.state) }
 }
 
+async function sendDecision(teamId: string, token: string, round: number, data: Decision, by = 'Teste', device = `e2e-${teamId}`) {
+  await api.claimTeamDevice(teamId, token, device, by)
+  return api.submitDecision(teamId, token, round, data, by, device)
+}
+
+async function concurrencyChecks() {
+  const { code } = await api.createGame()
+  const attempts = await Promise.allSettled(
+    Array.from({ length: MAX_TEAMS + 2 }, (_, i) => api.joinGame(code, `Paralela ${i + 1}`)),
+  )
+  check(attempts.filter((result) => result.status === 'fulfilled').length === MAX_TEAMS,
+    'entradas simultâneas respeitam o limite de equipes')
+
+  const closeGame = await api.createGame()
+  const joined = await api.joinGame(closeGame.code, 'Corrida')
+  let game = await load(closeGame.code)
+  await openRound(game, closeGame.host_token, 1)
+  game = await load(closeGame.code)
+  await api.claimTeamDevice(joined.team_id, joined.token, 'corrida', 'Corrida')
+  const [submission, closing] = await Promise.allSettled([
+    api.submitDecision(joined.team_id, joined.token, 1, defaultDecision(), 'Corrida', 'corrida'),
+    closeRound(game, closeGame.host_token),
+  ])
+  check(closing.status === 'fulfilled', 'fechamento concorrente terminou')
+  const result = (await load(closeGame.code)).state.history[0]?.results[joined.team_id]
+  check(submission.status !== 'fulfilled' || Boolean(result?.submitted),
+    'envio aceito durante fechamento aparece no resultado')
+}
+
 async function main() {
+  const [gamesRead, teamsRead] = await Promise.all([
+    supabase.from('games').select('id,code,state').limit(1),
+    supabase.from('teams').select('id,game_id,name').limit(1),
+  ])
+  check(Boolean(gamesRead.error) && Boolean(teamsRead.error), 'tabelas de partidas e equipes não permitem leitura anônima direta')
+
   console.log(`\nPartida de teste com ${N} equipes`)
   const created = await api.createGame()
   const { code, host_token: host, game_id: gameId } = created
@@ -80,12 +120,12 @@ async function main() {
   check(teams.length === N, `${N} equipes entraram`)
   if (N >= MAX_TEAMS) await expectError(api.joinGame(code, 'Extra'), `${MAX_TEAMS} equipes`, 'limite de equipes')
   await expectError(
-    api.updateGame(gameId, '00000000-0000-0000-0000-000000000000', 'lobby', 0),
+    api.updateGame(gameId, '00000000-0000-0000-0000-000000000000', 0, 'lobby', 0),
     'inválido',
     'token de organizador falso é recusado',
   )
   await expectError(
-    api.submitDecision(teams[0].id, teams[0].token, 1, defaultDecision()),
+    sendDecision(teams[0].id, teams[0].token, 1, defaultDecision()),
     'não está aberto',
     'enviar antes de abrir o mês é recusado',
   )
@@ -112,6 +152,11 @@ async function main() {
   check(
     game.state.settings.eventMode === 'manual' && game.state.settings.luck && game.state.settings.dilemmas,
     'configuração salva: manual, sorte e azar e dilemas ligados',
+  )
+  await expectError(
+    api.updateGame(gameId, host, game.revision - 1, game.status, game.round),
+    'mudou em outro aparelho',
+    'revisão antiga não sobrescreve a partida',
   )
   check(game.state.settings.timer.enabled, 'timer ligado: 15 min no mês 1 e 8 min nos outros')
 
@@ -166,7 +211,7 @@ async function main() {
     if (round === 5) {
       const removed = teams.pop()!
       await api.removeTeam(gameId, host, removed.id)
-      check(!(await api.fetchTeams(gameId)).some((t) => t.id === removed.id), `empresa ${removed.name} removida no mês 5`)
+      check(!(await api.fetchTeams(code)).some((t) => t.id === removed.id), `empresa ${removed.name} removida no mês 5`)
       await expectError(api.teamSession(removed.id, removed.token), 'inválida', 'celular da empresa removida perde o acesso')
     }
 
@@ -192,15 +237,15 @@ async function main() {
           insurance: i % 3 === 0,
           dilemma: i % 2 === 0 ? 'accept' : 'decline',
         }
-        return api.submitDecision(t.id, t.token, round, decision, `Celular ${i + 1}`, `aparelho-${i + 1}`)
+        return sendDecision(t.id, t.token, round, decision, `Celular ${i + 1}`, `aparelho-${i + 1}`)
       })
     await Promise.all(submissions)
 
     if (round === 1) {
       // Dois celulares da mesma equipe enviam decisões diferentes: vale a última.
       const t = teams[0]
-      await api.submitDecision(t.id, t.token, 1, defaultDecision(t.business, t.location), 'Ana', 'aparelho-ana')
-      await api.submitDecision(
+      await sendDecision(t.id, t.token, 1, defaultDecision(t.business, t.location), 'Ana', 'aparelho-ana')
+      await sendDecision(
         t.id,
         t.token,
         1,
@@ -213,11 +258,18 @@ async function main() {
         session.meta['1']?.by === 'Bruno' && session.meta['1']?.device === 'aparelho-bruno' && session.decisions['1']?.marketing === 4321,
         'dois celulares: vale o último envio e fica registrado quem enviou',
       )
-      const row = (await api.fetchTeams(gameId)).find((x) => x.id === t.id)
+      const row = (await api.fetchTeams(code)).find((x) => x.id === t.id)
       check(row?.last_submit_by === 'Bruno', 'lista de equipes mostra quem enviou por último')
+      await api.claimTeamDevice(t.id, t.token, 'aparelho-extra-1', 'Extra 1')
+      await api.claimTeamDevice(t.id, t.token, 'aparelho-extra-2', 'Extra 2')
+      await expectError(
+        api.claimTeamDevice(t.id, t.token, 'aparelho-extra-3', 'Extra 3'),
+        '5 celulares',
+        'sexto celular é recusado pelo banco',
+      )
     }
 
-    const registered = (await api.fetchTeams(gameId)).filter((t) => t.submitted_round === round).length
+    const registered = (await api.fetchTeams(code)).filter((t) => t.submitted_round === round).length
     check(registered === teams.length - skipped.size, `${registered} decisões registradas`)
 
     if (round === 5) {
@@ -225,7 +277,7 @@ async function main() {
       await api.hostTimer(gameId, host, 'start', 10)
       await sleep(12_500)
       await expectError(
-        api.submitDecision(teams[0].id, teams[0].token, round, defaultDecision(teams[0].business, teams[0].location)),
+        sendDecision(teams[0].id, teams[0].token, round, defaultDecision(teams[0].business, teams[0].location)),
         'acabou',
         'decisão enviada depois do tempo é recusada',
       )
@@ -336,6 +388,7 @@ async function main() {
       .join(' · ')}`,
   )
   console.log(`  Equipes com prejuízo acumulado: ${losers}/${N} (as decisões deste teste são sorteadas)`)
+  await concurrencyChecks()
   console.log(failures.length ? `\n${failures.length} FALHA(S)` : '\nTUDO OK')
   process.exit(failures.length ? 1 : 0)
 }
@@ -358,7 +411,7 @@ async function quickGame() {
     await openRound(game, host, round)
     game = await load(code)
     check(game.timer?.duration === 60, `mês ${round} aberto com timer de 1 min`)
-    await api.submitDecision(a.team_id, a.token, round, { ...defaultDecision('cafeteria'), loan: round === 1 ? 20_000 : 0 })
+    await sendDecision(a.team_id, a.token, round, { ...defaultDecision('cafeteria'), loan: round === 1 ? 20_000 : 0 })
     if (round === 2) await expectError(api.hostTimer(gameId, host, 'add', 5), 'inválido', '+ tempo menor que 10 s é recusado')
     await closeRound(game, host)
     game = await load(code)
@@ -386,26 +439,26 @@ async function botGame() {
 
   await openRound(game, host, 1)
   game = await load(code)
-  let teams = await api.fetchTeams(gameId)
+  let teams = await api.fetchTeams(code)
   check(
     teams.filter((t) => game.state.bots?.[t.id]).every((t) => t.submitted_round === 1 && t.last_submit_by === BOT_BY),
     'bots enviaram as decisões ao abrir o mês 1',
   )
   const late = await addBots(game, host, { count: 1, level: 'dificil', name: 'Tardio' })
   game = await load(code)
-  teams = await api.fetchTeams(gameId)
+  teams = await api.fetchTeams(code)
   check(
     late[0] === '🤖 Tardio' && teams.find((t) => t.name === late[0])?.submitted_round === 1,
     'bot adicionado com o mês 1 aberto já decide',
   )
-  await api.submitDecision(people.team_id, people.token, 1, defaultDecision('cafeteria'))
+  await sendDecision(people.team_id, people.token, 1, defaultDecision('cafeteria'))
   await closeRound(game, host)
   game = await load(code)
   check(game.state.history[0].ranking.length === 5, 'ranking do mês 1 com a equipe de pessoas e 4 bots')
   check(Object.keys(game.state.bots ?? {}).length === 4, 'fechar o mês mantém a lista de bots')
 
   // Mês 2 aberto sem os bots decidirem, como se o celular do organizador tivesse fechado no meio.
-  await api.updateGame(gameId, host, 'open', 2, {
+  await api.updateGame(gameId, host, game.revision, 'open', 2, {
     ...game.state,
     events: { ...game.state.events, 2: 'none' },
     dilemmas: { ...game.state.dilemmas, 2: 'none' },
@@ -468,7 +521,7 @@ async function modeGame(mode: ModeId) {
     await Promise.all(
       joined.map((t, i) => {
         const biz = BUSINESSES[t.business]
-        return api.submitDecision(t.team_id, t.token, round, {
+        return sendDecision(t.team_id, t.token, round, {
           ...defaultDecision(t.business),
           // Produtos em desenvolvimento ficam prontos no mês 1, mesmo se um funcionário ficar doente.
           employees: Math.max(

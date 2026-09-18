@@ -1,9 +1,56 @@
 import { useEffect, useState } from 'react'
+import { api } from './api'
 import { supabase } from './supabase'
 
 export interface PresenceMember {
   deviceId: string
   nickname: string
+}
+
+/** Reserva e renova o lugar deste aparelho na equipe no banco. */
+export function useTeamDeviceLease(teamId: string | null, token: string | null, me: PresenceMember | null) {
+  const [result, setResult] = useState<{ key: string; access: 'checking' | 'ready' | 'error'; error: string | null }>({
+    key: '', access: 'checking', error: null,
+  })
+  const [retryCount, setRetryCount] = useState(0)
+  const deviceId = me?.deviceId
+  const nickname = me?.nickname
+  const key = `${teamId ?? ''}:${token ?? ''}:${deviceId ?? ''}:${nickname ?? ''}`
+
+  useEffect(() => {
+    if (!teamId || !token || !deviceId || !nickname) return
+    let cancelled = false
+    let inFlight = false
+    setResult({ key, access: 'checking', error: null })
+    const claim = async () => {
+      if (inFlight) return
+      inFlight = true
+      try {
+        await api.claimTeamDevice(teamId, token, deviceId, nickname)
+        if (!cancelled) {
+          setResult({ key, access: 'ready', error: null })
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setResult({ key, access: 'error', error: (err as Error).message })
+        }
+      } finally {
+        inFlight = false
+      }
+    }
+    void claim()
+    const timer = setInterval(() => void claim(), 15000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [teamId, token, deviceId, nickname, key, retryCount])
+
+  return {
+    access: result.key === key ? result.access : 'checking',
+    accessError: result.key === key ? result.error : null,
+    retry: () => setRetryCount((count) => count + 1),
+  }
 }
 
 /**

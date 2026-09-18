@@ -32,6 +32,13 @@ npm run dev          # site local em http://localhost:5173
 npm test             # testes do motor e da planilha
 npm run balance      # simulação de balanceamento (outro modo: npm run balance -- crime)
 npm run bots         # partidas só de bots para comparar os níveis (um modo: npm run bots -- online)
-npm run e2e -- 30    # partida completa com 30 equipes no Supabase real
+npm run e2e -- 30    # partida completa com 30 equipes no Supabase local
 npm run build        # checagem de tipos + build de produção
 ```
+
+O teste ponta a ponta exige Docker e `npx supabase start`. Ele só aceita
+`VITE_SUPABASE_URL` apontando para `localhost` ou `127.0.0.1`, junto com a
+`VITE_SUPABASE_ANON_KEY` mostrada por `npx supabase status -o env`. O CI cria
+esse ambiente e aplica as migrações antes de rodar o teste. As migrações devem
+ser publicadas no Supabase junto com a versão correspondente do site, pois as
+funções RPC mudam de assinatura.
