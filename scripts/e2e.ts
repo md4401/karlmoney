@@ -261,9 +261,8 @@ async function main() {
       const row = (await api.fetchTeams(code)).find((x) => x.id === t.id)
       check(row?.last_submit_by === 'Bruno', 'lista de equipes mostra quem enviou por último')
       await api.claimTeamDevice(t.id, t.token, 'aparelho-extra-1', 'Extra 1')
-      await api.claimTeamDevice(t.id, t.token, 'aparelho-extra-2', 'Extra 2')
       await expectError(
-        api.claimTeamDevice(t.id, t.token, 'aparelho-extra-3', 'Extra 3'),
+        api.claimTeamDevice(t.id, t.token, 'aparelho-extra-2', 'Extra 2'),
         '5 celulares',
         'sexto celular é recusado pelo banco',
       )
