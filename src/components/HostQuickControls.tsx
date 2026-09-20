@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MIN_TEAMS } from '../engine/config'
 import type { GameRow, TeamRow } from '../lib/api'
@@ -33,7 +33,7 @@ export function HostQuickControls({
   const missing = teams.filter((t) => t.submitted_round !== round)
   const hasBots = Object.keys(game.state.bots ?? {}).length > 0
 
-  async function run(action: () => Promise<unknown>) {
+  const run = useCallback(async (action: () => Promise<unknown>) => {
     setBusy(true)
     setError(null)
     try {
@@ -44,7 +44,7 @@ export function HostQuickControls({
     } finally {
       setBusy(false)
     }
-  }
+  }, [refresh])
 
   // Com timer, este aparelho também fecha o mês quando o tempo acaba (uma vez por timer).
   useEffect(() => {
@@ -53,7 +53,7 @@ export function HostQuickControls({
     if (autoClosed.current === key) return
     autoClosed.current = key
     run(() => closeRound(game, hostToken))
-  }, [timerView.phase, status, round, game, hostToken])
+  }, [timerView.phase, status, round, game, hostToken, run])
 
   function close() {
     const mine = missing.some((t) => t.id === myTeamId)

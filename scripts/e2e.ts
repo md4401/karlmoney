@@ -99,6 +99,8 @@ async function main() {
     supabase.from('teams').select('id,game_id,name').limit(1),
   ])
   check(Boolean(gamesRead.error) && Boolean(teamsRead.error), 'tabelas de partidas e equipes não permitem leitura anônima direta')
+  const helperCall = await supabase.rpc('iso_time', { p: new Date().toISOString() })
+  check(Boolean(helperCall.error), 'funções auxiliares do banco não ficam expostas à API anônima')
 
   console.log(`\nPartida de teste com ${N} equipes`)
   const created = await api.createGame()
@@ -133,6 +135,11 @@ async function main() {
     api.submitDecision(teams[0].id, teams[1].token, 1, defaultDecision()),
     'inválida',
     'token de outra equipe é recusado',
+  )
+  await expectError(
+    api.submitDecision(teams[0].id, teams[0].token, 1, [] as unknown as Decision),
+    'Decisão inválida',
+    'payload de decisão malformado é recusado',
   )
   const recovered = await api.teamToken(gameId, host, teams[0].id)
   check(recovered.token === teams[0].token, 'link de recuperação devolve o token da equipe')

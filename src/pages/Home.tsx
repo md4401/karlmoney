@@ -2,8 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Notice, Panel, Shell } from '../components/ui'
 import { MODES, MODE_IDS } from '../engine/modes'
-import { api } from '../lib/api'
-import { storage } from '../lib/storage'
+
+const CODE_PATTERN = /^[A-HJ-NP-Z2-9]{5}$/
 
 export default function Home() {
   const navigate = useNavigate()
@@ -15,6 +15,7 @@ export default function Home() {
     setBusy(true)
     setError(null)
     try {
+      const [{ api }, { storage }] = await Promise.all([import('../lib/api'), import('../lib/storage')])
       const game = await api.createGame()
       storage.setHostToken(game.code, game.host_token)
       navigate(`/host/${game.code}`)
@@ -28,7 +29,7 @@ export default function Home() {
   function join(e: FormEvent) {
     e.preventDefault()
     const clean = code.trim().toUpperCase()
-    if (clean) navigate(`/j/${clean}`)
+    if (CODE_PATTERN.test(clean)) navigate(`/j/${clean}`)
   }
 
   return (
@@ -52,14 +53,17 @@ export default function Home() {
                 type="text"
                 value={code}
                 maxLength={5}
+                minLength={5}
+                pattern="[A-HJ-NP-Z2-9]{5}"
                 placeholder="ABCDE"
                 autoCapitalize="characters"
                 autoComplete="off"
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 5))}
               />
             </div>
+            <span className="hint">Digite os 5 caracteres mostrados pelo organizador.</span>
           </label>
-          <button type="submit" className="btn primary block" disabled={!code.trim()}>
+          <button type="submit" className="btn primary block" disabled={!CODE_PATTERN.test(code)}>
             Entrar
           </button>
         </form>

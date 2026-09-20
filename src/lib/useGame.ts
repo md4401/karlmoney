@@ -24,9 +24,9 @@ export function useGame(code: string) {
   const requestId = useRef(0)
   const appliedRequest = useRef(0)
   const activeCode = useRef(code)
-  activeCode.current = code
 
   useEffect(() => {
+    activeCode.current = code
     lastRevision.current = null
     loadedCode.current = ''
     teamsKey.current = ''

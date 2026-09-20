@@ -29,6 +29,7 @@ notícias do mês e formulário de decisões) e explicação passo a passo para 
 ```bash
 npm install
 npm run dev          # site local em http://localhost:5173
+npm run lint         # regras de TypeScript e hooks do React
 npm test             # testes do motor e da planilha
 npm run balance      # simulação de balanceamento (outro modo: npm run balance -- crime)
 npm run bots         # partidas só de bots para comparar os níveis (um modo: npm run bots -- online)

@@ -263,6 +263,9 @@ begin
   ) then
     raise exception 'Sessão da equipe inválida';
   end if;
+  if jsonb_typeof(p_data) <> 'object' or octet_length(p_data::text) > 65536 then
+    raise exception 'Decisão inválida';
+  end if;
 
   select g.* into v_game from public.games g
   join public.teams t on t.game_id = g.id
@@ -326,3 +329,37 @@ $$;
 drop policy "games are public" on public.games;
 drop policy "teams are public" on public.teams;
 revoke all on public.games, public.teams from anon, authenticated;
+
+-- Funções são executáveis por PUBLIC por padrão no PostgreSQL. Expomos apenas
+-- as RPCs usadas pelo site; funções auxiliares e triggers ficam privadas.
+revoke execute on function public.create_game() from public;
+revoke execute on function public.host_login(text, uuid) from public;
+revoke execute on function public.host_get_decisions(uuid, uuid, integer) from public;
+revoke execute on function public.host_update_game(uuid, uuid, integer, text, integer, jsonb) from public;
+revoke execute on function public.host_remove_team(uuid, uuid, uuid) from public;
+revoke execute on function public.join_game(text, text) from public;
+revoke execute on function public.team_session(uuid, uuid) from public;
+revoke execute on function public.submit_decision(uuid, uuid, integer, jsonb, text, text, uuid) from public;
+revoke execute on function public.host_team_token(uuid, uuid, uuid) from public;
+revoke execute on function public.iso_time(timestamptz) from public;
+revoke execute on function public.server_time() from public;
+revoke execute on function public.host_timer(uuid, uuid, text, integer) from public;
+revoke execute on function public.game_meta(text) from public;
+revoke execute on function public.game_view(text) from public;
+revoke execute on function public.teams_for_code(text) from public;
+revoke execute on function public.host_begin_close(uuid, uuid, integer, integer) from public;
+revoke execute on function public.claim_team_device(uuid, uuid, text, text) from public;
+revoke execute on function public.signal_game_change() from public;
+revoke execute on function public.signal_team_change() from public;
+
+grant execute on function public.create_game(), public.server_time() to anon, authenticated;
+grant execute on function public.host_login(text, uuid), public.host_get_decisions(uuid, uuid, integer),
+  public.host_update_game(uuid, uuid, integer, text, integer, jsonb),
+  public.host_remove_team(uuid, uuid, uuid), public.host_team_token(uuid, uuid, uuid),
+  public.host_timer(uuid, uuid, text, integer), public.host_begin_close(uuid, uuid, integer, integer)
+  to anon, authenticated;
+grant execute on function public.join_game(text, text), public.team_session(uuid, uuid),
+  public.submit_decision(uuid, uuid, integer, jsonb, text, text, uuid),
+  public.claim_team_device(uuid, uuid, text, text), public.game_meta(text),
+  public.game_view(text), public.teams_for_code(text)
+  to anon, authenticated;
