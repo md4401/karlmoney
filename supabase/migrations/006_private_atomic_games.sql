@@ -362,4 +362,3 @@ grant execute on function public.join_game(text, text), public.team_session(uuid
   public.claim_team_device(uuid, uuid, text, text), public.game_meta(text),
   public.game_view(text), public.teams_for_code(text)
   to anon, authenticated;
-
