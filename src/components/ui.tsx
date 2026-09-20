@@ -76,7 +76,7 @@ export function Panel({
     <section className={`panel ${className ?? ''}`}>
       {(title || right) && (
         <div className="panel-head">
-          {title && <h3 className="panel-title">{title}</h3>}
+          {title && <h2 className="panel-title">{title}</h2>}
           {right}
         </div>
       )}
@@ -94,11 +94,11 @@ const STATUS_LABEL: Record<GameStatus, string> = {
 }
 
 export function StatusPill({ status }: { status: GameStatus }) {
-  return <span className={`pill ${status}`}>{STATUS_LABEL[status]}</span>
+  return <span className={`pill ${status}`} role="status">{STATUS_LABEL[status]}</span>
 }
 
 export function Notice({ kind, children }: { kind: 'ok' | 'error' | 'info'; children: ReactNode }) {
-  return <div className={`notice ${kind}`}>{children}</div>
+  return <div className={`notice ${kind}`} role={kind === 'error' ? 'alert' : 'status'}>{children}</div>
 }
 
 export function CopyRow({ label, value }: { label: string; value: string }) {
@@ -117,7 +117,7 @@ export function CopyRow({ label, value }: { label: string; value: string }) {
       <span className="field-label">{label}</span>
       <div className="copy-row">
         <div className="input-wrap grow">
-          <input type="text" readOnly value={value} onFocus={(e) => e.currentTarget.select()} />
+          <input type="text" readOnly value={value} aria-label={label} onFocus={(e) => e.currentTarget.select()} />
         </div>
         <button type="button" className="btn small" onClick={copy}>
           {copied ? 'Copiado' : 'Copiar'}
@@ -190,7 +190,7 @@ export function Segmented<T extends string>({
   return (
     <div className="field">
       {label && <span className="field-label">{label}</span>}
-      <div className="segmented" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+      <div className="segmented" role="group" aria-label={label} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
         {options.map(([v, text]) => (
           <button
             type="button"

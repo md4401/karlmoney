@@ -12,7 +12,7 @@ import { api, type GameRow } from './api'
 export type EventOption = EventChoice | 'random'
 export type DilemmaOption = DilemmaChoice | 'random'
 
-type HostGame = Pick<GameRow, 'id' | 'round' | 'state' | 'status'>
+type HostGame = Pick<GameRow, 'id' | 'code' | 'round' | 'revision' | 'state' | 'status'>
 
 /**
  * Abre o mês `next`. No modo automático, evento e dilema são sorteados; no manual, vale a escolha do
@@ -46,13 +46,13 @@ export async function openRound(
     { ...s, settings, events: { ...s.events, [next]: event }, dilemmas: { ...s.dilemmas, [next]: dilemma } },
     next,
   )
-  await api.updateGame(game.id, hostToken, 'open', next, state)
+  await api.updateGame(game.id, hostToken, game.revision, 'open', next, state)
   // O timer começa depois de abrir: o banco só aceita timer com o mês aberto.
   if (s.settings.timer.enabled) {
     await api.hostTimer(game.id, hostToken, 'start', timerSecondsFor(s.settings, next))
   }
   // Os bots decidem logo que o mês abre.
-  await submitBotDecisions({ id: game.id, state }, hostToken, next)
+  await submitBotDecisions({ id: game.id, code: game.code, state }, hostToken, next)
   return { event, dilemma }
 }
 
@@ -61,41 +61,39 @@ export async function openRound(
  * Se algo falhar no meio, a partida fica em "closing" e basta chamar de novo.
  */
 export async function closeRound(game: HostGame, hostToken: string): Promise<GameState> {
-  await api.updateGame(game.id, hostToken, 'closing', game.round)
-  const [teams, decisions] = await Promise.all([
-    api.fetchTeams(game.id),
-    api.getDecisions(game.id, hostToken, game.round),
-  ])
-  const refs = teams.map((t) => ({ id: t.id, name: t.name }))
+  const snapshot = await api.beginClose(game.id, hostToken, game.revision, game.round)
+  const stateBefore = normalizeState(snapshot.state)
+  const refs = snapshot.teams
+  const decisions = snapshot.decisions
   // Bot sem decisão (o aparelho do organizador fechou no meio): decide agora, igual decidiria ao abrir o mês.
-  const missingBots = new Set(teams.filter((t) => game.state.bots?.[t.id] && !decisions[t.id]).map((t) => t.id))
-  const botFallback = missingBots.size ? botDecisionsFor(game.id, game.state, game.round, refs, missingBots) : {}
+  const missingBots = new Set(refs.filter((t) => stateBefore.bots?.[t.id] && !decisions[t.id]).map((t) => t.id))
+  const botFallback = missingBots.size ? botDecisionsFor(game.id, stateBefore, game.round, refs, missingBots) : {}
   const state = closeMonth({
     gameId: game.id,
     round: game.round,
-    state: game.state,
+    state: stateBefore,
     teams: refs,
     decisions: { ...botFallback, ...decisions },
   })
-  await api.updateGame(game.id, hostToken, 'results', game.round, state)
+  await api.updateGame(game.id, hostToken, snapshot.revision, 'results', game.round, state)
   return state
 }
 
 /** Envia as decisões dos bots do mês aberto, como se cada bot tivesse enviado pelo celular. */
 export async function submitBotDecisions(
-  game: Pick<GameRow, 'id' | 'state'>,
+  game: Pick<GameRow, 'id' | 'code' | 'state'>,
   hostToken: string,
   round: number,
   only?: Set<string>,
 ): Promise<number> {
   if (!Object.keys(game.state.bots ?? {}).length) return 0
-  const teams = await api.fetchTeams(game.id)
+  const teams = await api.fetchTeams(game.code)
   const refs = teams.map((t) => ({ id: t.id, name: t.name }))
   const decisions = botDecisionsFor(game.id, game.state, round, refs, only)
   await Promise.all(
     Object.entries(decisions).map(async ([teamId, decision]) => {
       const { token } = await api.teamToken(game.id, hostToken, teamId)
-      await api.submitDecision(teamId, token, round, decision, BOT_BY, 'bot')
+      await api.submitDecision(teamId, token, round, decision, BOT_BY, 'bot', hostToken)
     }),
   )
   return Object.keys(decisions).length
@@ -106,11 +104,11 @@ export async function submitBotDecisions(
  * nome escolhido quando é um bot só. Com o mês aberto, os bots novos já decidem. Devolve os nomes.
  */
 export async function addBots(
-  game: HostGame & Pick<GameRow, 'code'>,
+  game: HostGame,
   hostToken: string,
   options: { count: number; level: BotLevel; name?: string },
 ): Promise<string[]> {
-  const teams = await api.fetchTeams(game.id)
+  const teams = await api.fetchTeams(game.code)
   const names = options.name?.trim() ? [botName(options.name)] : botNames(teams.map((t) => t.name), options.count)
   const added: { id: string; name: string }[] = []
   try {
@@ -129,9 +127,9 @@ export async function addBots(
       }
       const status = row?.status ?? game.status
       const round = row?.round ?? game.round
-      await api.updateGame(game.id, hostToken, status, round, state)
+      await api.updateGame(game.id, hostToken, row?.revision ?? game.revision, status, round, state)
       if (status === 'open') {
-        await submitBotDecisions({ id: game.id, state }, hostToken, round, new Set(added.map((b) => b.id)))
+        await submitBotDecisions({ id: game.id, code: game.code, state }, hostToken, round, new Set(added.map((b) => b.id)))
       }
     }
   }
@@ -139,23 +137,23 @@ export async function addBots(
 }
 
 export function updateSettings(game: HostGame, hostToken: string, settings: GameSettings) {
-  return api.updateGame(game.id, hostToken, game.status, game.round, { ...game.state, settings })
+  return api.updateGame(game.id, hostToken, game.revision, game.status, game.round, { ...game.state, settings })
 }
 
 export function reopenRound(game: HostGame, hostToken: string) {
-  return api.updateGame(game.id, hostToken, 'open', game.round, reopenLastMonth(game.state))
+  return api.updateGame(game.id, hostToken, game.revision, 'open', game.round, reopenLastMonth(game.state))
 }
 
 export function backToOpen(game: HostGame, hostToken: string) {
-  return api.updateGame(game.id, hostToken, 'open', game.round)
+  return api.updateGame(game.id, hostToken, game.revision, 'open', game.round)
 }
 
 export function finishGame(game: HostGame, hostToken: string) {
-  return api.updateGame(game.id, hostToken, 'finished', game.round)
+  return api.updateGame(game.id, hostToken, game.revision, 'finished', game.round)
 }
 
 export function backToResults(game: HostGame, hostToken: string) {
-  return api.updateGame(game.id, hostToken, 'results', game.round)
+  return api.updateGame(game.id, hostToken, game.revision, 'results', game.round)
 }
 
 /** Link que coloca um celular na equipe: /j/CODIGO#equipe=<id>:<token> */

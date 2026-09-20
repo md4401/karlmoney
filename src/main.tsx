@@ -1,25 +1,35 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
-import Home from './pages/Home'
-import Host from './pages/Host'
-import Manual from './pages/Manual'
-import Solo from './pages/Solo'
-import Team from './pages/Team'
-import Tv from './pages/Tv'
+import '@fontsource/ibm-plex-mono/latin-400.css'
+import '@fontsource/ibm-plex-mono/latin-500.css'
+import '@fontsource/ibm-plex-mono/latin-600.css'
+import '@fontsource/ibm-plex-sans/latin-400.css'
+import '@fontsource/ibm-plex-sans/latin-500.css'
+import '@fontsource/ibm-plex-sans/latin-600.css'
+import '@fontsource/ibm-plex-sans/latin-700.css'
 import './styles.css'
+
+const Home = lazy(() => import('./pages/Home'))
+const Host = lazy(() => import('./pages/Host'))
+const Manual = lazy(() => import('./pages/Manual'))
+const Solo = lazy(() => import('./pages/Solo'))
+const Team = lazy(() => import('./pages/Team'))
+const Tv = lazy(() => import('./pages/Tv'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <Routes>
-        <Route path="/host/:code" element={<Host />} />
-        <Route path="/j/:code" element={<Team />} />
-        <Route path="/tv/:code" element={<Tv />} />
-        <Route path="/manual" element={<Manual />} />
-        <Route path="/solo" element={<Solo />} />
-        <Route path="*" element={<Home />} />
-      </Routes>
+      <Suspense fallback={<p role="status">Carregando…</p>}>
+        <Routes>
+          <Route path="/host/:code" element={<Host />} />
+          <Route path="/j/:code" element={<Team />} />
+          <Route path="/tv/:code" element={<Tv />} />
+          <Route path="/manual" element={<Manual />} />
+          <Route path="/solo" element={<Solo />} />
+          <Route path="*" element={<Home />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   </StrictMode>,
 )

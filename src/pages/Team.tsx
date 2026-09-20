@@ -23,7 +23,7 @@ import { teamInviteUrl } from '../lib/hostActions'
 import { buildMarket } from '../lib/market'
 import { storage, type Device, type TeamSession } from '../lib/storage'
 import { useGame } from '../lib/useGame'
-import { useTeamPresence, type PresenceMember } from '../lib/usePresence'
+import { useTeamDeviceLease, useTeamPresence, type PresenceMember } from '../lib/usePresence'
 import { useRoundTimer } from '../lib/useRoundTimer'
 
 const NICKNAME_MAX = 20
@@ -213,7 +213,8 @@ export default function Team() {
   const round = game?.round ?? 0
   const lastSubmitAt = session ? (teams.find((t) => t.id === session.teamId)?.last_submit_at ?? null) : null
   const me = session && device.nickname ? { deviceId: device.id, nickname: device.nickname } : null
-  const presence = useTeamPresence(session?.teamId ?? invite?.teamId ?? null, me)
+  const lease = useTeamDeviceLease(session?.teamId ?? null, session?.token ?? null, me)
+  const presence = useTeamPresence(session?.teamId ?? invite?.teamId ?? null, lease.access === 'ready' ? me : null)
   // Explicação do jogo: aparece sozinha quando o mês abre (uma vez por celular).
   const intro = useIntro(`team:${code}`, status === 'open' && Boolean(session) && Boolean(device.nickname))
   const timerView = useRoundTimer(game)
@@ -393,6 +394,21 @@ export default function Team() {
       <Shell right={header} tape={tape} timer={timerBar} onHelp={intro.show} mode={mode}>
         {introEl}
         <NicknamePrompt teamName={session.name} onSave={chooseNickname} />
+      </Shell>
+    )
+  }
+
+  if (lease.access !== 'ready') {
+    return (
+      <Shell right={header} tape={tape} timer={timerBar} mode={mode}>
+        <Panel title="Conectando seu celular à equipe">
+          {lease.access === 'error' ? (
+            <div className="stack-sm">
+              <Notice kind="error">{lease.accessError}</Notice>
+              <button type="button" className="btn primary" onClick={lease.retry}>Tentar novamente</button>
+            </div>
+          ) : <p className="muted">Verificando a equipe…</p>}
+        </Panel>
       </Shell>
     )
   }

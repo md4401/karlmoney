@@ -205,7 +205,7 @@ export function DecisionForm({
     } else {
       setIncoming(saved)
     }
-  }, [saved?.at])
+  }, [saved, baseAt, deviceId, dirty])
 
   function update(patch: Partial<Decision>) {
     setDraft((prev) => ({ ...prev, ...patch }))
