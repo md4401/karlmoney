@@ -37,6 +37,9 @@ npm run e2e -- 30    # partida completa com 30 equipes no Supabase local
 npm run build        # checagem de tipos + build de produção
 ```
 
+Para trabalhar com outro projeto Supabase, copie `.env.example` para `.env.local`
+e preencha a URL e a chave publicável desse projeto.
+
 O teste ponta a ponta exige Docker e `npx supabase start`. Ele só aceita
 `VITE_SUPABASE_URL` apontando para `localhost` ou `127.0.0.1`, junto com a
 `VITE_SUPABASE_ANON_KEY` mostrada por `npx supabase status -o env`. O CI cria
