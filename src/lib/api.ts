@@ -36,7 +36,14 @@ export interface SubmitMeta {
 }
 
 function friendly(message: string): string {
-  if (/failed to fetch|network|load failed/i.test(message)) return 'Sem conexão. Verifique a internet e tente de novo.'
+  if (/failed to fetch|network|load failed/i.test(message)) {
+    // O navegador dá o mesmo erro sem internet e com o servidor fora do ar: só culpa a internet se o aparelho
+    // estiver mesmo desconectado.
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    return offline
+      ? 'Sem conexão. Verifique a internet e tente de novo.'
+      : 'Não foi possível falar com o servidor do jogo. Tente de novo em alguns minutos.'
+  }
   if (/invalid input syntax for type uuid/i.test(message)) return 'Acesso inválido'
   return message
 }
