@@ -1,4 +1,4 @@
-/** Timer do mês guardado em `games.timer` (ver supabase/migrations/004_modes_timer.sql). */
+/** Timer do mês guardado em `games.timer` (ver `host_timer` em db/schema.sql). */
 export interface RoundTimer {
   round: number
   /** Tempo total, em segundos (cresce com o “+1 min”). */

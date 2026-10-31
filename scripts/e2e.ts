@@ -1,5 +1,5 @@
 /**
- * Teste ponta a ponta contra o Supabase real: partida completa de 6 meses com muitas equipes e timer,
+ * Teste ponta a ponta contra o servidor e o banco reais (KARLMONEY_URL, padrão: npm run dev local): partida completa de 6 meses com muitas equipes e timer,
  * mais uma partida rápida de 3 meses e uma partida curta em cada modo especial,
  * usando as mesmas funções que o site usa (api + ações do organizador + motor).
  * Uso: npm run e2e -- 30

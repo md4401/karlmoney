@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import { supabase } from './supabase'
+import { api, type PresenceMember } from './api'
 
-export interface PresenceMember {
-  deviceId: string
-  nickname: string
-}
+export type { PresenceMember }
+
+/** Cada aparelho avisa que está na tela a cada PING_MS; o servidor esquece quem some por 30 s. */
+const PING_MS = 10000
 
 /**
- * Celulares conectados a uma equipe agora (Supabase Realtime Presence, sem gravar nada no banco).
+ * Celulares conectados a uma equipe agora (tabela `presence` no banco, atualizada por consulta periódica).
  * Com `me`, este aparelho aparece na lista; sem `me`, só observa (usado antes de entrar).
  */
 export function useTeamPresence(teamId: string | null, me: PresenceMember | null) {
@@ -18,33 +18,41 @@ export function useTeamPresence(teamId: string | null, me: PresenceMember | null
 
   useEffect(() => {
     if (!teamId) return
+    let alive = true
     setReady(false)
-    const channel = supabase.channel(`equipe-${teamId}`, {
-      config: { presence: { key: deviceId ?? `observador-${Math.random().toString(36).slice(2)}` } },
-    })
-    // Sem resposta do tempo real, não trava a tela: libera depois de alguns segundos.
+    // Sem resposta do servidor, não trava a tela: libera depois de alguns segundos.
     const fallback = setTimeout(() => setReady(true), 3000)
 
-    channel
-      .on('presence', { event: 'sync' }, () => {
+    async function tick() {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      try {
+        const list =
+          deviceId && nickname
+            ? await api.presencePing(teamId!, deviceId, nickname)
+            : await api.presenceList(teamId!)
+        if (!alive) return
         const seen = new Map<string, PresenceMember>()
-        for (const entries of Object.values(channel.presenceState<PresenceMember>())) {
-          for (const entry of entries) {
-            if (entry.deviceId) seen.set(entry.deviceId, { deviceId: entry.deviceId, nickname: entry.nickname })
-          }
-        }
+        for (const entry of list) if (entry.deviceId) seen.set(entry.deviceId, entry)
         setMembers([...seen.values()])
         setReady(true)
-      })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED' && deviceId && nickname) {
-          channel.track({ deviceId, nickname })
-        }
-      })
+      } catch {
+        // Rede ruim: tenta de novo na próxima volta.
+      }
+    }
+
+    tick()
+    const timer = setInterval(tick, PING_MS)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick()
+    }
+    document.addEventListener('visibilitychange', onVisible)
 
     return () => {
+      alive = false
       clearTimeout(fallback)
-      supabase.removeChannel(channel)
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      if (deviceId && nickname) api.presenceLeave(teamId, deviceId).catch(() => {})
     }
   }, [teamId, deviceId, nickname])
 

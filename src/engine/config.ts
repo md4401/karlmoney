@@ -11,7 +11,7 @@ import type {
 } from './types'
 
 export const MIN_TEAMS = 2
-/** Precisa bater com o limite em `join_game` (supabase/migrations). */
+/** Precisa bater com o limite em `join_game` (db/schema.sql). */
 export const MAX_TEAMS = 30
 /** Celulares conectados ao mesmo tempo por equipe. */
 export const MAX_DEVICES = 5
