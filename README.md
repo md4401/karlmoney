@@ -16,8 +16,11 @@ notícias do mês e formulário de decisões) e explicação passo a passo para 
 ## Como funciona
 
 - **Front:** Vite + React + TypeScript (`src/pages`, `src/components`), publicado na Vercel.
-- **Banco:** Supabase (`supabase/migrations`). Tabelas com RLS; escrita só por funções que conferem
-  o token do organizador ou da equipe. Celulares conectados de cada equipe via Realtime Presence.
+- **Banco:** Postgres no Neon (`db/schema.sql`), projeto `karlmoney` em São Paulo. O navegador não fala com o
+  banco: tudo passa por `api/rpc.ts` (função da Vercel, região `gru1`), que só aceita uma lista fixa de
+  operações. A escrita é feita por funções do banco que conferem o token do organizador ou da equipe.
+  A conexão fica na variável `DATABASE_URL` (Vercel e `.env` local). Os aparelhos acompanham a partida por
+  consulta periódica (a cada 4 s) e os celulares conectados de cada equipe ficam na tabela `presence`.
 - **Motor do jogo:** TypeScript puro em `src/engine`. Roda no celular do organizador ao fechar o mês.
   Números do jogo em `config.ts`; eventos em `events.ts`; sorte e azar em `luck.ts`; dilemas em `dilemmas.ts`; modos de jogo em `modes.ts`, com as etapas próprias de cada modo em `sectors/`; bots em `bots.ts`.
 - **Bolsa:** `src/lib/market.ts` gera códigos das ações, cotações (valuation ÷ 10 mil ações) e o índice;
@@ -28,10 +31,11 @@ notícias do mês e formulário de decisões) e explicação passo a passo para 
 
 ```bash
 npm install
-npm run dev          # site local em http://localhost:5173
+npm run dev          # site local em http://localhost:5173 (precisa de DATABASE_URL no .env)
 npm test             # testes do motor e da planilha
 npm run balance      # simulação de balanceamento (outro modo: npm run balance -- crime)
 npm run bots         # partidas só de bots para comparar os níveis (um modo: npm run bots -- online)
-npm run e2e -- 30    # partida completa com 30 equipes no Supabase real
+npm run e2e -- 30    # partida completa com 30 equipes no banco real (com npm run dev rodando,
+                     # ou KARLMONEY_URL=https://karlmoney.vercel.app)
 npm run build        # checagem de tipos + build de produção
 ```

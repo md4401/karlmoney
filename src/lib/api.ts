@@ -1,5 +1,5 @@
 import type { Decision, GameState } from '../engine/types'
-import { supabase } from './supabase'
+import { callServer } from './server'
 import type { RoundTimer } from './timer'
 
 export type GameStatus = 'lobby' | 'open' | 'closing' | 'results' | 'finished'
@@ -36,18 +36,30 @@ export interface SubmitMeta {
 }
 
 function friendly(message: string): string {
-  if (/failed to fetch|network|load failed/i.test(message)) return 'Sem conexão. Verifique a internet e tente de novo.'
+  if (/failed to fetch|network|load failed/i.test(message)) {
+    // O navegador dá o mesmo erro sem internet e com o servidor fora do ar: só culpa a internet se o aparelho
+    // estiver mesmo desconectado.
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    return offline
+      ? 'Sem conexão. Verifique a internet e tente de novo.'
+      : 'Não foi possível falar com o servidor do jogo. Tente de novo em alguns minutos.'
+  }
   if (/invalid input syntax for type uuid/i.test(message)) return 'Acesso inválido'
   return message
 }
 
-async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.rpc(fn, args)
-  if (error) throw new Error(friendly(error.message))
-  return data as T
+async function rpc<T>(op: string, args?: Record<string, unknown>, init?: { keepalive?: boolean }): Promise<T> {
+  try {
+    return await callServer<T>(op, args, init)
+  } catch (e) {
+    throw new Error(friendly((e as Error).message))
+  }
 }
 
-const TEAM_COLUMNS = 'id, game_id, name, submitted_round, created_at, last_submit_by, last_submit_at'
+export interface PresenceMember {
+  deviceId: string
+  nickname: string
+}
 
 export const api = {
   createGame: () => rpc<{ game_id: string; code: string; host_token: string }>('create_game'),
@@ -121,29 +133,21 @@ export const api = {
   serverTime: () => rpc<string>('server_time'),
 
   /** Só os campos leves: usado na consulta periódica para não baixar o estado inteiro. */
-  async fetchGameMeta(code: string): Promise<GameMeta | null> {
-    const { data, error } = await supabase
-      .from('games')
-      .select('id, status, round, updated_at, timer')
-      .eq('code', code)
-      .maybeSingle()
-    if (error) throw new Error(friendly(error.message))
-    return data as GameMeta | null
-  },
+  fetchGameMeta: (code: string) => rpc<GameMeta | null>('game_meta', { code }),
 
-  async fetchGame(code: string): Promise<GameRow | null> {
-    const { data, error } = await supabase
-      .from('games')
-      .select('id, code, status, round, state, updated_at, timer')
-      .eq('code', code)
-      .maybeSingle()
-    if (error) throw new Error(friendly(error.message))
-    return data as GameRow | null
-  },
+  /** Status/rodada/timer da partida e a lista de equipes numa ida só (consulta periódica). */
+  poll: (code: string) => rpc<{ game: GameMeta; teams: TeamRow[] } | null>('poll', { code }),
 
-  async fetchTeams(gameId: string): Promise<TeamRow[]> {
-    const { data, error } = await supabase.from('teams').select(TEAM_COLUMNS).eq('game_id', gameId).order('created_at')
-    if (error) throw new Error(friendly(error.message))
-    return (data ?? []) as TeamRow[]
-  },
+  fetchGame: (code: string) => rpc<GameRow | null>('game', { code }),
+
+  fetchTeams: (gameId: string) => rpc<TeamRow[]>('teams', { game_id: gameId }),
+
+  /** Este aparelho está na tela da equipe; devolve quem mais está. */
+  presencePing: (teamId: string, deviceId: string, nickname: string) =>
+    rpc<PresenceMember[]>('presence_ping', { p_team_id: teamId, p_device: deviceId, p_nickname: nickname }),
+
+  presenceList: (teamId: string) => rpc<PresenceMember[]>('presence_list', { p_team_id: teamId }),
+
+  presenceLeave: (teamId: string, deviceId: string) =>
+    rpc<void>('presence_leave', { p_team_id: teamId, p_device: deviceId }, { keepalive: true }),
 }
